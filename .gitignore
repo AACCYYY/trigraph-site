@@ -1,0 +1,4 @@
+site/lean/
+browser-lean-main/
+node_modules/
+.DS_Store
