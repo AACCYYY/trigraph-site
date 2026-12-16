@@ -14,19 +14,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # the Lean engine (~490 MB) is downloaded once and kept in the Actions cache
-      - name: Restore Lean engine
-        id: lean
-        uses: actions/cache@v4
-        with:
-          path: site/lean
-          key: lean-wasm-v1
-      - name: Download Lean engine
-        if: steps.lean.outputs.cache-hit != 'true'
-        run: |
-          curl -L -o browser-lean.zip https://github.com/live-codes/browser-lean/archive/refs/heads/main.zip
-          unzip -q browser-lean.zip && rm browser-lean.zip
-          node browser-lean-main/packages/lean-wasm/bin/fetch-assets.mjs site/lean
       - name: Upload to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
