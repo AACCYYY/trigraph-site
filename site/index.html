@@ -1087,7 +1087,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 7.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 7.9</span>
     </div>
   </header>
 
@@ -29549,7 +29549,7 @@ function MAIN() {
     // the conditions, checked on the final formula
     var okIC = eqs.every(function (eq, i) {
       var d = yP; for (var k = 0; k < ics[i].k; k++) d = casDiff(d, x);
-      try { var X0 = parseL(ics[i].x0); var pr = proveStep({ s: astToJs(casSubst(d, x, X0)), bank: [] }, { s: astToJs(eq.V), bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); if (pr.status === "proved") return true; var dX = casSubst(d, x, X0), ok3 = 0; for (var t9 = 0; t9 < 4; t9++) { var env9 = { pi: Math.PI, e: Math.E }; Object.keys(casSyms(dX, casSyms(eq.V))).forEach(function (nm, j9) { if (env9[nm] === undefined) env9[nm] = 0.5813 + 0.3271 * j9 + 0.4127 * t9; }); var nv = casEval(dX, env9), vv = casEval(eq.V, env9); if (!isFinite(nv) || !isFinite(vv)) continue; if (Math.abs(nv - vv) > 1e-9 * (1 + Math.abs(vv))) return false; ok3++; } return ok3 >= 2; } catch (e) { return false; }
+      try { var X0 = parseL(ics[i].x0); var pr = proveStep({ s: astToJs(casSubst(d, x, X0)), bank: [] }, { s: astToJs(eq.V), bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); if (pr.status === "proved") return true; var dX = casSubst(d, x, X0), ok3 = 0; for (var t9 = 0; t9 < 4; t9++) { var env9 = { pi: Math.PI, e: Math.E }; Object.keys(casSyms(dX, casSyms(eq.V))).forEach(function (nm, j9) { if (env9[nm] === undefined) env9[nm] = ((t9 + j9) % 2 ? -1 : 1) * (0.5813 + 0.3271 * j9 + 0.4127 * t9); /* both signs: √(a²) = a must not pass for a < 0 */ }); var nv = casEval(dX, env9), vv = casEval(eq.V, env9); if (!isFinite(nv) || !isFinite(vv)) continue; if (Math.abs(nv - vv) > 1e-9 * (1 + Math.abs(vv))) return false; ok3++; } return ok3 >= 2; } catch (e) { return false; }
     });
     if (!okIC) return { err: "the initial conditions couldn't be met exactly" };
     return { y: yP, consts: [], vals: consts.map(function (c, j) { return c + " = " + casToLatex(sol[j]); }) };
