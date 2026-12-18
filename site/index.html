@@ -1087,7 +1087,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 7.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.0</span>
     </div>
   </header>
 
@@ -19747,7 +19747,11 @@ function MAIN() {
         return n;
       }));
     }
+    // a time budget for the general first/second-order engines: an equation with no closed form is handed to the numeric
+    // solver after ~0.6 s instead of trying every method to the end (checked here, where those engines spend their time)
+    var DE_DL = 0;
     function simp(s) {
+      if (DE_DL && performance.now() > DE_DL) throw new Error("DE budget");
       if (s.length > 700) return s;
       // a rational expression (no functions): math.rationalize expands and collects (x² − 2(x²/2 − x) → 2x)
       if (!/[a-zA-Z]\(/.test(s) && (s.match(/\b[a-zA-Z_]\w*\b/g) || []).filter(function (v, i, A) { return A.indexOf(v) === i; }).length <= 3) { try { var rz = str(M.rationalize(s)); if (rz.length < s.length && !/\d\.\d{6,}/.test(rz)) s = rz; } catch (eRz) { } }
@@ -20591,7 +20595,21 @@ function MAIN() {
       return "sqrt(" + r + ")";
     }
     function guessY1(p, q, x) {
-      var L = function (c) { var d1 = deriv(c, x), d2 = d1 && deriv(d1, x); if (!d2) return false; return same("(" + d2 + ")+(" + p + ")*(" + d1 + ")+(" + q + ")*(" + c + ")", "0"); };
+      // a quick numeric test first (finite differences at three points), the exact check only for what passes it
+      var PQ = [0.7, 1.3, 2.1].map(function (xv) { return { x: xv, p: ev(p, mk(x, xv)), q: ev(q, mk(x, xv)) }; });
+      var Lnum = function (c) {
+        var cf; try { cf = math.compile(c); } catch (e) { return true; }
+        var f = function (xv) { var sc = {}; sc[x] = xv; try { return cf.evaluate(sc); } catch (e) { return NaN; } }, h = 1e-3;
+        for (var i = 0; i < PQ.length; i++) {
+          var z = PQ[i]; if (!isFinite(z.p) || !isFinite(z.q)) return true;
+          var f0 = f(z.x), fp = f(z.x + h), fm = f(z.x - h);
+          if (![f0, fp, fm].every(function (v) { return typeof v === "number" && isFinite(v); })) return true;
+          var d1 = (fp - fm) / (2 * h), d2 = (fp - 2 * f0 + fm) / (h * h), r = d2 + z.p * d1 + z.q * f0;
+          if (Math.abs(r) > 1e-3 * (1 + Math.abs(d2) + Math.abs(z.p * d1) + Math.abs(z.q * f0))) return false;
+        }
+        return true;
+      };
+      var L = function (c) { if (!Lnum(c)) return false; var d1 = deriv(c, x), d2 = d1 && deriv(d1, x); if (!d2) return false; return same("(" + d2 + ")+(" + p + ")*(" + d1 + ")+(" + q + ")*(" + c + ")", "0"); };
       var C = [];
       ["1", "2", "3", "-1", "-2", "1/2", "-1/2", "4", "-3", "3/2", "-3/2"].forEach(function (k) { C.push(x + "^(" + k + ")"); });
       ["1", "-1", "2", "-2", "3", "-3", "1/2", "-1/2"].forEach(function (k) { C.push("exp(" + k + "*" + x + ")"); C.push(x + "*exp(" + k + "*" + x + ")"); });
@@ -20735,8 +20753,9 @@ function MAIN() {
       return o;
     }
     function branchesOf(E, v, scope, keep) { SCOPE = scopeWithout(scope, keep || []); SEED = 5; try { return branches(E, v); } catch (e) { return { list: [], note: {} }; } }
-    function first(F, x, y, C, scope) { SCOPE = scopeWithout(scope, [x, y, C]); SEED = 7; try { return solve1(F, x, y, C, 0); } catch (e) { return null; } }
-    function second(E, x, Cs, scope) { SCOPE = scopeWithout(scope, [x].concat(Cs)); SEED = 11; try { return solve2(E, x, Cs); } catch (e) { return null; } }
+    function budgeted(fn) { var own = !DE_DL; if (own) DE_DL = performance.now() + 600; try { return fn(); } catch (e) { return null; } finally { if (own) DE_DL = 0; } }
+    function first(F, x, y, C, scope) { SCOPE = scopeWithout(scope, [x, y, C]); SEED = 7; return budgeted(function () { return solve1(F, x, y, C, 0); }); }
+    function second(E, x, Cs, scope) { SCOPE = scopeWithout(scope, [x].concat(Cs)); SEED = 11; return budgeted(function () { return solve2(E, x, Cs); }); }
     return { same: same, isConstIn: isConstIn, branches: branchesOf, derivSp: derivSp, first: first, second: second, lat: lat, simp: simp, sub: sub, ev: ev, certExplicitN: certExplicitN, linearParts: linearParts, varParams: varParams, anti: anti,
       explicitTop: function (E, v) { try { return explicitTop(E, v, {}); } catch (e) { return null; } }, ratStr: ratStr, isolate: isolate, logCombine: logCombine, _solve2: solve2, _solve1: solve1, _g: function () { return { guessY1: guessY1, expOf: expOf, tidy: tidy, anti: anti, simp: simp, certExplicitN: certExplicitN }; } };
   })();
@@ -21448,6 +21467,7 @@ function MAIN() {
       cubIC = { args: cArgs, lat: cubLat, C: [C1, C2, C3] };
       undet++;
     }
+    var genBad = false;
     if (gen) {
       var dG = gen.length - 1, gC = [], gs = gen.map(function (z) { return "(" + z + ")"; }).reverse();
       for (var ig = 0; ig < dG; ig++) gC.push(Cn());
@@ -21458,8 +21478,13 @@ function MAIN() {
       cubIC = { lat: genLat };
       how.push("r₁ … r" + ["", "₁", "₂", "₃", "₄", "₅", "₆"][dG] + " are the roots of " + (texPlain(DE.lat(Pg)) || Pg) + " = 0 (no factor in the letters; " + (dG >= 5 ? "from degree 5 on no formula in radicals exists" : "Cardano/Ferrari forms exist but split into many cases") + ") — computed for the values graphed with; a complex pair α ± iβ reads e^{αx}(cos βx, sin βx), a repeated root picks up x, x², …");
       real.push(function (e3) {
-        var Bn = charBasis(gs.map(function (z) { return DE.ev(z, e3); })); if (!Bn) return null;
-        return Bn.map(function (b, i) { return "(" + gC[i] + ")*" + (b.j ? x + "^" + b.j + "*" : "") + "exp((" + b.re + ")*" + x + ")" + (b.im ? "*" + (b.part === "im" ? "sin" : "cos") + "((" + b.im + ")*" + x + ")" : ""); }).join("+");
+        // each basis function x^j e^{zx} solves the factor's equation exactly when z is a root of multiplicity > j:
+        // checked numerically on the roots (|P⁽ʲ⁾(z)| ≈ 0), so these terms need no symbolic differentiation
+        var cv = gs.map(function (z) { return DE.ev(z, e3); }), Bn = charBasis(cv); if (!Bn) return null;
+        var dg = cv.length - 1, sc = cv.reduce(function (m, v) { return m + Math.abs(v); }, 0);
+        var Pd = function (z, j) { var re = 0, im = 0; for (var k = j; k <= dg; k++) { var c = cv[dg - k], f = 1; for (var t = 0; t < j; t++) f *= (k - t); var zr = 1, zi = 0; for (var u = 0; u < k - j; u++) { var nr = zr * z.re - zi * z.im; zi = zr * z.im + zi * z.re; zr = nr; } re += c * f * zr; im += c * f * zi; } return Math.hypot(re, im); };
+        Bn.forEach(function (b) { var mag = Math.pow(1 + Math.hypot(b.re, b.im), dg); if (!(Pd(b, b.j) <= 1e-6 * sc * mag)) genBad = true; });
+        return "0";
       });
       undet++;
     }
@@ -21501,6 +21526,7 @@ function MAIN() {
     }
     // check: substitute back at random letter and constant values, with each quadratic pair in its real form there
     var good = 0;
+    if (genBad) return false;
     for (var t4 = 0; t4 < 120 && good < 3; t4++) {
       var e4 = Object.assign({}, scope); names.forEach(function (v) { e4[v] = rand(); }); cN.forEach(function (cc) { e4[cc] = rand(); });
       var rp = real.map(function (fn) { return fn(e4); }); if (rp.some(function (z) { return z === null; })) continue;
@@ -21517,6 +21543,7 @@ function MAIN() {
       if (Math.abs(Lv - fv) > 1e-7 * (1 + sc5 + Math.abs(fv))) return false;
       good++;
     }
+    if (genBad) return false;
     if (good < 3) return false;
     var charL = a.map(function (co, k) { return DE.same(co, "0") ? "" : (DE.same(co, "1") && k ? "" : "(" + (texPlain(DE.lat(co)) || co) + ")") + (k ? "r" + (k > 1 ? ["", "", "²", "³", "⁴", "⁵", "⁶"][k] : "") : ""); }).filter(Boolean).reverse().join(" + ");
     var howS = "linear, constant coefficients (letters kept symbolic): characteristic equation " + charL + " = 0" + (cubic ? "; " + cubNote : ", factored over the letters") + (how.length ? "; " + how.join("; ") : "");
