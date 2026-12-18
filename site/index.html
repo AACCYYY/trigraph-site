@@ -1087,7 +1087,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.1</span>
     </div>
   </header>
 
@@ -19507,6 +19507,70 @@ function MAIN() {
     });
     return any ? out : null;
   }
+  // A solver's note (how it solved, what it assumed) with its mathematics typeset: $…$ is LaTeX; elsewhere, runs of
+  // formula-like words (y′ = ky, r³ + (a)r², √(−p/3), e^{px}, Δ < 0, …) are turned into LaTeX and typeset; prose stays prose
+  var NOTE_FN = { sin: 1, cos: 1, tan: 1, exp: 1, ln: 1, log: 1, arccos: 1, arcsin: 1, arctan: 1, sinh: 1, cosh: 1, tanh: 1, sgn: 1, sec: 1, csc: 1, cot: 1, max: 1, min: 1, det: 1 };
+  var NOTE_GREEK = { "α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta", "ε": "epsilon", "ζ": "zeta", "η": "eta", "θ": "theta", "κ": "kappa", "λ": "lambda", "μ": "mu", "ν": "nu", "ξ": "xi", "π": "pi", "ρ": "rho", "σ": "sigma", "τ": "tau", "φ": "phi", "χ": "chi", "ψ": "psi", "ω": "omega", "Γ": "Gamma", "Δ": "Delta", "Θ": "Theta", "Λ": "Lambda", "Σ": "Sigma", "Φ": "Phi", "Ψ": "Psi", "Ω": "Omega" };
+  function noteTeX(m) {   // unicode formula → LaTeX
+    var sup = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "ⁿ": "n", "⁻": "-", "ʲ": "j", "ᵏ": "k", "⁽": "(", "⁾": ")" };
+    var sub = { "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9", "ₖ": "k", "ᵢ": "i", "ⱼ": "j", "ₙ": "n", "₊": "+", "₋": "-" };
+    var t = m.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ⁻ʲᵏ⁽⁾]+/g, function (r) { return "^{" + r.split("").map(function (c) { return sup[c]; }).join("") + "}"; })
+      .replace(/[₀₁₂₃₄₅₆₇₈₉ₖᵢⱼₙ₊₋]+/g, function (r) { return "_{" + r.split("").map(function (c) { return sub[c]; }).join("") + "}"; });
+    // √(…), ∛(…) with balanced parentheses; √x
+    var root = function (str, sym, pre) {
+      var out = "", i = 0;
+      while (i < str.length) {
+        var j = str.indexOf(sym, i); if (j < 0) { out += str.slice(i); break; }
+        out += str.slice(i, j); var k = j + sym.length;
+        if (str[k] === "(") { var d = 0, e = k; for (; e < str.length; e++) { if (str[e] === "(") d++; else if (str[e] === ")") { d--; if (!d) break; } } out += pre + "{" + str.slice(k + 1, e) + "}"; i = e + 1; }
+        else { var mm = /^[A-Za-z0-9.]+/.exec(str.slice(k)); out += pre + "{" + (mm ? mm[0] : "") + "}"; i = k + (mm ? mm[0].length : 0); }
+      }
+      return out;
+    };
+    t = root(t, "∛", "\\sqrt[3]"); t = root(t, "√", "\\sqrt");
+    t = t.replace(/[αβγδεζηθκλμνξπρσςτφχψωΓΔΘΛΣΦΨΩ]/g, function (c) { return "\\" + NOTE_GREEK[c] + " "; })
+      .replace(/−/g, "-").replace(/·/g, "\\cdot ").replace(/×/g, "\\times ").replace(/≈/g, "\\approx ").replace(/≠/g, "\\ne ").replace(/≤/g, "\\le ").replace(/≥/g, "\\ge ")
+      .replace(/±/g, "\\pm ").replace(/∓/g, "\\mp ").replace(/∞/g, "\\infty ").replace(/∫/g, "\\int ").replace(/∂/g, "\\partial ").replace(/→/g, "\\to ").replace(/∈/g, "\\in ")
+      .replace(/″/g, "''").replace(/′/g, "'").replace(/⅓/g, "\\frac{1}{3}").replace(/½/g, "\\frac{1}{2}").replace(/¼/g, "\\frac{1}{4}").replace(/⅔/g, "\\frac{2}{3}").replace(/…/g, "\\ldots ")
+      .replace(/(^|[^\\A-Za-z])(arccos|arcsin|arctan|sinh|cosh|tanh|sin|cos|tan|exp|ln|log|sec|csc|cot|det|max|min)(?![A-Za-z])/g, "$1\\$2 ").replace(/(^|[^\\A-Za-z])sgn(?![A-Za-z])/g, "$1\\operatorname{sgn}");
+    return t;
+  }
+  function noteHTML(text) {
+    var esc = function (z) { return z.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+    var parts = String(text).split(/\$([^$]+)\$/), html = "";
+    for (var p = 0; p < parts.length; p++) {
+      if (p % 2) { html += exactHTML(parts[p]); continue; }
+      // tokens: a word is maths if it has a digit, an operator or a math symbol, is one letter, or is a function name
+      var toks = parts[p].split(/(\s+)/), isM = [];
+      var symRe = /[=+−\-*\/^_²³⁴⁵⁶⁷⁸⁹⁰¹ⁿʲᵏ₀₁₂₃₄₅₆₇₈₉ₖᵢⱼₙ√∛∫∂≈≠≤≥±∞′″·×αβγδεζηθκλμνξπρσςτφχψωΓΔΘΛΣΦΨΩ⅓½¼⅔{}]|\d/;
+      toks.forEach(function (tk, i) {
+        if (/^\s*$/.test(tk)) { isM.push(null); return; }
+        var core = tk.replace(/^[\(\[]+|[,;:.!?\)\]]+$/g, ""), w = core.replace(/[\(\)\[\]]/g, "");
+        var m = symRe.test(core) && !/^[A-Za-z]{3,}[,;:.]?$/.test(core) && !/^\d+(st|nd|rd|th|D|×)?$/.test(core) && !/^[A-Za-zÀ-ÿ]+[-\/][A-Za-zÀ-ÿ]+$/.test(core);
+        if (!m && /^[A-Za-z]$/.test(w) && !/^(a|A|I)$/.test(w)) m = true;
+        if (!m && (NOTE_FN[w] || (/^([a-z]+)\(/.test(core) && NOTE_FN[/^([a-z]+)/.exec(core)[1]]))) m = true;
+        if (/^\d+$/.test(core) || /^\d+(\.\d+)?$/.test(core)) m = "num";
+        isM.push(m);
+      });
+      // a number counts as maths only next to maths; runs of maths tokens (with their spaces) become one formula
+      for (var i2 = 0; i2 < toks.length; i2++) if (isM[i2] === "num") { var prev = i2 - 2 >= 0 && isM[i2 - 2] === true, next = i2 + 2 < toks.length && isM[i2 + 2] === true; isM[i2] = prev || next; }
+      var i3 = 0;
+      while (i3 < toks.length) {
+        if (isM[i3] !== true) { html += esc(toks[i3]); i3++; continue; }
+        var j3 = i3; while (j3 + 2 < toks.length && isM[j3 + 1] === null && isM[j3 + 2] === true && !/[,;:]$/.test(toks[j3]) && !(/^\(/.test(toks[j3 + 2]) && !/[=+\-−*\/^·(]$/.test(toks[j3]))) j3 += 2;   // a comma, semicolon or colon ends a formula, so long notes wrap
+        var run = toks.slice(i3, j3 + 1).join("");
+        // punctuation that belongs to the sentence stays outside; unbalanced brackets at the edges too
+        var lead = /^[\(\[]+/.exec(run), trail = /[,;:.!?]+$/.exec(run); var pre = "", post = "";
+        if (trail) { post = trail[0]; run = run.slice(0, -post.length); }
+        var bal = function (z) { var d = 0; for (var c = 0; c < z.length; c++) { if (z[c] === "(") d++; else if (z[c] === ")") d--; } return d; };
+        while (lead && run[0] === "(" && bal(run) > 0) { pre += "("; run = run.slice(1); }
+        while (run.slice(-1) === ")" && bal(run) < 0) { post = ")" + post; run = run.slice(0, -1); }
+        html += esc(pre) + (run ? exactHTML(noteTeX(run)) : "") + esc(post);
+        i3 = j3 + 1;
+      }
+    }
+    return html;
+  }
   function exactHTML(tex) {
     if (EX_HTML.has(tex)) return EX_HTML.get(tex);
     var h = null;
@@ -19747,11 +19811,13 @@ function MAIN() {
         return n;
       }));
     }
-    // a time budget for the general first/second-order engines: an equation with no closed form is handed to the numeric
-    // solver after ~0.6 s instead of trying every method to the end (checked here, where those engines spend their time)
-    var DE_DL = 0;
+    // a work budget for the general first/second-order engines, counted in characters simplified or differentiated (the
+    // same on every device, unlike a clock): the largest solvable case in the test suites uses ~2 400, so 20 000 only
+    // stops a runaway search, which then goes to the numeric solver
+    var DE_DL = 0, DE_WORK = 0;
+    function deWork(n) { if (DE_DL && (DE_WORK += n) > 20000) throw new Error("DE budget"); }
     function simp(s) {
-      if (DE_DL && performance.now() > DE_DL) throw new Error("DE budget");
+      deWork((s && s.length) || 0);
       if (s.length > 700) return s;
       // a rational expression (no functions): math.rationalize expands and collects (x² − 2(x²/2 − x) → 2x)
       if (!/[a-zA-Z]\(/.test(s) && (s.match(/\b[a-zA-Z_]\w*\b/g) || []).filter(function (v, i, A) { return A.indexOf(v) === i; }).length <= 3) { try { var rz = str(M.rationalize(s)); if (rz.length < s.length && !/\d\.\d{6,}/.test(rz)) s = rz; } catch (eRz) { } }
@@ -19773,7 +19839,7 @@ function MAIN() {
       });
       return best;
     }
-    function deriv(s, v) { try { return str(M.derivative(s, v)); } catch (e) { return null; } }
+    function deriv(s, v) { deWork((s && s.length) || 0); try { return str(M.derivative(s, v)); } catch (e) { return null; } }
     // numbers for every free symbol (the variable on a chosen scale)
     function envFor(s, extra) {
       var e = {}; Object.keys(syms(s)).forEach(function (k) { var m = 0.35 + 1.6 * rnd(); e[k] = rnd() < 0.5 ? -m : m; });
@@ -20753,7 +20819,7 @@ function MAIN() {
       return o;
     }
     function branchesOf(E, v, scope, keep) { SCOPE = scopeWithout(scope, keep || []); SEED = 5; try { return branches(E, v); } catch (e) { return { list: [], note: {} }; } }
-    function budgeted(fn) { var own = !DE_DL; if (own) DE_DL = performance.now() + 600; try { return fn(); } catch (e) { return null; } finally { if (own) DE_DL = 0; } }
+    function budgeted(fn) { var own = !DE_DL; if (own) { DE_DL = 1; DE_WORK = 0; } try { return fn(); } catch (e) { return null; } finally { if (own) DE_DL = 0; } }
     function first(F, x, y, C, scope) { SCOPE = scopeWithout(scope, [x, y, C]); SEED = 7; return budgeted(function () { return solve1(F, x, y, C, 0); }); }
     function second(E, x, Cs, scope) { SCOPE = scopeWithout(scope, [x].concat(Cs)); SEED = 11; return budgeted(function () { return solve2(E, x, Cs); }); }
     return { same: same, isConstIn: isConstIn, branches: branchesOf, derivSp: derivSp, first: first, second: second, lat: lat, simp: simp, sub: sub, ev: ev, certExplicitN: certExplicitN, linearParts: linearParts, varParams: varParams, anti: anti,
@@ -26421,6 +26487,21 @@ function MAIN() {
   // MathQuill reads \\Z, not \\mathbb{Z} (which renders as nothing), and has no \\; spacing
   // ---- long exact formulas: a short preview (leading terms, then ⋯); the full formula is one click away ----
   // the formula's top-level clauses (split after ",\quad", ":\quad", ",\ "), for the full view one per line
+  // MathQuill can't draw \begin{cases}: lhs = \begin{cases}A&c_1\\B&c_2\end{cases} is shown as
+  // "lhs = A  (c₁),  lhs = B  (c₂)", one clause per line in the full view
+  function odeCasesFlat(lat) {
+    var i = lat.indexOf("\\begin{cases}"); if (i < 0) return lat;
+    var j = lat.indexOf("\\end{cases}", i); if (j < 0) return lat;
+    var lhs = lat.slice(0, i).replace(/=\s*$/, ""), body = lat.slice(i + 13, j), tail = lat.slice(j + 11);
+    var rows = [], d = 0, st = 0;
+    for (var k = 0; k < body.length; k++) { var c = body[k]; if (c === "{") d++; else if (c === "}") d--; else if (d === 0 && body.substr(k, 2) === "\\\\") { rows.push(body.slice(st, k)); st = k + 2; k++; } }
+    rows.push(body.slice(st));
+    return rows.filter(function (r) { return r.trim(); }).map(function (r) {
+      var amp = -1, dd = 0; for (var q = 0; q < r.length; q++) { if (r[q] === "{") dd++; else if (r[q] === "}") dd--; else if (dd === 0 && r[q] === "&") { amp = q; break; } }
+      var val = amp < 0 ? r : r.slice(0, amp), cond = amp < 0 ? "" : r.slice(amp + 1);
+      return lhs + "=" + val + tail + (cond ? "\\quad\\left(" + cond + "\\right)" : "");
+    }).join(",\\quad ");
+  }
   function latexClauses(lat) {
     var out = [], d = 0, st = 0;
     for (var i = 0; i < lat.length; i++) {
@@ -28337,23 +28418,23 @@ function MAIN() {
           try { row.odeMQ = MQ.StaticMath(row.odeMathHost); } catch (eMQ) { row.odeMQ = null; }
         }
         if (row.odeMQ) {
-          var latShow = row.odeLatex, hasPrevW = false;
+          var OL = odeCasesFlat(row.odeLatex), latShow = OL, hasPrevW = false;
           try { row.odeMQ.latex(mqSafe(latShow)); } catch (eL2) { row.odeMathHost.textContent = latShow; }
           // wider than the panel: shorter previews until one fits (the full formula stays one click away)
           var fitsW = function () { var h = row.odeMathHost, rb = h.querySelector(".mq-root-block") || h, w = h.clientWidth || (row.odeEl.clientWidth - 60); return !(w > 0) || rb.scrollWidth <= w + 2; };
-          if (!fitsW() || latexPreview(row.odeLatex) !== row.odeLatex) hasPrevW = true;
+          if (!fitsW() || latexPreview(OL) !== OL) hasPrevW = true;
           if (hasPrevW && !row._odeFull) {
             var lims = [220, 160, 120, 90, 65, 45], shown = false;
-            for (var li = 0; li < lims.length; li++) { var pv2 = latexPreview(row.odeLatex, lims[li]); if (pv2 === row.odeLatex) continue; try { row.odeMQ.latex(mqSafe(pv2)); } catch (eP) { continue; } shown = true; if (fitsW()) break; }
-            if (!shown) { try { row.odeMQ.latex(mqSafe(row.odeLatex)); } catch (eP2) { } hasPrevW = false; }
+            for (var li = 0; li < lims.length; li++) { var pv2 = latexPreview(OL, lims[li]); if (pv2 === OL) continue; try { row.odeMQ.latex(mqSafe(pv2)); } catch (eP) { continue; } shown = true; if (fitsW()) break; }
+            if (!shown) { try { row.odeMQ.latex(mqSafe(OL)); } catch (eP2) { } hasPrevW = false; }
           }
           row._odeHasPrev = hasPrevW;
           // full view: one clause per line, each scrollable sideways if still too wide
           if (row._odeFull && hasPrevW) {
             if (!row.odeFullBox) { row.odeFullBox = document.createElement("div"); row.odeFullBox.className = "odeFullBox"; row.odeMathHost.parentNode.insertBefore(row.odeFullBox, row.odeMathHost.nextSibling); }
-            if (row.odeFullBox._lat !== row.odeLatex) {
-              row.odeFullBox.innerHTML = ""; row.odeFullBox._lat = row.odeLatex;
-              latexClauses(row.odeLatex).forEach(function (cl) { var ln = document.createElement("div"); ln.className = "odeFullLine"; ln.textContent = cl; row.odeFullBox.appendChild(ln); try { MQ.StaticMath(ln).latex(mqSafe(cl)); } catch (eF) { ln.textContent = cl; } });
+            if (row.odeFullBox._lat !== OL) {
+              row.odeFullBox.innerHTML = ""; row.odeFullBox._lat = OL;
+              latexClauses(OL).forEach(function (cl) { var ln = document.createElement("div"); ln.className = "odeFullLine"; ln.textContent = cl; row.odeFullBox.appendChild(ln); try { MQ.StaticMath(ln).latex(mqSafe(cl)); } catch (eF) { ln.textContent = cl; } });
             }
             row.odeFullBox.style.display = ""; row.odeMathHost.style.display = "none";
           } else { if (row.odeFullBox) row.odeFullBox.style.display = "none"; row.odeMathHost.style.display = ""; }
@@ -28368,7 +28449,7 @@ function MAIN() {
         row.odeFullLink.style.display = hasPrev ? "" : "none";
         row.odeFullLink.textContent = row._odeFull ? "show short form" : "see full equation";
         row.odeNoteHost.style.display = row.odeNote ? "" : "none";
-        row.odeNoteHost.textContent = row.odeNote || "";
+        if (row.odeNoteHost._src !== (row.odeNote || "")) { row.odeNoteHost._src = row.odeNote || ""; row.odeNoteHost.innerHTML = noteHTML(row.odeNote || ""); }
         renderWork(row);
         // curves, vectors and parametrizations: the answer can be hidden (just the graph), per row or by default in Graph settings
         var ansGraph = (row.kind === "plot" && /^(vec|parametric|explicit|implicit|polar|psurf)$/.test(row.sub || "")) || row.kind === "listdef";
