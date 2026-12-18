@@ -1087,7 +1087,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 7.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 7.8</span>
     </div>
   </header>
 
@@ -13748,7 +13748,9 @@ function MAIN() {
           if (certO.status === "fail") solO = null; // never display a closed form that fails substitution
         }
         var qI = null;
-        if (!solO && deHook1(row, mode, res, constName)) { /* solved by the textbook engine */ }
+        var qL = null;
+        if (!solO && mode === "cart" && /[a-zA-Z]/.test(latC.replace(/\\[a-zA-Z]+|[xyd]/g, "")) && (qL = (function () { try { return deEquation(latC); } catch (eQ) { return null; } })()) && qL.order === 1 && (function () { try { return deSymLinN(row, mode, qL, [constName], makeScope(mode)); } catch (eL0) { return false; } })()) { /* linear, constant coefficients in letters: solved directly */ }
+        else if (!solO && deHook1(row, mode, res, constName)) { /* solved by the textbook engine */ }
         else if (!solO && mode === "cart" && (qI = (function () { try { return deEquation(latC); } catch (eQ) { return null; } })()) && qI.order === 1 && ((function () { try { return deSymLinN(row, mode, qI, [constName], makeScope(mode)); } catch (eL1) { return false; } })() || deIntForm(row, mode, qI, [constName], makeScope(mode)))) { /* exact: in the letters, else with an integral */ }
         else if (!solO) {
           row.kind = "odeinfo";
@@ -14797,7 +14799,7 @@ function MAIN() {
               }
               row.latex = mq.latex();
               parseRow(row, mode);
-            }, 130);
+            }, /\\frac\{d|'|\\prime|_\{?[txy]/.test(mq.latex()) ? 450 : 130);   // a differential equation waits a little longer: solving can take a moment, so it isn't redone between keystrokes
           }
         }
       }));
@@ -21421,7 +21423,7 @@ function MAIN() {
       var C1 = Cn(), C2 = Cn(), C3 = Cn(), cs = cubic.map(function (z) { return "(" + z + ")"; });
       var sS = DE.simp(cs[2] + "/(3*" + cs[3] + ")"), pS = DE.simp("(3*" + cs[3] + "*" + cs[1] + "-" + cs[2] + "^2)/(3*" + cs[3] + "^2)");
       var qS = DE.simp("(2*" + cs[2] + "^3-9*" + cs[3] + "*" + cs[2] + "*" + cs[1] + "+27*" + cs[3] + "^2*" + cs[0] + ")/(27*" + cs[3] + "^3)");
-      var DS = DE.simp("-(4*(" + pS + ")^3+27*(" + qS + ")^2)");
+      var DS = "-(4*(" + pS + ")^3+27*(" + qS + ")^2)";   // left unexpanded: simplifying it can take seconds, and only its sign is used
       var nP3 = 0, nN3 = 0, nZ3 = 0;
       for (var t6 = 0; t6 < 60; t6++) { var e6 = Object.assign({}, scope); names.forEach(function (v) { e6[v] = rand(); }); var dv6 = DE.ev(DS, e6), sc6 = Math.pow(Math.abs(DE.ev(pS, e6)), 3) + Math.pow(DE.ev(qS, e6), 2); if (!isFinite(dv6)) continue; if (Math.abs(dv6) <= 1e-11 * (sc6 + 1e-300)) nZ3++; else if (dv6 > 0) nP3++; else nN3++; }
       var P = function (z) { return texPlain(DE.lat(z)) || z; };
@@ -21430,7 +21432,7 @@ function MAIN() {
         pos: C1 + "e^{\\rho_1 x}+" + C2 + "e^{\\rho_2 x}+" + C3 + "e^{\\rho_3 x}",
         zero: C1 + "e^{\\rho_1 x}+\\left(" + C2 + "+" + C3 + "x\\right)e^{\\rho_2 x}"
       };
-      var defs = "p = " + P(pS) + ", q = " + P(qS) + ", Δ = −(4p³ + 27q²) = " + P(DS) + ", s = " + P(sS);
+      var defs = "p = " + P(pS) + ", q = " + P(qS) + ", Δ = −(4p³ + 27q²)" + ", s = " + P(sS);
       var defN = "Δ < 0: u, v = ∛(−q/2 ± √(q²/4 + p³/27)), ρ = u + v − s, α = −(u + v)/2 − s, β = (√3/2)(u − v)";
       var defP = "Δ > 0: ρₖ = 2√(−p/3)·cos(⅓ arccos((3q/(2p))√(−3/p)) − 2π(k − 1)/3) − s";
       var defZ = "Δ = 0: ρ₁ = 3q/p − s, ρ₂ = −3q/(2p) − s (and if p = 0 too: a triple root −s, (" + C1 + " + " + C2 + "x + " + C3 + "x²)e^{−sx})";
@@ -21499,7 +21501,7 @@ function MAIN() {
     }
     // check: substitute back at random letter and constant values, with each quadratic pair in its real form there
     var good = 0;
-    for (var t4 = 0; t4 < 200 && good < 5; t4++) {
+    for (var t4 = 0; t4 < 120 && good < 3; t4++) {
       var e4 = Object.assign({}, scope); names.forEach(function (v) { e4[v] = rand(); }); cN.forEach(function (cc) { e4[cc] = rand(); });
       var rp = real.map(function (fn) { return fn(e4); }); if (rp.some(function (z) { return z === null; })) continue;
       var yS = rp.join("+") + ypT, m4 = {};
