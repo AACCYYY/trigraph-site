@@ -558,6 +558,8 @@ body.dark .folderAdd{background:#262626;border-color:#3a3a3a;color:#ccc}
 .workBox ol{margin:0;padding-left:22px}
 .workBox li{margin:4px 0;font-size:13px;line-height:1.5}
 .workBox .wt{color:var(--tx3);font-size:11.5px;margin-left:10px}
+.workBox .wm{display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle}
+.workBox .wm .wmLine{display:block;max-width:100%;overflow-x:auto}
 .workBox .wt0{margin-left:0;font-style:italic}
 .odeMsg{color:var(--tx2)}
 .odeBox.odeWarn{color:var(--tx3)}
@@ -1087,7 +1089,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.3</span>
     </div>
   </header>
 
@@ -13706,10 +13708,10 @@ function MAIN() {
           row.odeText = "No closed form found for this order-" + nOrd + " linear equation (its characteristic roots or the integrals for the right side have no form this solver can verify). " +
             (nOrd === 2 ? "Try the numeric tool instead: <code>ddsolve(f,x₀,y₀,y′₀,x₁)</code>." : "Try the numeric tools instead.");
         } else {
-          var icNoteN = "";
+          var icNoteN = "", yGenN = solL.y, cGenN = solL.consts.slice(), icValsN = null;
           if (row.odeIC) {
             var icN = null; try { icN = odeApplyIC(solL.y, solL.consts, res.indep, row.odeIC); } catch (eIN) { icN = { err: "couldn't apply the initial conditions" }; }
-            if (icN && icN.y) { solL.y = icN.y; icNoteN = "with " + row.odeIC.map(function (q) { return texPlain(q.tex) || q.tex; }).join(", ") + " (" + icN.vals.map(function (v) { return texPlain(v) || v; }).join(", ") + ") · "; solL.consts = []; }
+            if (icN && icN.y) { icValsN = icN.vals; solL.y = icN.y; icNoteN = "with " + row.odeIC.map(function (q) { return texPlain(q.tex) || q.tex; }).join(", ") + " (" + icN.vals.map(function (v) { return texPlain(v) || v; }).join(", ") + ") · "; solL.consts = []; }
             else icNoteN = "⚠ " + (icN && icN.err || "couldn't apply the initial conditions") + " · ";
           }
           row.odeConsts = solL.consts; row.odeConst = solL.consts[0]; row.odeConst2 = solL.consts[1];
@@ -13722,6 +13724,7 @@ function MAIN() {
           row.odeLatex = res.dep + "\\left(" + res.indep + "\\right)=" + casToLatex(solL.y);
           row.odeNote = icNoteN + (missing.length ? "(graphed with " + missing.join(", ") + " = 1 \u2014 add slider" + (missing.length > 1 ? "s" : "") + " below to explore other solutions) " : "") +
             (solL.proved ? "✓ proved: substituting it back gives the equation exactly" : "✓ verified by substitution at random points") + " · " + solL.how;
+          if (!res.euler) { try { deNumWork(row, res, yGenN, cGenN, icValsN ? { m: row.odeLatex, t: "the constants from " + row.odeIC.map(function (z) { return "$" + z.tex + "$"; }).join(", ") + ": " + icValsN.map(function (v) { return "$" + v + "$"; }).join(", ") } : null); } catch (eNW) { } }
           row.def = { name: res.dep, params: [res.indep], plottable: mode === "cart" || (mode === "cplx" && res.indep === "z") };
           row.s = jsExprN;
           row.vars = new Set([res.indep].concat(solL.consts.filter(function (cc) { return sliders.has(cc); })));
@@ -21389,7 +21392,10 @@ function MAIN() {
       var fv = DE.ev(f, e);
       if (!isFinite(L) || Math.abs(L - fv) > 1e-7 * (1 + sc + Math.abs(fv))) return false;
     }
+    var rootsTxt = cl.map(function (c) { return fmt(c.z.re) + (c.z.im ? (c.z.im > 0 ? "\\pm " : "-") + fmt(Math.abs(c.z.im)) + "i" : "") + (c.m > 1 ? "\\ (\\times" + c.m + ")" : ""); }).filter(function (z, i) { return cl[i].z.im >= 0; });
+    var finishWork = function () { try { deLinWork(row, q, co.map(function (c) { return String(c); }), [{ m: "r\\approx " + rootsTxt.join(",\\ "), t: "no closed form for these roots: computed numerically (Durand–Kerner, 12 digits) and checked by substitution" }], DE.lat(parts.join("+")).replace(/\\frac\{(\d+)\}\{(\d+)\}/g, function (m0, a1, b1) { return String(+(+a1 / +b1).toPrecision(10)); }), yp, null); } catch (eW) { } };
     deShowExplicit(row, mode, q, ys, cN.slice(0, n), "constant coefficients; the characteristic roots have no closed form found, so they are computed numerically (≈12 digits): r ≈ " + cl.map(function (c) { return fmt(c.z.re) + (c.z.im ? (c.z.im > 0 ? " + " : " − ") + fmt(Math.abs(c.z.im)) + "i" : "") + (c.m > 1 ? " (×" + c.m + ")" : ""); }).join(", ") + " · checked by substitution", scope, q.dep + "\\left(" + x + "\\right)\\approx " + DE.lat(ys).replace(/(-?)\\frac\{(\d+)\}\{(\d+)\}/g, function (m0, sg, a1, b1) { return sg + String(+(+a1 / +b1).toPrecision(10)); }));
+    finishWork();
     return true;
   }
   // √u with the square taken out where u is a square up to a constant (√(3∛k²/4) → (√3/2)∛k); the sign of the
@@ -21674,6 +21680,46 @@ function MAIN() {
     }
     if (icStep) w.push(icStep);
     row.odeWork = w;
+  }
+  // the working for numeric coefficients: exact roots where they exist (rational roots tried and divided out, then the
+  // quadratic formula), otherwise the roots to 10 digits; y_h and y_p split from the solution (y_p = the part without constants)
+  function deNumWork(row, res, yAst, cs, icStep) {
+    var co = res.coeffs.map(function (c) { return typeof c === "number" ? c : Number(c); });
+    if (!co.every(isFinite)) return;
+    var n = co.length - 1, x = res.indep, a = co.map(function (c) { return String(+c.toPrecision(15)); });
+    var P = function (c, r) { var o = 0; for (var k = c.length - 1; k >= 0; k--) o = o * r + c[k]; return o; };
+    var c = co.slice(), steps = [], lead = Math.abs(co[n]), cand = [];
+    var divs = function (v) { v = Math.round(Math.abs(v)); var o = []; for (var d = 1; d <= Math.min(v, 60); d++) if (v % d === 0) o.push(d); return o.length ? o : [1]; };
+    var ints = co.every(function (v) { return Math.abs(v - Math.round(v)) < 1e-12; });
+    if (ints) divs(co[0] || 1).forEach(function (p) { divs(co[n]).forEach(function (q) { cand.push(p / q, -p / q); }); });
+    cand.unshift(0);
+    while (c.length - 1 > 2) {
+      var hit = null;
+      for (var i = 0; i < cand.length && hit === null; i++) if (Math.abs(P(c, cand[i])) < 1e-9 * (1 + c.reduce(function (m, v) { return m + Math.abs(v); }, 0))) hit = cand[i];
+      if (hit === null) break;
+      var b = new Array(c.length - 1); b[c.length - 2] = c[c.length - 1];
+      for (var k = c.length - 2; k >= 1; k--) b[k - 1] = c[k] + hit * b[k];
+      var fr = fracFromFloat(hit); steps.push({ m: "r=" + casToLatex(nNum(fr)), t: "a rational root (tried among $\\pm p/q$, $p \\mid a_0$, $q \\mid a_n$), divided out" });
+      c = b;
+    }
+    if (c.length - 1 === 2) {
+      var A = c[2], B = c[1], C0 = c[0], disc = B * B - 4 * A * C0;
+      var lat, lat2;
+      if (disc < 0) {   // a complex pair α ± iβ
+        var re = DE.lat(DE.simp("-(" + B + ")/(2*(" + A + "))")), im = DE.lat(DE.simp("sqrt(" + (-disc) + ")/(2*" + Math.abs(A) + ")"));
+        lat = (re === "0" ? "" : re) + "\\pm " + (im === "1" ? "" : im) + "i"; lat2 = null;
+      } else { lat = DE.lat(DE.simp("(-(" + B + ")+sqrt(" + disc + "))/(2*(" + A + "))")); lat2 = DE.lat(DE.simp("(-(" + B + ")-sqrt(" + disc + "))/(2*(" + A + "))")); }
+      steps.push({ m: "r=" + lat + (lat2 && lat2 !== lat ? ",\\ " + lat2 : ""), t: "the quadratic formula on the remaining factor (discriminant $" + (+disc.toPrecision(12)) + "$" + (disc < 0 ? ": a complex pair" : disc === 0 ? ": a double root" : "") + ")" });
+    } else if (c.length - 1 === 1) {
+      steps.push({ m: "r=" + casToLatex(nNum(fracFromFloat(-c[0] / c[1]))), t: "the last root" });
+    } else if (c.length - 1 > 2) {
+      var B2 = charBasis(c.slice().reverse()), rs = [];
+      (B2 || []).forEach(function (z) { if (z.part === "im" || z.j) return; rs.push(+z.re.toPrecision(10) + (z.im ? (z.im > 0 ? "\\pm " : "") + Math.abs(+z.im.toPrecision(10)) + "i" : "")); });
+      steps.push({ m: "r\\approx " + rs.join(",\\ "), t: "the remaining factor has no rational root: its roots computed numerically (10 digits)" });
+    }
+    var zero = yAst; cs.forEach(function (cc) { zero = casSubst(zero, cc, nInt(0)); });
+    var ypJ = astToJs(casSimp(zero)), yJ = astToJs(yAst), yhJ = DE.simp("(" + yJ + ")-(" + ypJ + ")");
+    deLinWork(row, { ind: x, dep: res.dep }, a, steps, DE.lat(yhJ), ypJ, icStep);
   }
   function deSymLin2(row, mode, q, cN, scope) {
     var x = q.ind, LP = DE.linearParts(q.E, 2);
@@ -26647,7 +26693,11 @@ function MAIN() {
     var ol = document.createElement("ol"); box.appendChild(ol);
     row.odeWork.forEach(function (st) {
       var li = document.createElement("li");
-      if (st.m) { var sm = document.createElement("span"); sm.className = "wm"; li.appendChild(sm); try { MQ.StaticMath(sm).latex(mqSafe(odeCasesFlat(st.m))); } catch (e) { sm.textContent = st.m; } }
+      if (st.m) {
+        var sm = document.createElement("span"); sm.className = "wm"; li.appendChild(sm);
+        var flat = odeCasesFlat(st.m), lines = flat !== st.m ? latexClauses(flat) : [flat];   // cases: one per line
+        lines.forEach(function (ln) { var el = lines.length > 1 ? document.createElement("span") : sm; if (el !== sm) { el.className = "wmLine"; sm.appendChild(el); } try { MQ.StaticMath(el).latex(mqSafe(ln)); } catch (e) { el.textContent = ln; } });
+      }
       if (st.t) { var tt = document.createElement("span"); tt.className = st.m ? "wt" : "wt wt0"; tt.innerHTML = noteHTML(st.t); li.appendChild(tt); }
       ol.appendChild(li);
     });
