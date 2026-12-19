@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.3</span>
     </div>
   </header>
 
@@ -26188,37 +26188,56 @@ function MAIN() {
   // a limit cycle, found numerically: follow the trajectory a long time; the points where it crosses a line upward
   // (a Poincaré section) must move at first and then settle to one point — then the last loop is the cycle.
   // Closed orbits of a center don't count (their crossings never move); tried forward (attracting) and backward (repelling)
-  function sysCycle(R, env, X0, t0) {
+  function sysCycle(R, env, X0, t0, dirs) {
     var B = R.B, zs = B.state.map(function (s0) { return s0.z; });
-    var run = function (S0, dir) { return sysRK(R.C.F, B.ind, env, t0, S0, t0 + dir * 400, { z: zs, hmax: 0.05, maxSteps: 40000, tol: 1e-10, bound: 1e6 }); };
+    var TT = 400;
+    var run = function (S0, dir) { return sysRK(R.C.F, B.ind, env, t0, S0, t0 + dir * TT, { z: zs, hmax: Math.max(0.05, TT / 8000), maxSteps: 40000, tol: 1e-10, bound: 1e6 }); };
     var section = function (tr, ym) {
       var cr = [];
       for (var i = 1; i < tr.length; i++) { var a = tr[i - 1], b = tr[i]; if (a.X[1] < ym && b.X[1] >= ym) { var f = (ym - a.X[1]) / (b.X[1] - a.X[1]); cr.push({ x: a.X[0] + f * (b.X[0] - a.X[0]), t: a.t + f * (b.t - a.t), i: i }); } }
       return cr;
     };
-    for (var dirI = 0; dirI < 2; dirI++) {
-      var dir = dirI ? -1 : 1, tr = run(X0, dir);
-      if (tr.length < 200 || Math.abs(tr[tr.length - 1].t - t0) < 399) continue;
+    dirs = dirs || [1, -1];
+    for (var dirI = 0; dirI < dirs.length; dirI++) {
+      var dir = dirs[dirI], tr = run(X0, dir);
+      if (tr.length < 200 || Math.abs(tr[tr.length - 1].t - t0) < 60) continue;   // (a fast orbit can use up the steps before t = 400: enough is enough)
       var half = tr.slice(Math.floor(tr.length / 2)), ym = 0, xm = 0;
       half.forEach(function (p) { ym += p.X[1]; xm += p.X[0]; }); ym /= half.length; xm /= half.length;
       var span = 0; half.forEach(function (p) { span = Math.max(span, Math.hypot(p.X[0] - xm, p.X[1] - ym)); });
       if (!(span > 1e-6) || !isFinite(span)) continue;
       var cr = section(tr, ym);
-      if (cr.length < 8) continue;
+      if (cr.length < 8 && cr.length >= 1 && TT < 4000) { TT = 4000; tr = run(X0, dir); if (Math.abs(tr[tr.length - 1].t - t0) < 60) { TT = 400; continue; } cr = section(tr, ym); }   // slow orbits: follow longer
+      if (cr.length < 8) { TT = 400; continue; }
       var c1 = cr[cr.length - 2], c2 = cr[cr.length - 1];
       if (!(Math.abs(c2.x - c1.x) < 2e-3 * span)) continue;   // (crossings are interpolated between steps: ~1e-4 apart even on the cycle)
       // isolated? a start pushed off the orbit along the section must come back to the same crossing
       var back = true;
       [0.25, -0.25].forEach(function (fr) {
         if (!back) return;
-        var tr2 = run([c2.x + fr * span, ym], dir); if (Math.abs(tr2[tr2.length - 1].t - t0) < 399) { back = false; return; }
+        var tr2 = run([c2.x + fr * span, ym], dir); if (Math.abs(tr2[tr2.length - 1].t - t0) < 60) { back = false; return; }
         var cr2 = section(tr2, ym); if (cr2.length < 4) { back = false; return; }
         if (!(Math.abs(cr2[cr2.length - 1].x - c2.x) < 5e-3 * span)) back = false;
       });
       if (!back) continue;
-      return { pts: tr.slice(c1.i - 1, c2.i + 1), period: Math.abs(c2.t - c1.t), stable: dir > 0 };
+      return { pts: tr.slice(c1.i - 1, c2.i + 1), period: Math.abs(c2.t - c1.t), stable: dir > 0, x: c2.x, y: ym };
     }
     return null;
+  }
+  // limit cycles anywhere in a box: from the starting point first, then from a grid of seeds; distinct cycles only
+  function sysCycles(R, env, X0, t0, box) {
+    // the same cycle found twice: a point of one lies on the other (the section line differs from run to run)
+    var near = function (c, o) {
+      var p = c.pts[0].X, d = Infinity, sc = 0;
+      o.pts.forEach(function (q) { d = Math.min(d, Math.hypot(q.X[0] - p[0], q.X[1] - p[1])); sc = Math.max(sc, Math.hypot(q.X[0] - o.pts[0].X[0], q.X[1] - o.pts[0].X[1])); });
+      return d < 2e-2 * (sc + 1e-9) && Math.abs(o.period - c.period) < 2e-2 * c.period;
+    };
+    var out = [], add = function (c) { if (c && !out.some(function (o) { return near(c, o); })) out.push(c); };
+    if (X0) { add(sysCycle(R, env, X0, t0, [1])); add(sysCycle(R, env, X0, t0, [-1])); }
+    for (var i = 0; i < 3 && out.length < 4; i++) for (var j = 0; j < 3; j++) {
+      var S0 = [box[0] + (box[1] - box[0]) * (i + 0.5) / 3, box[2] + (box[3] - box[2]) * (j + 0.5) / 3];
+      try { add(sysCycle(R, env, S0, t0, [1])); add(sysCycle(R, env, S0, t0, [-1])); } catch (e) { }
+    }
+    return out;
   }
   // the note's equilibrium part, worked out at the current values
   function sysEqNote(R, scope) {
@@ -26246,8 +26265,9 @@ function MAIN() {
       var eqs = sysEquilibria(R, env, [-10, 10, -10, 10]);
       if (!eqs.length) return "no equilibrium with both coordinates in [−10, 10]";
       var nm2 = B.state.map(function (s0) { return sysStateLat(B.deps[s0.dep].lat, s0.k); });
-      var cyc = null; try { var X0c = R.C.X0.map(function (f) { return f(env); }); if (!R.shoot && X0c.every(isFinite)) cyc = sysCycle(R, env, X0c, R.C.t0(env)); } catch (eCy) { cyc = null; }
-      var cycTxt = cyc ? "; the trajectory from the starting point " + (cyc.stable ? "settles onto an attracting" : "moves away from a repelling") + " limit cycle with period $\\approx " + (+cyc.period.toPrecision(5)) + "$ (found numerically, drawn wide)" : "";
+      var cycs = []; try { var X0c = R.C.X0.map(function (f) { return f(env); }); cycs = sysCycles(R, env, !R.shoot && X0c.every(isFinite) ? X0c : null, R.C.t0(env), [-5, 5, -5, 5]); } catch (eCy) { cycs = []; }
+      R._cycles = cycs;
+      var cycTxt = cycs.length ? "; " + cycs.map(function (c) { return (c.stable ? "an attracting" : "a repelling") + " limit cycle with period $\\approx " + (+c.period.toPrecision(5)) + "$"; }).join(", ") + " (found numerically from the starting point and a grid of starts in $[-5, 5]^2$, drawn wide)" : "";
       return "equilibria (from linearizing at each): " + eqs.slice(0, 6).map(function (X) { var cl2 = sysClassify(sysJac(R, env, X), false); return "$\\left(" + nm2.join(",") + "\\right)\\approx\\left(" + X.map(function (v) { return Math.abs(v) < 1e-10 ? "0" : String(+v.toPrecision(4)); }).join(",") + "\\right)$ " + cl2.text; }).join("; ") + cycTxt;
     }
     return "";
@@ -26487,7 +26507,7 @@ function MAIN() {
       notes.push(L && L.constC ? "no closed form found: solved numerically (adaptive Runge–Kutta)" : L ? "linear, with coefficients that depend on " + B.ind + ": solved numerically (adaptive Runge–Kutta)" : "nonlinear: solved numerically (adaptive Runge–Kutta, Dormand–Prince 5(4))");
     }
     R.baseNote = notes.join(" · ");
-    R.view = R.phase ? "phase plane: $" + sysStateLat(B.deps[B.state[0].dep].lat, B.state[0].k) + "$ across, $" + sysStateLat(B.deps[B.state[1].dep].lat, B.state[1].k) + "$ up" + (R.auto ? ", with the direction field; nullclines dashed (orange: $" + sysStateLat(B.deps[B.state[0].dep].lat, B.state[0].k) + "' = 0$, purple: $" + sysStateLat(B.deps[B.state[1].dep].lat, B.state[1].k) + "' = 0$), separatrices of saddles bold" : "") : "each unknown drawn against $" + B.ind + "$ (" + B.ind + " across)";
+    R.view = R.phase ? "phase plane: $" + sysStateLat(B.deps[B.state[0].dep].lat, B.state[0].k) + "$ across, $" + sysStateLat(B.deps[B.state[1].dep].lat, B.state[1].k) + "$ up" + (R.auto ? ", with the direction field; nullclines dashed (orange: $" + sysStateLat(B.deps[B.state[0].dep].lat, B.state[0].k) + "' = 0$, purple: $" + sysStateLat(B.deps[B.state[1].dep].lat, B.state[1].k) + "' = 0$), separatrices of saddles bold teal" : "") : "each unknown drawn against $" + B.ind + "$ (" + B.ind + " across)";
     R.namesTxt = namesTxt;
     return R;
   }
@@ -26658,7 +26678,11 @@ function MAIN() {
       var sb = DE.same(b, "0") ? "s" : "(s-(" + b + "))";
       var T;
       if (!trig) { var fct = 1; for (var q = 2; q <= m; q++) fct *= q; T = "(" + cS + ")*" + fct + "/" + sb + "^" + (m + 1); }
-      else { if (m) return null; T = "(" + cS + ")*" + (trig.fn === "cos" ? sb : "(" + trig.w + ")") + "/(" + sb + "^2+(" + trig.w + ")^2)"; }
+      else {
+        T = (trig.fn === "cos" ? sb : "(" + trig.w + ")") + "/(" + sb + "^2+(" + trig.w + ")^2)";
+        for (var dm = 0; dm < m; dm++) T = "-(" + DE.simp(String(DE.derivSp(T, "s"))) + ")";   // tᵐg(t) ↔ (−1)ᵐ G⁽ᵐ⁾(s)
+        T = "(" + cS + ")*(" + T + ")";
+      }
       out.push(T);
     }
     if (!out.length) return null;
@@ -26689,6 +26713,83 @@ function MAIN() {
     try { var r = math.rationalize(e0.replace(/\be\b/g, "Eeq").replace(/\bpi\b/g, "Ppq")).toString().replace(/Eeq/g, "e").replace(/Ppq/g, "pi"); if (DE.same(r, e0)) c.push(r); } catch (e) { }
     c.sort(function (p, q) { return DE.lat(p).length - DE.lat(q).length; });
     return c[0];
+  }
+  function lapShift(argL, ind) {
+    var as; try { as = Conv.exprOf(argL).s; } catch (e) { return null; }
+    var kk = DE.simp(String(DE.derivSp(as, ind))); if (!DE.isConstIn(kk, ind) || sysZero(kk)) return null;
+    var z0 = {}; z0[ind] = "0"; var c0 = DE.simp(DE.sub(as, z0)), sh = DE.simp("-(" + c0 + ")/(" + kk + ")");
+    if (!DE.same(as, "(" + kk + ")*(" + ind + "-(" + sh + "))")) return null;
+    var kv = NaN; try { kv = rnum(math.evaluate(kk, {})); } catch (eK) { }
+    return { a: sh, k: kk, kNeg: isFinite(kv) ? kv < 0 : false };
+  }
+  function lapProducts(E, marks) {
+    var by = {}; marks.forEach(function (q) { by[q.z] = q; });
+    var num = function (q) { if (!q.sh) return NaN; try { return rnum(math.evaluate(q.sh.a, {})); } catch (e) { return NaN; } };
+    var err = null;
+    var out = math.parse(E).transform(function (nd) {
+      if (!(nd.type === "OperatorNode" && nd.fn === "multiply")) {
+        if (nd.type === "OperatorNode" && nd.fn === "pow" && nd.args[0].type === "SymbolNode" && by[nd.args[0].name] && !by[nd.args[0].name].d) {   // u² = u
+          var ev = NaN; try { ev = rnum(nd.args[1].evaluate()); } catch (e) { }
+          if (ev > 0) return nd.args[0];
+        }
+        return nd;
+      }
+      var fac = [], flat = function (q) { while (q.type === "ParenthesisNode") q = q.content; if (q.type === "OperatorNode" && q.fn === "multiply") { flat(q.args[0]); flat(q.args[1]); } else fac.push(q); };
+      flat(nd);
+      var steps = fac.filter(function (q) { return q.type === "SymbolNode" && by[q.name] && !by[q.name].d; }), dels = fac.filter(function (q) { return q.type === "SymbolNode" && by[q.name] && by[q.name].d; });
+      if (steps.length + dels.length < 2) return nd;
+      if (dels.length > 1) { err = "A product of two impulses isn\u2019t defined"; return nd; }
+      var rest = fac.filter(function (q) { return steps.indexOf(q) < 0 && dels.indexOf(q) < 0; });
+      if (steps.some(function (q) { return !isFinite(num(by[q.name])) || by[q.name].sh.kNeg; })) { err = "A product of steps needs number switch points (u(t − 2)·u(t − 5) = u(t − 5))"; return nd; }
+      var keep;
+      if (dels.length) {
+        var ad = num(by[dels[0].name]); if (!isFinite(ad)) { err = "A step times an impulse needs number switch points"; return nd; }
+        var on = steps.every(function (q) { return ad >= num(by[q.name]); });
+        keep = on ? [dels[0]] : [new math.ConstantNode(0)];
+      } else { var best = steps[0]; steps.forEach(function (q) { if (num(by[q.name]) > num(by[best.name])) best = q; }); keep = [best]; }
+      var all = keep.concat(rest);
+      return all.length === 1 ? all[0] : all.reduce(function (p, q) { return new math.OperatorNode("*", "multiply", [p, q]); });
+    }).toString();
+    return err ? { err: err } : { E: out };
+  }
+  // not linear with constant coefficients: solved numerically — steps as switches inside the right side, impulses as
+  // jumps of y⁽ⁿ⁻¹⁾ — through the one-unknown system machinery (graph against the variable)
+  function lapNumeric(row, mode, E, marks, n, ind, ics, errOut) {
+    var cN; try { cN = DE.simp(math.derivative(math.parse(E), "Zd" + n).toString()); } catch (e) { return errOut("Write the equation solved for the highest derivative, y" + sysPrimes(n).replace(/'/g, "\u2032") + " = \u2026"); }
+    var zD = {}; zD["Zd" + n] = "0";
+    if (!DE.isConstIn(cN, "Zd" + n)) return errOut("Write the equation solved for the highest derivative, y" + sysPrimes(n).replace(/'/g, "\u2032") + " = \u2026");
+    var rhs = DE.simp("-(" + DE.sub(E, zD) + ")/(" + cN + ")");
+    var jumps = [], zG = {};
+    marks.forEach(function (q) {
+      if (!q.d) return;
+      var c = DE.simp(math.derivative(math.parse(rhs), q.z).toString());
+      zG[q.z] = "0";
+      if (q.sh) { var at = {}; at[ind] = "(" + q.sh.a + ")"; jumps.push({ a: q.sh.a, c: DE.simp("(" + DE.sub(c, at) + ")/abs(" + q.sh.k + ")") }); }
+    });
+    rhs = DE.simp(DE.sub(rhs, zG));
+    var lat = DE.lat(rhs).replace(/Zh(\d+)/g, function (m0, k) { return "\\operatorname{heaviside}\\left(" + marks[+k].arg + "\\right)"; }).replace(/Zd(\d+)/g, function (m0, k) { return "y" + sysPrimes(+k); });
+    var full = "y" + sysPrimes(n) + "=" + lat + ics.map(function (ic) { return "," + ic.tex; }).join("");
+    var p = sysParseRow(full); if (!p) return errOut("Couldn't set this up for the numerical solution");
+    var g1 = { rows: [row], parts: [{ row: row, p: p, used: [] }], used: [], key: row.id + ":" + full };
+    var R1 = null; try { R1 = sysSolve(g1, mode); } catch (eR) { R1 = null; }
+    if (!R1 || R1.err) return errOut((R1 && R1.err) || "Couldn't solve this numerically");
+    R1.jumps = jumps;
+    try { R1.jumpC = jumps.map(function (j) { return { a: math.compile(j.a), c: math.compile(j.c) }; }); } catch (eJ) { R1.jumpC = []; }
+    R1.baseNote = "not constant coefficients: solved numerically (adaptive Runge–Kutta) — each step switches on inside the right side" + (jumps.length ? ", each impulse is a jump of $y" + sysPrimes(n - 1) + "$ by its size" + (DE.isConstIn(cN, ind) && sysZero(DE.simp("(" + cN + ")-1")) ? "" : " divided by the coefficient of $y" + sysPrimes(n) + "$") : "");
+    R1.view = "drawn against $" + ind + "$";
+    row.err = null;
+    sysApply(g1, R1, mode, row); row._sysKey = null;
+    return true;
+  }
+  // the formula against a numerical solution from t₀ (both directions)
+  function lapCheckAt(n, a, f0, parts, icv, ind, sx, t0n) {
+    if (!isFinite(t0n)) return null;
+    var sh = parts.map(function (p) { return { a: p.a, g: p.g, c: p.c }; });
+    var shifted = sh.map(function (p) { return { a: DE.simp("(" + p.a + ")-(" + t0n + ")"), g: p.g, c: p.c }; });
+    var o = {}; o[ind] = "(" + ind + "+(" + t0n + "))";
+    var f0s = DE.simp(DE.sub(f0, o));
+    var sxs = DE.sub(sx, { x: "(x+(" + t0n + "))" });
+    return lapCheck(n, a, f0s, shifted, icv, ind, sxs, null);
   }
   function lapHook(row, mode) {
     if (mode !== "cart") return false;
@@ -26729,14 +26830,19 @@ function MAIN() {
     var errOut = function (msg) { row.kind = "err"; row.err = msg; return true; };
     var n = maxO, a = [], zero = {}, all = [];
     for (var k = 0; k <= n; k++) { zero["Zd" + k] = "0"; all.push("Zd" + k); }
-    marks.forEach(function (q, j) { var z = (q.d ? "Zg" : "Zh") + j; zero[z] = "0"; all.push(z); q.z = z; });
+    marks.forEach(function (q, j) { var z = (q.d ? "Zg" : "Zh") + j; zero[z] = "0"; all.push(z); q.z = z; q.sh = lapShift(q.arg, ind); });
     var freeOf = function (s0) { return all.every(function (z) { return DE.isConstIn(s0, z); }); };
+    // u(t − a)·u(t − b) = u(t − max(a, b)), δ(t − a)·u(t − b) = [a ≥ b]·δ(t − a), u² = u
+    var pr = lapProducts(E, marks); if (pr.err) return errOut(pr.err); E = pr.E;
+    var linear = true, constC = true;
     for (var k2 = 0; k2 <= n; k2++) {
       var ak;
-      try { ak = DE.simp(math.derivative(math.parse(E), "Zd" + k2).toString()); } catch (eD) { return errOut("Steps and impulses: write the equation with y and its derivatives added together (linear)"); }
-      if (!freeOf(ak) || !DE.isConstIn(ak, ind)) return errOut("Steps u(t − a) and impulses δ(t − a) are solved for linear equations with constant coefficients");
+      try { ak = DE.simp(math.derivative(math.parse(E), "Zd" + k2).toString()); } catch (eD) { ak = null; }
+      if (ak === null || !freeOf(ak)) { linear = false; a.push("?"); continue; }
+      if (!DE.isConstIn(ak, ind)) constC = false;
       a.push(sysZero(ak) ? "0" : ak);
     }
+    if (!linear || !constC) return lapNumeric(row, mode, E, marks, n, ind, ics, errOut);
     if (a[n] === "0") return false;
     var f = DE.simp("-(" + DE.sub(E, (function () { var o = {}; for (var k3 = 0; k3 <= n; k3++) o["Zd" + k3] = "0"; return o; })()) + ")");
     var pieces = {}, f0 = DE.simp(DE.sub(f, zero)), back = ["(" + f0 + ")"], ok = true;
@@ -26759,7 +26865,7 @@ function MAIN() {
       if (!freeOf(co)) return errOut("Products of steps or impulses aren\u2019t supported");
       back.push("(" + co + ")*" + q.z);
       if (sysZero(co)) continue;
-      var shf = shiftOf(q.arg);
+      var shf = q.sh;
       if (!shf) return errOut("Write each step or impulse as u(" + ind + " − a) or δ(" + ind + " − a)");
       if (q.d) {
         var at = {}; at[ind] = "(" + shf.a + ")";
@@ -26769,27 +26875,71 @@ function MAIN() {
     }
     if (!DE.same(f, back.join("+"))) return errOut("Steps u(" + ind + " − a) and impulses δ(" + ind + " − a) should appear added to the rest (times a function of " + ind + " is fine)");
     // conditions: at 0
-    var icv = [];
+    var icv = [], t0s = null;
     for (var c1 = 0; c1 < ics.length; c1++) {
       var ic = ics[c1], x0 = Conv.exprOf(ic.x0).s;
-      if (!sysZero(x0)) return errOut("For steps and impulses (Laplace transforms), give the starting values at " + ind + " = 0");
+      if (t0s !== null && !DE.same(t0s, x0)) return errOut("Give every starting value at the same " + ind + " (conditions at two points: use a system, e.g. " + ind + " and y as unknowns)");
+      t0s = x0;
       if (ic.k >= n) return errOut("One condition too many: the equation has order " + n);
       icv[ic.k] = Conv.exprOf(ic.v).s;
     }
+    if (t0s === null) t0s = "0";
+    var t0n = NaN; try { t0n = rnum(math.evaluate(t0s, {})); } catch (eT) { }
+    // a switch before the starting point is already on (a step) or already over (an impulse) for t ≥ t₀
+    var early = [];
+    if (!sysZero(t0s)) Object.keys(pieces).forEach(function (kp) {
+      var av = NaN; try { av = rnum(math.evaluate(pieces[kp].a, {})); } catch (eA) { }
+      if (isFinite(av) && isFinite(t0n) && av < t0n) {
+        var sg = {}; sg[ind] = "(" + ind + "-(" + pieces[kp].a + "))";
+        if (!sysZero(pieces[kp].g)) f0 = DE.simp("(" + f0 + ")+(" + pieces[kp].g + ")");
+        early.push(pieces[kp].a); delete pieces[kp];
+      }
+    });
     var lhsL = "y" + sysPrimes(n);
     if (!DE.same(a[n], "1")) lhsL = sysCoefTerm(a[n], lhsL).replace(/^\+/, "");
     for (var k4 = n - 1; k4 >= 0; k4--) if (a[k4] !== "0") lhsL += sysCoefTerm(a[k4], "y" + sysPrimes(k4));
     var toX = function (s0) { if (ind === "x") return s0; var o = {}; o[ind] = "x"; return DE.sub(s0, o); };
-    var shadow = function (rhs, icList) {
-      var lat = lhsL + "=" + (sysZero(rhs) ? "0" : sysLatOf(toX(rhs))) + icList.map(function (p) { return "," + p; }).join("");
+    var shadow1 = function (rx, icList) {
+      var lat = lhsL + "=" + (rx === "0" ? "0" : sysLatOf(rx)) + icList.map(function (p) { return "," + p; }).join("");
       var sh = { id: "lap" + (++SYS.n), latex: lat, type: "expr", style: {}, on: true };
       SYS.busy = sh; try { parseRow(sh, mode, true); } catch (eS) { } finally { SYS.busy = null; }
       if (!(sh.kind === "def" && sh.odeLatex && !sh.err && sh.s)) return null;
       var rh = sh.odeLatex.replace(/^\s*y\\left\(x\\right\)\s*=/, ""), raw = null;
-      try { raw = Conv.exprOf(rh).s; } catch (eR) { raw = null; }
+      try { raw = deApFix(Conv.exprOf(rh).s); } catch (eR) { raw = null; }
       return { lat: rh, s: sh.s, raw: raw, free: sh._odeFree || [], eqLat: lat };
     };
-    var baseIC = []; for (var k5 = 0; k5 < n; k5++) if (icv[k5] !== undefined) baseIC.push("y" + sysPrimes(k5) + "\\left(0\\right)=" + sysLatOf(icv[k5]));
+    // constants like cos(1), sin(2) in the right side: split by superposition (the solver works best without them),
+    // g = r₀ + Σ κⱼφⱼ, each φⱼ solved from rest, then put together
+    var shadow = function (rhs, icList) {
+      var cmap = {}, cn = 900, rx = sysZero(rhs) ? "0" : toX(rhs);
+      if (rx !== "0") rx = math.parse(rx).transform(function (nd) {
+        if (nd.type !== "FunctionNode" || !nd.args.length) return nd;
+        var free = true; nd.traverse(function (q, pth, par) { if (q.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === q) && !/^(pi|e)$/.test(q.name)) free = false; });
+        if (!free) return nd;
+        var v = NaN; try { v = rnum(nd.evaluate()); } catch (e) { }
+        if (!isFinite(v) || Math.abs(v * 12 - Math.round(v * 12)) < 1e-12) return nd;
+        var z = "Zq" + (cn++); cmap[z] = nd.toString(); return new math.SymbolNode(z);
+      }).toString();
+      var zs = Object.keys(cmap);
+      if (!zs.length) return shadow1(rx, icList);
+      var zero = {}; zs.forEach(function (z) { zero[z] = "0"; });
+      var phis = [], ok = true;
+      zs.forEach(function (z) { var c = DE.simp(math.derivative(math.parse(rx), z).toString()); if (!zs.every(function (z2) { return DE.isConstIn(c, z2); })) ok = false; phis.push(c); });
+      var r0 = DE.simp(DE.sub(rx, zero));
+      if (!ok) return null;
+      var rest = []; for (var k = 0; k < n; k++) rest.push("y" + sysPrimes(k) + "\\left(0\\right)=0");
+      var B0 = shadow1(sysZero(r0) ? "0" : r0, icList); if (!B0 || !B0.raw) return null;
+      var raw = "(" + B0.raw + ")", s0 = "(" + B0.s + ")", lat = B0.lat;
+      for (var q = 0; q < zs.length; q++) {
+        if (sysZero(phis[q])) continue;
+        var Hq = shadow1(phis[q], rest); if (!Hq || !Hq.raw) return null;
+        raw += "+(" + cmap[zs[q]] + ")*(" + Hq.raw + ")"; s0 += "+(" + cmap[zs[q]] + ")*(" + Hq.s + ")";
+        lat += "+" + DE.lat(cmap[zs[q]]) + "\\left(" + Hq.lat + "\\right)";
+      }
+      raw = DE.simp(raw);
+      return { lat: lat.replace(/^0\+/, ""), s: s0, raw: DE.simp(raw), free: B0.free, eqLat: B0.eqLat };
+    };
+    var baseIC = []; for (var k5 = 0; k5 < n; k5++) if (icv[k5] !== undefined) baseIC.push("y" + sysPrimes(k5) + "\\left(" + sysLatOf(toX(t0s)) + "\\right)=" + sysLatOf(icv[k5]));
     var Y0 = shadow(f0, baseIC);
     if (!Y0) return errOut("Couldn't solve the part without the steps and impulses");
     var keys = Object.keys(pieces), parts = [];
@@ -26828,7 +26978,7 @@ function MAIN() {
     row._odeFree = freeL.filter(function (q) { return /^[A-Za-z]$/.test(q) && !/^[CDEFG]$/.test(q); }); row._odeDefaults = {}; row._odeFree.forEach(function (q) { row._odeDefaults[q] = "1"; });
     row.isOdeSolved = true; row.odeOK = true;
     // check: integrate the equation numerically, piece by piece (an impulse is a jump in y⁽ⁿ⁻¹⁾), and compare
-    var chk = lapCheck(n, a, f0, parts, icv, ind, sx, taken);
+    var chk = sysZero(t0s) ? lapCheck(n, a, f0, parts, icv, ind, sx, taken) : lapCheckAt(n, a, f0, parts, icv, ind, sx, t0n);
     // the working
     var w = [], Yl = "Y\\left(s\\right)";
     var tr = [];
@@ -26879,6 +27029,7 @@ function MAIN() {
     if (chk === true) notes.push("✓ checked against a numerical solution (Runge–Kutta, piece by piece)"); else if (chk === false) notes.push("⚠ the numerical check didn't match");
     notes.push("Laplace transform with the shift theorem; $u(" + ind + "-a)$ is the unit step, $\\delta(" + ind + "-a)$ the unit impulse");
     if (icv.length < n) notes.push("starting values not given are left as constants");
+    if (!sysZero(t0s)) notes.push("starting values at $" + ind + " = " + sysLatOf(t0s) + "$: the transform is taken in $\\tau = " + ind + " - " + sysLatOf(t0s) + "$, and the formula holds for $" + ind + " \\ge " + sysLatOf(t0s) + "$" + (early.length ? " (switches before it are already on)" : ""));
     row.odeNote = notes.join(" · ");
     return true;
   }
@@ -35622,10 +35773,15 @@ function MAIN() {
             } catch (eNl) { D.null = [[], []]; }
             // a limit cycle that the trajectory from the starting point settles onto
             D.cycle = null;
-            try { if (!(R.L && R.L.constC)) D.cycle = sysCycle(R, env, X0, t0); } catch (eCy) { D.cycle = null; }
+            D.cycle = null;   // found with the note (on solving and when a slider settles): R._cycles
           }
         }
-        // nullclines (dashed) and separatrices (bold)
+        // separatrices (bold, teal), then the nullclines dashed on top (they can coincide, e.g. along an axis)
+        if (D.sep && D.sep.length) {
+          ctx.save(); ctx.lineWidth = Math.max(2, row.style.w * 0.9); ctx.setLineDash([]); ctx.strokeStyle = S.settings.dark ? "#4fd1c5" : "#0d8a7f"; ctx.globalAlpha = 0.85;
+          D.sep.forEach(function (pts) { line(pts, function (p) { return p.X[0]; }, function (p) { return p.X[1]; }); });
+          ctx.restore();
+        }
         if (D.null) {
           ctx.save(); ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]); ctx.globalAlpha = 0.75;
           ["#c47a00", "#6a3fb5"].forEach(function (col, comp) {
@@ -35635,14 +35791,10 @@ function MAIN() {
           });
           ctx.restore();
         }
-        if (D.sep && D.sep.length) {
-          ctx.save(); ctx.lineWidth = Math.max(2, row.style.w * 0.9); ctx.setLineDash([]); ctx.strokeStyle = TH().poi || "#333"; ctx.globalAlpha = 0.85;
-          D.sep.forEach(function (pts) { line(pts, function (p) { return p.X[0]; }, function (p) { return p.X[1]; }); });
-          ctx.restore();
-        }
+        D.cycle = R._cycles && R._cycles.length ? R._cycles : null;
         if (D.cycle) {
           ctx.save(); strokeStyleFor(row, 0); ctx.lineWidth = row.style.w * 2.2; ctx.globalAlpha = 0.55; ctx.setLineDash([]);
-          line(D.cycle.pts, function (p) { return p.X[0]; }, function (p) { return p.X[1]; });
+          D.cycle.forEach(function (c) { line(c.pts, function (p) { return p.X[0]; }, function (p) { return p.X[1]; }); });
           ctx.restore();
         }
         // direction field
@@ -35696,8 +35848,22 @@ function MAIN() {
       if (!D || D.envKey !== envKey || D.phase || vx.lo < D.tA || vx.hi > D.tB || wspan * 3 < D.w || wspan > D.w * 1.01 || D.coarse !== !!coarse) {
         D = row._sysDraw = { envKey: envKey, phase: false, tA: vx.lo - wspan * 0.5, tB: vx.hi + wspan * 0.5, w: wspan * 2, coarse: !!coarse };
         var o2 = { z: zs, hmax: (D.tB - D.tA) / (coarse ? 250 : 700), maxSteps: coarse ? 3000 : 12000, tol: 1e-9, bound: 1e9 };
-        var hiP = t0 < D.tB ? sysRK(R.C.F, B.ind, env, t0, X0, D.tB, Object.assign({}, o2)) : [];
-        var loP = t0 > D.tA ? sysRK(R.C.F, B.ind, env, t0, X0, D.tA, Object.assign({}, o2)) : [];
+        // impulses (from δ in a Laplace-style equation): jumps of the last state component, integrated piece by piece
+        var J = (R.jumpC || []).map(function (j) { var sc = Object.assign({}, env); return { a: rnum(j.a.evaluate(sc)), c: rnum(j.c.evaluate(sc)) }; }).filter(function (j) { return isFinite(j.a) && isFinite(j.c); });
+        var runJ = function (t1) {
+          var dir = t1 >= t0 ? 1 : -1, pts = [], X = X0.slice(), t = t0, ix = B.state.length - 1;
+          var js = J.filter(function (j) { return dir > 0 ? j.a > t0 && j.a <= t1 : j.a < t0 && j.a >= t1; }).sort(function (p, q) { return dir * (p.a - q.a); });
+          js.concat([{ a: t1, c: 0, end: true }]).forEach(function (j) {
+            var seg = sysRK(R.C.F, B.ind, env, t, X, j.a, Object.assign({}, o2));
+            if (pts.length) seg = seg.slice(1); pts = pts.concat(seg);
+            var last = seg.length ? seg[seg.length - 1] : { t: t, X: X };
+            X = last.X.slice(); t = j.a;
+            if (!j.end) { X[ix] += dir * j.c; pts.push({ t: t, X: X.slice() }); }
+          });
+          return pts;
+        };
+        var hiP = t0 < D.tB ? (J.length ? runJ(D.tB) : sysRK(R.C.F, B.ind, env, t0, X0, D.tB, Object.assign({}, o2))) : [];
+        var loP = t0 > D.tA ? (J.length ? runJ(D.tA) : sysRK(R.C.F, B.ind, env, t0, X0, D.tA, Object.assign({}, o2))) : [];
         D.pts = loP.slice().reverse().concat(hiP.slice(1));
       }
       var pal = ["#c74440", "#2d70b3", "#388c46", "#6042a6", "#fa7e19", "#000000"].filter(function (c) { return c.toLowerCase() !== String(row.color).toLowerCase(); });
