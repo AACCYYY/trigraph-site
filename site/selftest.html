@@ -544,7 +544,7 @@ body.dark .folderAdd{background:#262626;border-color:#3a3a3a;color:#ccc}
 .odeMath .mq-root-block{padding:0}
 .odeNoteWrap{color:var(--tx3);font-style:italic;font-size:12px}
 .subVarLink{font-size:11.5px;color:var(--ac);cursor:pointer;padding:0 12px 6px 46px;user-select:none}.subVarLink:hover{text-decoration:underline}
-.workLink{cursor:pointer;color:var(--ac);font-style:normal;margin-left:8px;white-space:nowrap}
+.workLink,.sysLink{cursor:pointer;color:var(--ac);font-style:normal;margin-left:8px;white-space:nowrap}
 .workLink:hover{text-decoration:underline}
 .axisBox{padding:0 14px 8px 46px;font-size:12px;color:var(--mu,#777)}
 .axisBox i{font-family:"Times New Roman",Times,serif;font-size:14px}
@@ -625,6 +625,24 @@ body.dark .folderAdd{background:#262626;border-color:#3a3a3a;color:#ccc}
 .mBtn.accent{background:var(--grad-accent);border-color:transparent;color:#fff;box-shadow:0 2px 8px rgba(47,111,235,.3)}
 .mBtn.accent:hover{filter:brightness(1.08)}
 .mBtn.danger{color:var(--dg);border-color:rgba(199,68,64,.4)}
+.helpCard{width:min(860px,100%)}
+.helpTabs{display:flex;gap:4px;margin:4px 0 10px;border-bottom:1px solid var(--glass-border)}
+.helpTabs button{border:0;background:none;padding:7px 12px;font-size:13px;color:var(--tx2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.helpTabs button.on{color:var(--tx);border-bottom-color:var(--ac);font-weight:600}
+.helpPane{display:none}.helpPane.on{display:block}
+.helpLead{font-size:12.5px;color:var(--tx2);margin:2px 0 10px}
+.helpCat{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--tx3);margin:14px 0 6px}
+.helpGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.helpEx{border:1px solid var(--glass-border);background:var(--glass-bg);border-radius:var(--radius);padding:9px 11px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:5px;color:var(--tx);font:inherit;min-width:0}
+.helpEx:hover{background:var(--s2);transform:translateY(-1px)}
+.helpEx b{font-size:13px}
+.helpEx .hd{font-size:11.5px;color:var(--tx2)}
+.helpEx .hm{font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;pointer-events:none}
+.helpTbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.helpTbl td{padding:5px 8px;border-bottom:1px solid var(--glass-border);vertical-align:top;color:var(--tx)}
+.helpTbl td:first-child{white-space:nowrap;width:1%}
+.helpTbl code{font:12px ui-monospace,Menlo,monospace;background:var(--s2);padding:1px 5px;border-radius:5px}
+.helpTbl .hm{white-space:nowrap}
 .mBtn.danger:hover{background:var(--dgbg)}
 .stepL{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--tx2)}
 .stepL input{width:56px;border:1px solid rgba(0,0,0,.14);border-radius:7px;padding:5px 7px;font-size:12px;outline:none}
@@ -1089,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.6</span>
     </div>
   </header>
 
@@ -1101,6 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
         <button id="redoBtn" class="ltBtn" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M3.5 17.5c1.2-4.6 5-7 9.6-6.6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M11.4 5.6 20 11.4l-8.8 5z" fill="currentColor"/></svg></button>
         <span class="ltSpacer"></span>
         <button id="kpToggle" class="ltBtn" title="Show / hide keypad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+        <button id="helpBtn" class="ltBtn" title="Help &amp; examples (?)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.3-2.6 4"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg></button>
         <button id="settingsBtn" class="ltBtn" title="Graph settings"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M10.3 1.8h3.4l.5 2.7a8 8 0 0 1 2 1.15l2.6-.95 1.7 2.95-2.1 1.8a8 8 0 0 1 0 2.3l2.1 1.8-1.7 2.95-2.6-.95a8 8 0 0 1-2 1.15l-.5 2.7h-3.4l-.5-2.7a8 8 0 0 1-2-1.15l-2.6.95-1.7-2.95 2.1-1.8a8 8 0 0 1 0-2.3l-2.1-1.8 1.7-2.95 2.6.95a8 8 0 0 1 2-1.15zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg></button>
         <button id="ltCollapse" class="ltBtn" title="Hide expression list">&laquo;</button>
       </div>
@@ -1255,6 +1274,12 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
       <span class="libHint">⌘S / Ctrl+S saves too</span>
     </div>
     <div id="libList" class="libList"></div>
+    <div class="mRowB">
+      <button id="libExport" class="mBtn">Export all to a file</button>
+      <button id="libExportOne" class="mBtn">Save this graph to a file</button>
+      <button id="libImport" class="mBtn">Open file…</button>
+      <input id="libFile" type="file" accept=".json,.trigraph,application/json" hidden>
+    </div>
     <div class="mGridTitle">Export</div>
     <div class="mRowB">
       <button id="setSvg" class="mBtn">SVG (vector)</button>
@@ -1270,6 +1295,18 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
       <button id="setReset" class="mBtn danger">Reset all</button>
     </div>
     <textarea id="setJsonArea" class="jsonArea" placeholder="Graph JSON appears here — paste saved JSON and press Load"></textarea>
+  </div>
+</div>
+<div id="helpModal" class="modal">
+  <div class="modalCard helpCard">
+    <div class="mHead">
+      <b>Help &amp; examples</b>
+      <button id="helpClose" class="hBtn" title="Close">&#10005;</button>
+    </div>
+    <div class="helpTabs"><button data-h="ex" class="on">Examples</button><button data-h="syn">What to type</button><button data-h="keys">Shortcuts &amp; saving</button></div>
+    <div class="helpPane on" data-h="ex"><p class="helpLead">Click an example to open it. It replaces the expressions on its tab (2D, Complex or 3D); <b>⌘Z</b> brings yours back.</p><div id="helpEx"></div></div>
+    <div class="helpPane" data-h="syn"><p class="helpLead">Type as you would write it. These keys and words turn into symbols as you type.</p><div id="helpSyn"></div></div>
+    <div class="helpPane" data-h="keys"><div id="helpKeys"></div></div>
   </div>
 </div>
 <div id="presExit"><span>Presentation mode</span><span>Esc to exit</span></div>
@@ -13490,6 +13527,11 @@ function MAIN() {
         return;
       }
     }
+    if (mode === "cart") {   // a system of ODEs (x′ = …, y′ = … on one line or several)
+      var sysDone = false;
+      try { sysDone = sysHook(row, mode); } catch (eSy) { sysDone = false; }
+      if (sysDone) { syncRowUI(row, mode); if (prevProvide) revalidateMode(mode, row, null); S.cart.dirty = true; return; }
+    }
     var icPre = mode === "cart" ? odeSplitIC(row.latex || "") : null;   // "y′ = y, y(0) = 1" is an ODE with a condition, not a chain of steps
     var chainParts = mode === "cart" && !(icPre && /\\frac\{d|'|\\prime/.test(icPre.ode)) ? stepChainParts(row.latex || "") : null;
     if (chainParts) {   // a = b = c: your working, each "=" checked
@@ -14054,7 +14096,8 @@ function MAIN() {
   function trimMsg(m) { return String(m).split("\n")[0].slice(0, 80); }
 
   function revalidateMode(mode, origin, changedNames) {
-    DEFS_VER++;   // a definition changed or a row went away: every curve may depend on it
+    DEFS_VER++;
+    try { if (mode === "cart") sysRefresh(mode); } catch (eSR) { }   // a definition changed or a row went away: every curve may depend on it
     S[mode].rows.forEach(function (r) {
       if (r === origin) return;
       // a row shown as a formula in free letters ("add slider: t", "a vector of n") is waiting for those letters:
@@ -25479,6 +25522,768 @@ function MAIN() {
     row.compiled = math.compile(row.s);
     return { ok: true };
   }
+  /* ---------------- systems of ODEs ----------------
+     x′ = f(t, x, y, …), y′ = g(…), … on one line (separated by commas) or one equation per line, with conditions
+     x(t₀) = … anywhere in them. Linear with constant coefficients: solved exactly — by Cayley–Hamilton every unknown
+     satisfies the scalar equation p(D)x = g with p the characteristic polynomial of A (and g from adj(DI − A)f), with
+     its starting derivatives from X′ = AX + f; each of those is solved by the scalar solver. Anything else: Runge–Kutta.
+     Two unknowns of first order are drawn as a phase plane (direction field, trajectories, equilibria); otherwise each
+     unknown is drawn against t. */
+  var SYS = { pc: {}, cache: {}, busy: false, n: 0, refreshT: 0 };
+  var SYS_GREEK = /^\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Sigma|Phi|Psi|Omega)$/;
+  var SYS_N = "(\\\\[A-Za-z]+|[A-Za-z])(?:_\\{([A-Za-z0-9]+)\\}|_([A-Za-z0-9]))?";
+  function sysCanon(l) { return String(l || "").replace(/\\(?:,|;|!|\s)/g, "").replace(/\s+/g, "").replace(/_([A-Za-z0-9])/g, "_{$1}").replace(/\\prime/g, "'").replace(/\^\{('+)\}/g, "$1"); }
+  function sysKeyOf(base, sub) { return base + (sub ? "_{" + sub + "}" : ""); }
+  function sysOKName(base) { return base.length === 1 ? /[A-Za-z]/.test(base) : SYS_GREEK.test(base); }
+  function sysEsc(s) { return s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"); }
+  // the left side of x′ = …: { name, order, ind }
+  function sysLhs(l) {
+    var m, N = SYS_N;
+    if ((m = new RegExp("^" + N + "('+)(?:\\\\left\\(([tx])\\\\right\\))?$").exec(l)) && sysOKName(m[1]))
+      return { name: sysKeyOf(m[1], m[2] || m[3]), order: m[4].length, ind: m[5] || null };
+    if ((m = new RegExp("^\\\\frac\\{d(?:\\^\\{?(\\d)\\}?)?" + N + "\\}\\{d([tx])(?:\\^\\{?(\\d)\\}?)?\\}$").exec(l)) && sysOKName(m[2])) {
+      var o1 = +(m[1] || 1), o2 = +(m[6] || 1); if (o1 !== o2) return null;
+      return { name: sysKeyOf(m[2], m[3] || m[4]), order: o1, ind: m[5] };
+    }
+    if ((m = new RegExp("^\\\\(d?dot)\\{" + N + "\\}$").exec(l)) && sysOKName(m[2]))
+      return { name: sysKeyOf(m[2], m[3] || m[4]), order: m[1] === "ddot" ? 2 : 1, ind: "t" };
+    return null;
+  }
+  // x(0) = 1, x′(0) = 2, X(0) = [1, 0]
+  function sysIC(l) {
+    var m = new RegExp("^" + SYS_N + "('*)\\\\left\\((.+)\\\\right\\)$").exec(l);
+    if (!m || !sysOKName(m[1]) || /^[tx]$/.test(m[5]) || /\\left\(|,/.test(m[5])) return null;
+    return { name: sysKeyOf(m[1], m[2] || m[3]), order: m[4].length, at: m[5] };
+  }
+  function sysParseRow(latex) {
+    if (!latex || latex.indexOf("=") < 0) return null;
+    if (SYS.pc.hasOwnProperty(latex)) return SYS.pc[latex];
+    var out = null;
+    try {
+      var parts = splitTopLatex(sysCanon(latex)), eqs = [], ics = [], ok = parts.length > 0;
+      parts.forEach(function (p) {
+        if (!ok) return;
+        var i = p.indexOf("="); if (i < 0 || p.indexOf("=", i + 1) >= 0 || /\\le(?![a-z])|\\ge(?![a-z])|\\leq|\\geq|<|>/.test(p)) { ok = false; return; }
+        var L = p.slice(0, i), Rt = p.slice(i + 1);
+        if (!Rt) { ok = false; return; }
+        var d = sysLhs(L);
+        if (d) { eqs.push({ name: d.name, order: d.order, ind: d.ind, rhs: Rt }); return; }
+        var c = sysIC(L);
+        if (c) { ics.push({ name: c.name, order: c.order, at: c.at, val: Rt }); return; }
+        ok = false;
+      });
+      if (ok && (eqs.length || ics.length)) out = { eqs: eqs, ics: ics };
+    } catch (e) { out = null; }
+    SYS.pc[latex] = out;
+    return out;
+  }
+  // the names a piece of LaTeX mentions (letters with their subscripts, Greek letters)
+  function sysMentions(l) {
+    var o = {}, s = String(l || "").replace(/\\(?:operatorname|text|mathrm)\{[^}]*\}/g, " "), re = /(\\[A-Za-z]+)(?:_\{([A-Za-z0-9]+)\})?|([A-Za-z])(?:_\{([A-Za-z0-9]+)\})?/g, m;
+    while ((m = re.exec(s))) {
+      if (m[1]) { if (SYS_GREEK.test(m[1])) o[sysKeyOf(m[1], m[2])] = 1; }
+      else o[sysKeyOf(m[3], m[4])] = 1;
+    }
+    return o;
+  }
+  // a nested list \left[\left[1,2\right],\left[3,4\right]\right] → [["1","2"],["3","4"]]; a flat one → ["1","2"]
+  function sysList(l) {
+    var m = /^\\left\[([\s\S]*)\\right\]$/.exec(l || ""); if (!m) return null;
+    var it = splitTopLatex(m[1]); if (!it.length) return null;
+    var sub = it.map(function (x) { return /^\\left\[/.test(x) ? sysList(x) : x; });
+    return sub;
+  }
+  // X′ = AX (+ b) with A a matrix (written out, or named on another line) → one equation per component X₁, X₂, …
+  function sysExpandMatrix(p, mode, used) {
+    if (!p) return p;
+    var eqs = [], ics = [], changed = false;
+    p.eqs.forEach(function (e) {
+      var nm = e.name, mt = null;
+      if (e.order === 1 && /^[A-Za-z]$/.test(nm)) {
+        var re = new RegExp("^(\\\\left\\[[\\s\\S]*\\\\right\\]|[A-Za-z])(?:\\\\cdot)?" + nm + "(?:\\\\left\\(t\\\\right\\))?(?:\\+(\\\\left\\[[\\s\\S]*\\\\right\\]))?$"), mm = re.exec(e.rhs);
+        if (mm) {
+          var M = null;
+          if (/^\\left\[/.test(mm[1])) M = sysList(mm[1]);
+          else (S[mode].rows || []).forEach(function (r) { var q = new RegExp("^\\s*" + mm[1] + "\\s*=\\s*(\\\\left\\[[\\s\\S]*\\\\right\\])\\s*$").exec(sysCanon(r.latex || "")); if (q && !M) { M = sysList(q[1]); used.push(r); } });
+          var b = mm[2] ? sysList(mm[2]) : null;
+          if (M && M.length && M.every(function (rw) { return Array.isArray(rw) && rw.length === M.length && rw.every(function (c) { return typeof c === "string"; }); }) &&
+              (!b || (b.length === M.length && b.every(function (c) { return typeof c === "string"; })))) mt = { M: M, b: b };
+        }
+      }
+      if (!mt) { eqs.push(e); return; }
+      changed = true;
+      var n = mt.M.length;
+      for (var i = 0; i < n; i++) {
+        var terms = [];
+        for (var j = 0; j < n; j++) terms.push("\\left(" + mt.M[i][j] + "\\right)" + nm + "_{" + (j + 1) + "}");
+        if (mt.b) terms.push("\\left(" + mt.b[i] + "\\right)");
+        eqs.push({ name: nm + "_{" + (i + 1) + "}", order: 1, ind: "t", rhs: terms.join("+"), fromMat: nm });
+      }
+    });
+    p.ics.forEach(function (c) {
+      var v = /^[A-Za-z]$/.test(c.name) && c.order === 0 ? sysList(c.val) : null;
+      if (v && v.every(function (q) { return typeof q === "string"; })) { changed = true; v.forEach(function (q, i) { ics.push({ name: c.name + "_{" + (i + 1) + "}", order: 0, at: c.at, val: q }); }); }
+      else ics.push(c);
+    });
+    return changed ? { eqs: eqs, ics: ics, mat: true } : p;
+  }
+  // the systems in a tab: rows joined when one's equations use another's unknowns; a system has ≥ 2 unknowns
+  function sysGroups(mode) {
+    var rows = (S[mode] && S[mode].rows) || [], cand = [];
+    rows.forEach(function (r) {
+      if (r.type && r.type !== "expr") return;
+      var used = [], p = sysExpandMatrix(sysParseRow(r.latex), mode, used);
+      if (p) cand.push({ row: r, p: p, used: used });
+    });
+    if (!cand.length) return [];
+    var depRow = {}, par = cand.map(function (c, i) { return i; });
+    var find = function (i) { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+    // rows join only when their unknowns don't overlap (y′ = x − y on its own line next to x′ = y, y′ = −x stays apart)
+    var dset = cand.map(function (c) { var o = {}; c.p.eqs.forEach(function (e) { o[e.name] = 1; }); return o; });
+    var uni = function (a, b) {
+      a = find(a); b = find(b); if (a === b) return;
+      if (Object.keys(dset[a]).some(function (k) { return dset[b][k]; })) return;
+      par[a] = b; Object.keys(dset[a]).forEach(function (k) { dset[b][k] = 1; });
+    };
+    cand.forEach(function (c, i) { c.p.eqs.forEach(function (e) { (depRow[e.name] = depRow[e.name] || []).push(i); }); });
+    var only = function (nm) { var L = depRow[nm]; return L && L.length === 1 ? L[0] : -1; };
+    cand.forEach(function (c, i) {
+      c.p.eqs.forEach(function (e) { Object.keys(sysMentions(e.rhs)).forEach(function (nm) { var j = only(nm); if (j >= 0 && j !== i) uni(i, j); }); });
+    });
+    cand.forEach(function (c, i) {
+      if (c.p.eqs.length) return;   // a line of conditions joins the system its unknowns belong to
+      c.p.ics.forEach(function (e) { var j = only(e.name); if (j >= 0) { var ra = find(j); par[find(i)] = ra; } });
+    });
+    var comp = {};
+    cand.forEach(function (c, i) { var k = find(i); (comp[k] = comp[k] || []).push(c); });
+    var out = [];
+    Object.keys(comp).forEach(function (k) {
+      var cs = comp[k], deps = {};
+      cs.forEach(function (c) { c.p.eqs.forEach(function (e) { deps[e.name] = 1; }); });
+      if (Object.keys(deps).length < 2) return;
+      var used = []; cs.forEach(function (c) { c.used.forEach(function (u) { if (used.indexOf(u) < 0) used.push(u); }); });
+      out.push({ rows: cs.map(function (c) { return c.row; }), parts: cs, used: used,
+        key: cs.map(function (c) { return c.row.id + ":" + c.row.latex; }).concat(used.map(function (u) { return "M" + u.id + ":" + u.latex; })).join("|") });
+    });
+    return out;
+  }
+  function sysPrimes(k) { return k <= 0 ? "" : new Array(k + 1).join("'"); }
+  // display LaTeX of a state component: x, x′, x″
+  function sysStateLat(d, k) { return d + sysPrimes(k); }
+  // build the system: state, right sides (mathjs), parameters, conditions
+  function sysBuild(g, mode) {
+    var eqs = [], ics = [];
+    g.parts.forEach(function (c) { eqs = eqs.concat(c.p.eqs); ics = ics.concat(c.p.ics); });
+    var seen = {};
+    for (var i = 0; i < eqs.length; i++) { if (seen[eqs[i].name]) return { err: "The equation for " + texPlain(eqs[i].name) + "\u2032 is given twice" }; seen[eqs[i].name] = 1; }
+    var ind = null;
+    eqs.forEach(function (e) { if (e.ind) { if (ind && ind !== e.ind) ind = "?"; else ind = e.ind; } });
+    if (ind === "?") return { err: "Use one variable for the derivatives (all d/dt or all d/dx)" };
+    var deps = eqs.map(function (e) { return { lat: e.name, order: e.order, rhs: e.rhs }; });
+    var Z = [], zLat = {};   // internal names Zq<k> (LaTeX input Z_{q<k>}) for everything that isn't a plain letter
+    var newZ = function (lat) { var k = Z.length; Z.push(lat); zLat["Zq" + k] = lat; return "Zq" + k; };
+    var state = [];
+    deps.forEach(function (d, di) { d.si = state.length; for (var k = 0; k < d.order; k++) state.push({ dep: di, k: k, z: newZ(sysStateLat(d.lat, k)) }); });
+    var stIx = function (di, k) { return deps[di].si + k; };
+    var paramZ = {};   // subscripted or Greek parameters → Z names
+    var allMent = {};
+    deps.forEach(function (d) { Object.keys(sysMentions(d.rhs)).forEach(function (q) { allMent[q] = 1; }); });
+    if (!ind) ind = allMent.t || deps.some(function (d) { return d.lat === "x"; }) || !allMent.x ? "t" : "x";
+    var depNames = deps.map(function (d) { return d.lat; });
+    if (depNames.indexOf(ind) >= 0) return { err: texPlain(ind) + " is the variable here, so it can't also be an unknown" };
+    // LaTeX → the form with Z names: derivatives of the unknowns, x(t) → x, subscripted / Greek parameters
+    var toZ = function (l, inIC) {
+      var alts = [];
+      deps.slice().map(function (d, di) { return { d: d, di: di }; }).sort(function (a, b) { return b.d.lat.length - a.d.lat.length; }).forEach(function (o) {
+        var e = sysEsc(o.d.lat) + (o.d.lat.indexOf("_") < 0 ? "(?!_)" : "");
+        alts.push({ re: "\\\\frac\\{d(?:\\^\\{?(\\d)\\}?)?" + sysEsc(o.d.lat) + "\\}\\{d" + ind + "(?:\\^\\{?\\d\\}?)?\\}", di: o.di, kind: "frac" });
+        alts.push({ re: "\\\\(d?dot)\\{" + sysEsc(o.d.lat) + "\\}", di: o.di, kind: "dot" });
+        alts.push({ re: e + "('*)(?:\\\\left\\(" + ind + "\\\\right\\))?", di: o.di, kind: "prime" });
+      });
+      var big = new RegExp(alts.map(function (a) { return "(" + a.re + ")"; }).join("|") + "|(\\\\[A-Za-z]+(?:_\\{[A-Za-z0-9]+\\})?)|([A-Za-z]_\\{[A-Za-z0-9]+\\})", "g");
+      // group numbering: each alt contributes 1 + its own groups
+      var gcount = alts.map(function (a) { return 1 + (new RegExp(a.re + "|")).exec("").length - 1; });
+      var err = null;
+      var outL = l.replace(big, function () {
+        var a = arguments, gi = 1;
+        for (var q = 0; q < alts.length; q++) {
+          if (a[gi] !== undefined) {
+            var al = alts[q], k = 0;
+            if (al.kind === "frac") k = +(a[gi + 1] || 1);
+            else if (al.kind === "dot") k = a[gi + 1] === "ddot" ? 2 : 1;
+            else k = (a[gi + 1] || "").length;
+            if (k >= deps[al.di].order) { err = texPlain(deps[al.di].lat) + sysPrimes(k).replace(/'/g, "\u2032") + " is on a right side: write each equation for the highest derivative"; return a[0]; }
+            return "Z_{" + state[stIx(al.di, k)].z.slice(1) + "}";
+          }
+          gi += gcount[q];
+        }
+        var cmd = a[gi], sl = a[gi + 1];
+        if (cmd) {
+          var base = cmd.replace(/_\{.*$/, "");
+          if (SYS_GREEK.test(base) && /_\{/.test(cmd)) { paramZ[cmd] = paramZ[cmd] || newZ(cmd); return "Z_{" + paramZ[cmd].slice(1) + "}"; }
+          return cmd;
+        }
+        if (sl) { paramZ[sl] = paramZ[sl] || newZ(sl); return "Z_{" + paramZ[sl].slice(1) + "}"; }
+        return a[0];
+      });
+      return { l: outL, err: err };
+    };
+    var defFns = {};
+    (S[mode].rows || []).forEach(function (r) { if (r.kind === "def" && r.def && r.def.name && r.def.params && r.def.params.length && !r.isOdeSolved) defFns[r.def.name] = 1; });
+    var toMj = function (l) {
+      var c = Conv.exprOf(l);
+      if (c.bank && c.bank.length) throw new Error("Sums, integrals and similar aren\u2019t supported inside a system");
+      var n = math.parse(c.s).transform(function (q) {
+        if (q.type === "FunctionNode" && q.fn && q.fn.name === "ap" && q.args.length === 2) {
+          var f0 = q.args[0]; while (f0.type === "ParenthesisNode") f0 = f0.content;
+          if (!(f0.type === "SymbolNode" && defFns[f0.name])) return new math.OperatorNode("*", "multiply", [q.args[0], new math.ParenthesisNode(q.args[1])]);
+          return new math.FunctionNode(f0, [q.args[1]]);
+        }
+        return q;
+      });
+      return n.toString();
+    };
+    var F = new Array(state.length);
+    for (var di = 0; di < deps.length; di++) {
+      var d = deps[di];
+      for (var k = 0; k + 1 < d.order; k++) F[stIx(di, k)] = state[stIx(di, k + 1)].z;
+      var tz = toZ(d.rhs);
+      if (tz.err) return { err: tz.err };
+      try { F[stIx(di, d.order - 1)] = toMj(tz.l); } catch (eM) { return { err: (eM && eM.message) || "Couldn't read " + texPlain(d.lat) + "\u2032 = \u2026" }; }
+    }
+    // the letters used
+    var sliders = sliderNames(mode, null), stateZ = {}, params = {}, bad = null;
+    state.forEach(function (s0) { stateZ[s0.z] = 1; });
+    var zParam = {}; Object.keys(paramZ).forEach(function (lat) { zParam[paramZ[lat]] = lat; });
+    F.forEach(function (f) {
+      math.parse(f).traverse(function (q, pth, par) {
+        if (q.type !== "SymbolNode" || (par && par.type === "FunctionNode" && par.fn === q)) return;
+        var nm = q.name;
+        if (stateZ[nm] || nm === ind || nm === "pi" || nm === "e" || nm === "tau" || nm === "phi") return;
+        if (nm === "i") { bad = "Complex numbers aren\u2019t supported in a system"; return; }
+        if (nm === "x" || nm === "y" || nm === "t") { bad = "Here the variable is " + ind + ", and " + nm + " isn\u2019t one of the unknowns (give it an equation " + nm + "\u2032 = \u2026, or use another letter for a constant)"; return; }
+        params[nm] = zParam[nm] ? { lat: zParam[nm], mj: (function () { try { return Conv.exprOf(zParam[nm]).s; } catch (e) { return nm; } })() } : { lat: null, mj: nm };
+      });
+    });
+    if (bad) return { err: bad };
+    // conditions
+    var t0 = null, X0 = state.map(function () { return null; }), icErr = null;
+    ics.forEach(function (c) {
+      var di = depNames.indexOf(c.name);
+      if (di < 0) { icErr = texPlain(c.name) + " isn\u2019t one of the unknowns"; return; }
+      if (c.order >= deps[di].order) { icErr = "A condition on " + texPlain(c.name) + sysPrimes(c.order).replace(/'/g, "\u2032") + " is one too many (that derivative is given by its equation)"; return; }
+      var at, val;
+      try { at = toMj(toZ(c.at).l); var tzv = toZ(c.val); if (tzv.err) { icErr = tzv.err; return; } val = toMj(tzv.l); } catch (eI) { icErr = "Couldn't read the condition on " + texPlain(c.name); return; }
+      if (t0 !== null && !DE.same(t0, at)) { icErr = "Give every starting value at the same " + ind + " (here: " + texPlain(c.at) + " and another point)"; return; }
+      t0 = at;
+      var ix = stIx(di, c.order);
+      if (X0[ix] !== null) { icErr = "Two conditions on " + texPlain(c.name); return; }
+      X0[ix] = val;
+      math.parse(val).traverse(function (q, pth, par) { if (q.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === q) && !stateZ[q.name] && !/^(pi|e|tau|phi)$/.test(q.name)) params[q.name] = params[q.name] || (zParam[q.name] ? { lat: zParam[q.name], mj: Conv.exprOf(zParam[q.name]).s } : { lat: null, mj: q.name }); });
+      math.parse(at).traverse(function (q, pth, par) { if (q.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === q) && !/^(pi|e|tau|phi)$/.test(q.name)) params[q.name] = params[q.name] || { lat: zParam[q.name] || null, mj: zParam[q.name] ? Conv.exprOf(zParam[q.name]).s : q.name }; });
+    });
+    if (icErr) return { err: icErr };
+    if (t0 === null) t0 = "0";
+    var general = [];
+    X0 = X0.map(function (v, ix) {
+      if (v !== null) return v;
+      var s0 = state[ix], d0 = deps[s0.dep], m = /^(\\[A-Za-z]+|[A-Za-z])(?:_\{([A-Za-z0-9]+)\})?$/.exec(d0.lat);
+      var lat = m && !m[2] ? m[1] + sysPrimes(s0.k) + "_{0}" : d0.lat.replace(/\}$/, ",0}") + sysPrimes(s0.k);
+      var z = newZ(lat); general.push(z);
+      params[z] = { lat: lat, mj: z, init: true };
+      return z;
+    });
+    return { deps: deps, state: state, F: F, ind: ind, t0: t0, X0: X0, params: params, zLat: zLat, general: general, sliders: sliders, isMat: g.parts.some(function (c) { return c.p.mat; }) };
+  }
+  // Z names → LaTeX (in a LaTeX string), and the shadow solver's x, y → the system's own variable and unknown
+  function sysLatFix(l, B, depLat) {
+    return String(l).replace(/(\\(?:operatorname|text|mathrm)\{[^}]*\}|\\[A-Za-z]+)|Z_\{q(\d+)\}|Zq(\d+)|Zq_\{(\d+)\}|([A-Za-z])(?![_A-Za-z])/g, function (m0, cmd, a, b, c, ch) {
+      if (cmd) return cmd;
+      var k = a || b || c;
+      if (k !== undefined) { var L = B.zLat["Zq" + k]; return L ? "{" + L + "}" : m0; }
+      if (ch === "x" && B.ind !== "x") return B.ind;
+      if (ch === "y" && depLat) return "{" + depLat + "}";
+      return ch;
+    });
+  }
+  function sysLatOf(s) { return String(DE.lat(s)).replace(/Zq(\d+)/g, "Z_{q$1}"); }
+  function sysTxtFix(t, B, depLat) { return String(t || "").replace(/\$([^$]*)\$/g, function (m0, inner) { return "$" + sysLatFix(inner, B, depLat) + "$"; }); }
+  // string-matrix arithmetic, simplified entry by entry
+  function sysMatMul(A, Bm) {
+    var n = A.length, C = [];
+    for (var i = 0; i < n; i++) { C.push([]); for (var j = 0; j < n; j++) { var t = []; for (var k = 0; k < n; k++) if (A[i][k] !== "0" && Bm[k][j] !== "0") t.push("(" + A[i][k] + ")*(" + Bm[k][j] + ")"); C[i].push(t.length ? DE.simp(t.join("+")) : "0"); } }
+    return C;
+  }
+  function sysZero(s) { try { return s === "0" || DE.same(s, "0"); } catch (e) { return false; } }
+  // linear parts: F_i = Σ a_ij s_j + f_i, with a_ij free of the unknowns (and of t, for constant coefficients)
+  function sysLinear(B) {
+    var n = B.state.length, A = [], f = [], constC = true;
+    for (var i = 0; i < n; i++) {
+      var row = [];
+      for (var j = 0; j < n; j++) {
+        var a;
+        try { a = DE.simp(math.derivative(math.parse(B.F[i]), B.state[j].z).toString()); } catch (e) { return null; }
+        for (var k = 0; k < n; k++) if (!DE.isConstIn(a, B.state[k].z)) return null;
+        if (!DE.isConstIn(a, B.ind)) constC = false;
+        row.push(sysZero(a) ? "0" : a);
+      }
+      var o = {}; B.state.forEach(function (s0) { o[s0.z] = "0"; });
+      var fi = DE.simp(DE.sub(B.F[i], o)); if (sysZero(fi)) fi = "0";
+      var back = row.map(function (a, j) { return a === "0" ? null : "(" + a + ")*" + B.state[j].z; }).filter(Boolean); if (fi !== "0") back.push("(" + fi + ")");
+      if (!DE.same(B.F[i], back.length ? back.join("+") : "0")) return null;
+      A.push(row); f.push(fi);
+    }
+    return { A: A, f: f, constC: constC };
+  }
+  // + c·body in plain LaTeX: +y′, −y′, −3y′, +\left(a+b\right)y′
+  function sysCoefTerm(c, body) {
+    if (DE.same(c, "1")) return "+" + body;
+    if (DE.same(c, "-1")) return "-" + body;
+    var l = sysLatOf(c), single = !/[+\-]/.test(l.replace(/^-/, "").replace(/\{[^{}]*\}/g, "").replace(/\{[^{}]*\}/g, ""));
+    if (single) return (/^-/.test(l) ? "" : "+") + l + body;
+    return "+\\left(" + l + "\\right)" + body;
+  }
+  function sysListLat(v) { return "\\left[" + v.map(sysLatOf).join(",") + "\\right]"; }
+  // exact solution for constant coefficients
+  function sysExact(B, L, mode) {
+    var n = B.state.length, A = L.A, I = [], M = [], c = ["1"];
+    if (n > 6) return null;
+    for (var i = 0; i < n; i++) { I.push([]); for (var j = 0; j < n; j++) I[i].push(i === j ? "1" : "0"); }
+    var Mk = null, Ms = [];
+    for (var k = 1; k <= n; k++) {   // Faddeev–LeVerrier: M₁ = I, M_k = A M_{k−1} + c_{k−1} I, c_k = −tr(A M_k)/k
+      if (k === 1) Mk = I.map(function (r) { return r.slice(); });
+      else { var AM = sysMatMul(A, Mk); Mk = AM.map(function (r, i2) { return r.map(function (e, j2) { return i2 === j2 ? DE.simp("(" + e + ")+(" + c[k - 1] + ")") : e; }); }); }
+      Ms.push(Mk);
+      var AMk = sysMatMul(A, Mk), tr = []; for (var q = 0; q < n; q++) if (AMk[q][q] !== "0") tr.push("(" + AMk[q][q] + ")");
+      c.push(tr.length ? DE.simp("-(" + tr.join("+") + ")/" + k) : "0");
+    }
+    c = c.map(function (s) { return sysZero(s) ? "0" : s; });
+    // derivatives of the forcing terms
+    var fd = L.f.map(function (f0) { var arr = [f0]; for (var k2 = 1; k2 < n; k2++) { var prev = arr[k2 - 1]; arr.push(prev === "0" ? "0" : (function () { var d = DE.simp(String(DE.derivSp(prev, B.ind))); return sysZero(d) ? "0" : d; })()); } return arr; });
+    var forced = L.f.some(function (f0) { return f0 !== "0"; });
+    // starting derivatives X^(k)(t0) = A X^(k−1)(t0) + f^(k−1)(t0)
+    var at0 = {}; at0[B.ind] = "(" + B.t0 + ")";
+    var Xd = [B.X0.slice()];
+    for (var k3 = 1; k3 < n; k3++) {
+      var prevX = Xd[k3 - 1], nx = [];
+      for (var i3 = 0; i3 < n; i3++) {
+        var t3 = []; for (var j3 = 0; j3 < n; j3++) if (A[i3][j3] !== "0") t3.push("(" + A[i3][j3] + ")*(" + prevX[j3] + ")");
+        if (fd[i3][k3 - 1] !== "0") t3.push("(" + DE.sub(fd[i3][k3 - 1], at0) + ")");
+        nx.push(t3.length ? DE.simp(DE.sub(t3.join("+"), at0)) : "0");
+      }
+      Xd.push(nx);
+    }
+    var y = "y", comps = [], allOK = true, tmpL = [], freeL = [];
+    var t0lat = sysLatOf(B.t0);
+    B.deps.forEach(function (d, di) {
+      var si = d.si, gS = "0";
+      if (forced) {
+        var tg = [];
+        for (var k4 = 1; k4 <= n; k4++) for (var j4 = 0; j4 < n; j4++) {
+          var mm = Ms[k4 - 1][si][j4], fv = fd[j4][n - k4];
+          if (mm !== "0" && fv !== "0") tg.push("(" + mm + ")*(" + fv + ")");
+        }
+        gS = tg.length ? DE.simp(tg.join("+")) : "0"; if (sysZero(gS)) gS = "0";
+      }
+      var lhs = y + sysPrimes(n);
+      for (var k5 = 1; k5 <= n; k5++) if (c[k5] !== "0") lhs += sysCoefTerm(c[k5], y + sysPrimes(n - k5));
+      var toX = {}; toX[B.ind] = "x";
+      var rhs = gS === "0" ? "0" : sysLatOf(B.ind === "x" ? gS : DE.sub(gS, toX));
+      var icsL = []; for (var k6 = 0; k6 < n; k6++) icsL.push(y + sysPrimes(k6) + "\\left(" + t0lat + "\\right)=" + sysLatOf(Xd[k6][si]));
+      var lat = lhs + "=" + rhs + "," + icsL.join(",");
+      var sh = { id: "sys" + (++SYS.n), latex: lat, type: "expr", style: {}, on: true };
+      try { parseRow(sh, mode, true); } catch (eSh) { }
+      if (!(sh.kind === "def" && sh.odeLatex && !sh.err && sh.s)) { allOK = false; comps.push(null); return; }
+      if (sh._odeTmpL) sh._odeTmpL.forEach(function (q) { if (tmpL.indexOf(q) < 0) tmpL.push(q); });
+      (sh._odeFree || []).forEach(function (q) { if (freeL.indexOf(q) < 0) freeL.push(q); });
+      var rh = sh.odeLatex.replace(/^\s*y\\left\(x\\right\)\s*=/, "");
+      var toInd = {}; toInd.x = B.ind;
+      comps.push({ di: di, scalar: lat, lat: sysLatFix(rh, B, d.lat), s: B.ind === "x" ? sh.s : DE.sub(sh.s, toInd), work: sh.odeWork, note: sh.odeNote });
+    });
+    if (!allOK) return null;
+    return { c: c, comps: comps, tmpL: tmpL, freeL: freeL, forced: forced };
+  }
+  // numeric pieces for drawing: compiled right sides and starting values, parameter lookup
+  function sysCompile(B) {
+    var cf = function (s) { var nf = null; try { nf = nativeCompile(s); } catch (e) { nf = null; } var mc = math.compile(s); return function (sc) { if (nf) { try { var v = nf(sc); if (typeof v === "number") return v; } catch (e) { } } try { return rnum(mc.evaluate(sc)); } catch (e2) { return NaN; } }; };
+    return { F: B.F.map(cf), X0: B.X0.map(cf), t0: cf(B.t0) };
+  }
+  function sysEnv(R, scope) {
+    var env = {}, B = R.B;
+    Object.keys(B.params).forEach(function (z) {
+      var p = B.params[z], v = scope ? scope[p.mj] : undefined;
+      if (v === undefined && scope) v = scope[z];
+      v = typeof v === "number" ? v : (v && typeof v.re === "number" && !v.im ? v.re : 1);
+      env[z] = isFinite(v) ? v : 1;
+    });
+    // functions the user defined (f(x) = …) are in the scope
+    if (scope) Object.keys(scope).forEach(function (k) { if (typeof scope[k] === "function" && env[k] === undefined) env[k] = scope[k]; });
+    return env;
+  }
+  // Dormand–Prince 5(4), adaptive: from (t0, X0) toward t1; stops when it leaves the box or stalls
+  function sysRK(Fs, ind, env, t0, X0, t1, opt) {
+    var n = X0.length, sc = Object.assign({}, env), out = [{ t: t0, X: X0.slice() }];
+    var f = function (t, X) { sc[ind] = t; for (var i = 0; i < n; i++) sc[opt.z[i]] = X[i]; var d = new Array(n); for (var j = 0; j < n; j++) d[j] = Fs[j](sc); return d; };
+    var dir = t1 >= t0 ? 1 : -1, t = t0, X = X0.slice(), h = dir * Math.min(opt.hmax, Math.abs(t1 - t0) / 50 || opt.hmax), steps = 0, tol = opt.tol || 1e-7;
+    var a = [[], [1 / 5], [3 / 40, 9 / 40], [44 / 45, -56 / 15, 32 / 9], [19372 / 6561, -25360 / 2187, 64448 / 6561, -212 / 729], [9017 / 3168, -355 / 33, 46732 / 5247, 49 / 176, -5103 / 18656], [35 / 384, 0, 500 / 1113, 125 / 192, -2187 / 6784, 11 / 84]];
+    var cc = [0, 1 / 5, 3 / 10, 4 / 5, 8 / 9, 1, 1], b5 = [35 / 384, 0, 500 / 1113, 125 / 192, -2187 / 6784, 11 / 84, 0], b4 = [5179 / 57600, 0, 7571 / 16695, 393 / 640, -92097 / 339200, 187 / 2100, 1 / 40];
+    var K = new Array(7), still = 0;
+    while (dir * (t1 - t) > 1e-12 && steps < opt.maxSteps) {
+      if (dir * (t + h - t1) > 0) h = t1 - t;
+      K[0] = f(t, X);
+      if (!K[0].every(isFinite)) break;
+      for (var s = 1; s < 7; s++) { var Y = new Array(n); for (var i = 0; i < n; i++) { var acc = X[i]; for (var q = 0; q < s; q++) acc += h * a[s][q] * K[q][i]; Y[i] = acc; } K[s] = f(t + cc[s] * h, Y); }
+      var Xn = new Array(n), err = 0, sc2 = 0;
+      for (var i2 = 0; i2 < n; i2++) {
+        var y5 = X[i2], y4 = X[i2]; for (var q2 = 0; q2 < 7; q2++) { y5 += h * b5[q2] * K[q2][i2]; y4 += h * b4[q2] * K[q2][i2]; }
+        Xn[i2] = y5; var e = Math.abs(y5 - y4) / (tol + tol * Math.max(Math.abs(X[i2]), Math.abs(y5))); if (e > err) err = e;
+      }
+      steps++;
+      if (!isFinite(err)) { h /= 4; if (Math.abs(h) < 1e-12) break; continue; }
+      if (err <= 1) {
+        var moved = 0; for (var i3 = 0; i3 < n; i3++) moved = Math.max(moved, Math.abs(Xn[i3] - X[i3]));
+        t += h; X = Xn; out.push({ t: t, X: X.slice() });
+        if (opt.bound && X.some(function (v) { return Math.abs(v) > opt.bound; })) break;
+        if (opt.box && !opt.box(X, t)) { if (++opt._out > 40) break; } else if (opt.box) opt._out = 0;
+        if (moved < (opt.still || 0)) { if (++still > 60) break; } else still = 0;
+      }
+      var fac = err > 0 ? 0.9 * Math.pow(err, -0.2) : 5; fac = Math.min(5, Math.max(0.2, fac));
+      h = dir * Math.min(opt.hmax, Math.abs(h * fac));
+      if (Math.abs(h) < 1e-12) break;
+    }
+    return out;
+  }
+  // eigenvalues of a small real matrix (numbers) from its characteristic polynomial
+  function sysEig(Mn) {
+    var n = Mn.length;
+    if (n === 1) return [{ re: Mn[0][0], im: 0 }];
+    if (n === 2) {
+      var tr = Mn[0][0] + Mn[1][1], det = Mn[0][0] * Mn[1][1] - Mn[0][1] * Mn[1][0], ds = tr * tr / 4 - det;
+      return ds >= 0 ? [{ re: tr / 2 + Math.sqrt(ds), im: 0 }, { re: tr / 2 - Math.sqrt(ds), im: 0 }] : [{ re: tr / 2, im: Math.sqrt(-ds) }, { re: tr / 2, im: -Math.sqrt(-ds) }];
+    }
+    // Faddeev–LeVerrier numerically, then Durand–Kerner
+    var c = [1], Mk = null;
+    for (var k = 1; k <= n; k++) {
+      if (k === 1) { Mk = []; for (var i = 0; i < n; i++) { Mk.push([]); for (var j = 0; j < n; j++) Mk[i].push(i === j ? 1 : 0); } }
+      else { var P = []; for (var i2 = 0; i2 < n; i2++) { P.push([]); for (var j2 = 0; j2 < n; j2++) { var s = 0; for (var q = 0; q < n; q++) s += Mn[i2][q] * Mk[q][j2]; P[i2].push(s + (i2 === j2 ? c[k - 1] : 0)); } } Mk = P; }
+      var trc = 0; for (var i3 = 0; i3 < n; i3++) { var s2 = 0; for (var q2 = 0; q2 < n; q2++) s2 += Mn[i3][q2] * Mk[q2][i3]; trc += s2; }
+      c.push(-trc / k);
+    }
+    var R = []; for (var r = 0; r < n; r++) R.push({ re: Math.cos(2 * Math.PI * r / n + 0.4) * 0.9, im: Math.sin(2 * Math.PI * r / n + 0.4) * 0.9 });
+    var pv = function (z) { var re = 1, im = 0; for (var k2 = 1; k2 <= n; k2++) { var nr = re * z.re - im * z.im + c[k2], ni = re * z.im + im * z.re; re = nr; im = ni; } return { re: re, im: im }; };
+    var sc = 1; for (var k3 = 1; k3 <= n; k3++) sc = Math.max(sc, Math.pow(Math.abs(c[k3]), 1 / k3) * 2);
+    R = R.map(function (z) { return { re: z.re * sc, im: z.im * sc }; });
+    for (var it = 0; it < 500; it++) {
+      var mx = 0;
+      R = R.map(function (z, a) {
+        var num = pv(z), dre = 1, dim = 0;
+        R.forEach(function (w, b) { if (a === b) return; var xr = z.re - w.re, xi = z.im - w.im, nr = dre * xr - dim * xi, ni = dre * xi + dim * xr; dre = nr; dim = ni; });
+        var den = dre * dre + dim * dim; if (!den) return z;
+        var qr = (num.re * dre + num.im * dim) / den, qi = (num.im * dre - num.re * dim) / den;
+        mx = Math.max(mx, Math.hypot(qr, qi)); return { re: z.re - qr, im: z.im - qi };
+      });
+      if (mx < 1e-14) break;
+    }
+    return R.map(function (z) { return { re: z.re, im: Math.abs(z.im) < 1e-9 * (1 + Math.abs(z.re)) ? 0 : z.im }; });
+  }
+  function sysFmt(v) { if (!isFinite(v)) return "?"; var r = Math.round(v); if (Math.abs(v - r) < 1e-9) return String(r); var fr = null; for (var d = 2; d <= 12 && !fr; d++) { var nn = Math.round(v * d); if (Math.abs(v * d - nn) < 1e-9) fr = (nn < 0 ? "-" : "") + "\\frac{" + Math.abs(nn) + "}{" + d + "}"; } return fr || String(+v.toPrecision(5)); }
+  // the type of an equilibrium from the Jacobian there (two unknowns), or stability from eigenvalues (more)
+  function sysClassify(J, linear) {
+    var n = J.length, ev = sysEig(J), eps = 1e-9;
+    if (n === 2) {
+      var tr = J[0][0] + J[1][1], det = J[0][0] * J[1][1] - J[0][1] * J[1][0], ds = tr * tr - 4 * det, sc = 1e-9 * (1 + Math.abs(tr) + Math.abs(det));
+      var t;
+      if (det < -sc) t = "a saddle (unstable)";
+      else if (Math.abs(det) <= sc) t = "degenerate ($\\det = 0$)";
+      else if (Math.abs(ds) <= sc) t = (Math.abs(J[0][1]) + Math.abs(J[1][0]) <= sc ? "a star node" : "a degenerate node") + (tr < 0 ? " (stable)" : " (unstable)");
+      else if (ds > 0) t = tr < 0 ? "a stable node" : "an unstable node";
+      else if (Math.abs(tr) <= sc) t = linear ? "a center (closed orbits)" : "a center for the linearization (the nonlinear terms decide whether orbits close)";
+      else t = tr < 0 ? "a stable spiral" : "an unstable spiral";
+      return { text: t, tr: tr, det: det, stable: tr < -sc && det > sc, ev: ev };
+    }
+    var mxr = Math.max.apply(null, ev.map(function (z) { return z.re; }));
+    return { text: mxr < -eps ? "asymptotically stable (every eigenvalue has negative real part)" : mxr > eps ? "unstable (an eigenvalue has positive real part)" : "neither attracting nor repelling to first order (largest real part 0)", stable: mxr < -eps, ev: ev };
+  }
+  function sysJac(R, env, X) {
+    var n = X.length, J = [], sc = Object.assign({}, env), B = R.B;
+    sc[B.ind] = 0;
+    for (var i = 0; i < n; i++) {
+      J.push([]);
+      for (var j = 0; j < n; j++) {
+        var h = 1e-6 * (1 + Math.abs(X[j])), Xp = X.slice(), Xm = X.slice(); Xp[j] += h; Xm[j] -= h;
+        B.state.forEach(function (s0, k) { sc[s0.z] = Xp[k]; }); var fp = R.C.F[i](sc);
+        B.state.forEach(function (s0, k) { sc[s0.z] = Xm[k]; }); var fm = R.C.F[i](sc);
+        J[i].push((fp - fm) / (2 * h));
+      }
+    }
+    return J;
+  }
+  // equilibria of an autonomous system with two unknowns, in a box (Newton from a grid)
+  function sysEquilibria(R, env, box) {
+    var B = R.B, sc = Object.assign({}, env), out = [];
+    sc[B.ind] = 0;
+    var Fv = function (X) { sc[B.state[0].z] = X[0]; sc[B.state[1].z] = X[1]; return [R.C.F[0](sc), R.C.F[1](sc)]; };
+    var span = Math.max(box[1] - box[0], box[3] - box[2]);
+    for (var i = 0; i <= 8; i++) for (var j = 0; j <= 8; j++) {
+      var X = [box[0] + (box[1] - box[0]) * i / 8, box[2] + (box[3] - box[2]) * j / 8], ok = false;
+      for (var it = 0; it < 40; it++) {
+        var f0 = Fv(X); if (!isFinite(f0[0]) || !isFinite(f0[1])) break;
+        if (Math.hypot(f0[0], f0[1]) < 1e-12) { ok = true; break; }
+        var J = sysJac(R, env, X), det = J[0][0] * J[1][1] - J[0][1] * J[1][0]; if (!det || !isFinite(det)) break;
+        var dx = (J[1][1] * f0[0] - J[0][1] * f0[1]) / det, dy = (-J[1][0] * f0[0] + J[0][0] * f0[1]) / det;
+        X = [X[0] - dx, X[1] - dy]; if (Math.hypot(dx, dy) < 1e-13 * (1 + Math.hypot(X[0], X[1]))) { var f1 = Fv(X); ok = Math.hypot(f1[0], f1[1]) < 1e-9; break; }
+      }
+      if (!ok || X[0] < box[0] - span * 0.05 || X[0] > box[1] + span * 0.05 || X[1] < box[2] - span * 0.05 || X[1] > box[3] + span * 0.05) continue;
+      if (out.some(function (p) { return Math.hypot(p[0] - X[0], p[1] - X[1]) < 1e-6 * (1 + span); })) continue;
+      out.push(X);
+      if (out.length > 12) return out;
+    }
+    return out;
+  }
+  // the note's equilibrium part, worked out at the current values
+  function sysEqNote(R, scope) {
+    var B = R.B, env = sysEnv(R, scope), n = B.state.length;
+    if (R.L && R.L.constC) {
+      var An = R.L.A.map(function (rw) { return rw.map(function (a) { var sc = Object.assign({}, env); sc[B.ind] = 0; try { return rnum(math.evaluate(a, sc)); } catch (e) { return NaN; } }); });
+      var fn = R.L.f.map(function (a) { var sc = Object.assign({}, env); sc[B.ind] = 0; try { return rnum(math.evaluate(a, sc)); } catch (e) { return NaN; } });
+      if (!An.every(function (rw) { return rw.every(isFinite); })) return "";
+      var auto = R.L.f.every(function (f0) { return DE.isConstIn(f0, B.ind); });
+      var cl = sysClassify(An, true);
+      var nmS = B.deps.length === n ? B.deps.map(function (d) { return d.lat; }) : B.state.map(function (s0) { return sysStateLat(B.deps[s0.dep].lat, s0.k); });
+      var eqTxt = "";
+      if (auto && fn.every(isFinite)) {
+        var X = null;
+        try { X = math.lusolve(An, fn.map(function (v) { return -v; })).map(function (r) { return r[0]; }); } catch (e) { X = null; }
+        if (X && X.every(isFinite)) eqTxt = "equilibrium $\\left(" + nmS.join(",") + "\\right)=\\left(" + X.map(sysFmt).join(",") + "\\right)$";
+        else eqTxt = "the equilibria are not isolated (or there are none)";
+      }
+      var letters = Object.keys(B.params).some(function (z) { return !B.params[z].init; });
+      if (!eqTxt) return n === 2 ? "" + cl.text + (letters ? " (at the current values)" : "") : "";
+      if (!auto) return n === 2 ? "without the forcing: " + cl.text + (letters ? " (at the current values)" : "") : "";
+      return eqTxt + (n === 2 ? ": " + cl.text + " ($\\operatorname{tr}A=" + sysFmt(cl.tr) + "$, $\\det A=" + sysFmt(cl.det) + "$)" : " is " + cl.text) + (letters ? " (at the current values)" : "");
+    }
+    if (n === 2 && R.auto) {
+      var eqs = sysEquilibria(R, env, [-10, 10, -10, 10]);
+      if (!eqs.length) return "no equilibrium with both coordinates in [−10, 10]";
+      var nm2 = B.state.map(function (s0) { return sysStateLat(B.deps[s0.dep].lat, s0.k); });
+      return "equilibria (from linearizing at each): " + eqs.slice(0, 6).map(function (X) { var cl2 = sysClassify(sysJac(R, env, X), false); return "$\\left(" + nm2.join(",") + "\\right)\\approx\\left(" + X.map(function (v) { return Math.abs(v) < 1e-10 ? "0" : String(+v.toPrecision(4)); }).join(",") + "\\right)$ " + cl2.text; }).join("; ");
+    }
+    return "";
+  }
+  // check: the formulas solve every equation and start right (at sample points, with the letters at their graphed values)
+  function sysCheck(B, comps, scope) {
+    var env = {}; Object.keys(B.params).forEach(function (z) { var p = B.params[z], v = scope && scope[p.mj]; env[z] = typeof v === "number" && B.sliders.has(p.mj) ? v : 1; });
+    var sc = Object.assign({}, env), ok = true;
+    var sFns = comps.map(function (cp) { return cp ? math.compile(cp.s) : null; });
+    var dFns = comps.map(function (cp) { if (!cp) return null; var d = cp.s; var arr = [math.compile(d)]; for (var k = 1; k <= B.deps[cp.di].order; k++) { d = String(DE.derivSp(d, B.ind)); arr.push(math.compile(d)); } return arr; });
+    var t0 = rnum(math.evaluate(B.t0, sc));
+    [0, 0.37, -0.61, 1.13, 0.05].forEach(function (dt) {
+      if (!ok) return;
+      var t = t0 + dt; sc[B.ind] = t;
+      B.state.forEach(function (s0) { var D = dFns[s0.dep]; sc[s0.z] = D ? rnum(D[s0.k].evaluate(sc)) : NaN; });
+      B.deps.forEach(function (d, di) {
+        var lhs = rnum(dFns[di][d.order].evaluate(sc)), rhs = rnum(math.evaluate(B.F[d.si + d.order - 1], sc));
+        if (!(Math.abs(lhs - rhs) <= 1e-7 * (1 + Math.abs(lhs) + Math.abs(rhs)))) ok = false;
+      });
+      if (dt === 0) B.state.forEach(function (s0, ix) { var want = rnum(math.evaluate(B.X0[ix], sc)); if (!(Math.abs(want - sc[s0.z]) <= 1e-8 * (1 + Math.abs(want)))) ok = false; });
+    });
+    return ok;
+  }
+  // two unknowns, letters in A, no forcing: X(t) = e^{s τ}[C(τ) X₀ + S(τ)(A − sI)X₀], s = tr A/2, τ = t − t₀, with
+  // C, S = cosh, sinh(rτ)/r (Δ > 0), cos, sin(rτ)/r (Δ < 0), 1, τ (Δ = 0); Δ = (a − d)² + 4bc, r = √|Δ|/2
+  function sysExact2L(B, L) {
+    var A = L.A, a = A[0][0], b = A[0][1], c = A[1][0], d = A[1][1], P = function (q) { return "(" + q + ")"; };
+    var sS = DE.simp(P(a) + "/2+" + P(d) + "/2"), Dl = DE.simp(P(P(a) + "-" + P(d)) + "^2+4*" + P(b) + "*" + P(c));
+    var x0 = B.X0[0], y0 = B.X0[1], tau = sysZero(B.t0) ? B.ind : "(" + B.ind + "-" + P(B.t0) + ")";
+    var p1 = DE.simp(P(P(a) + "-" + P(d)) + "/2*" + P(x0) + "+" + P(b) + "*" + P(y0)), q1 = DE.simp(P(c) + "*" + P(x0) + "+" + P(P(d) + "-" + P(a)) + "/2*" + P(y0));
+    var mk = function (X0c, Pc, kind) {
+      var r = kind === "pos" ? "sqrt(Dlt)/2" : "sqrt(-Dlt)/2", e = sysZero(sS) ? "" : "exp(" + P(sS) + "*" + tau + ")*";
+      var body = kind === "zero" ? P(X0c) + "+" + P(Pc) + "*" + tau
+        : P(X0c) + "*" + (kind === "pos" ? "cosh" : "cos") + "(" + P(r) + "*" + tau + ")+" + P(Pc) + "*" + (kind === "pos" ? "sinh" : "sin") + "(" + P(r) + "*" + tau + ")/" + P(r);
+      return e + "(" + body + ")";
+    };
+    var kinds = ["pos", "zero", "neg"], dv = NaN;
+    try { var dn = math.evaluate(Dl); if (typeof dn === "number") dv = dn; } catch (eD) { }
+    if (isFinite(dv)) kinds = [dv > 0 ? "pos" : dv < 0 ? "neg" : "zero"];
+    var br = {}; kinds.forEach(function (k) { br[k] = [mk(x0, p1, k), mk(y0, q1, k)]; });
+    var fix = function (l) { return sysLatFix(l, B, null); };
+    var cond = { pos: "\\Delta>0", zero: "\\Delta=0", neg: "\\Delta<0" };
+    var names = B.deps.map(function (dd) { return dd.lat + "\\left(" + B.ind + "\\right)"; });
+    var showS = function (s) { var v = s; try { v = DE.simp(s); } catch (e) { } return fix(sysLatOf(v)).replace(/Dlt/g, "\\Delta "); };
+    var lat = kinds.map(function (k) { return names[0] + "=" + showS(br[k][0]) + "\\qquad " + names[1] + "=" + showS(br[k][1]) + (kinds.length > 1 ? "\\quad\\left(" + cond[k] + "\\right)" : ""); }).join(",\\quad ");
+    // check: random values of the letters, the branch their Δ picks, derivatives by central differences
+    var letters = []; [a, b, c, d, x0, y0, B.t0].forEach(function (q) { math.parse(q).traverse(function (nd, pth, par) { if (nd.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === nd) && !/^(pi|e|tau|phi)$/.test(nd.name) && letters.indexOf(nd.name) < 0) letters.push(nd.name); }); });
+    var comp = {}; kinds.forEach(function (k) { comp[k] = br[k].map(function (q) { return math.compile(DE.sub(q, { Dlt: P(Dl) })); }); });
+    var Dc = math.compile(Dl), ok = true, hits = {}, seed = 7;
+    var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (var tr = 0; tr < 30 && ok; tr++) {
+      var sc = {}; letters.forEach(function (q) { sc[q] = (rnd() * 2.4 - 1.2) || 0.3; });
+      var dvv = rnum(Dc.evaluate(sc)), k = kinds.length === 1 ? kinds[0] : dvv > 1e-9 ? "pos" : dvv < -1e-9 ? "neg" : null;
+      if (!k || !comp[k]) continue; hits[k] = 1;
+      var t0v = rnum(math.evaluate(B.t0, sc));
+      [0, 0.4, -0.7].forEach(function (dt) {
+        var t = t0v + dt, h = 1e-5, val = function (j, tt) { var s2 = Object.assign({}, sc); s2[B.ind] = tt; return rnum(comp[k][j].evaluate(s2)); };
+        var X = [val(0, t), val(1, t)], dX = [(val(0, t + h) - val(0, t - h)) / (2 * h), (val(1, t + h) - val(1, t - h)) / (2 * h)];
+        var s3 = Object.assign({}, sc); s3[B.ind] = t; s3[B.state[0].z] = X[0]; s3[B.state[1].z] = X[1];
+        for (var j = 0; j < 2; j++) { var rhs = rnum(math.evaluate(B.F[j], s3)); if (!(Math.abs(dX[j] - rhs) <= 1e-5 * (1 + Math.abs(rhs)))) ok = false; }
+        if (dt === 0) { var w0 = [rnum(math.evaluate(x0, sc)), rnum(math.evaluate(y0, sc))]; if (!(Math.abs(X[0] - w0[0]) < 1e-9 * (1 + Math.abs(w0[0])) && Math.abs(X[1] - w0[1]) < 1e-9 * (1 + Math.abs(w0[1])))) ok = false; }
+      });
+    }
+    var w = [];
+    w.push({ m: fix("A=\\left[\\left[" + sysLatOf(a) + "," + sysLatOf(b) + "\\right],\\left[" + sysLatOf(c) + "," + sysLatOf(d) + "\\right]\\right]"), t: "$X' = AX$" });
+    w.push({ m: fix("\\det\\left(\\lambda I-A\\right)=\\lambda^{2}-2\\left(" + sysLatOf(sS) + "\\right)\\lambda+" + sysLatOf(DE.simp(P(a) + "*" + P(d) + "-" + P(b) + "*" + P(c)))), t: "characteristic polynomial: $\\lambda = s \\pm \\frac{1}{2}\\sqrt{\\Delta}$ with $s = \\frac{1}{2}\\operatorname{tr}A$" });
+    w.push({ m: fix("\\Delta=" + sysLatOf(Dl)), t: "the discriminant decides the form: real roots, a double root, or a complex pair" });
+    w.push({ t: "write $A = sI + N$; then $N^2 = \\frac{\\Delta}{4} I$ (Cayley–Hamilton), so $e^{N\\tau} = C(\\tau)I + S(\\tau)N$ with $C, S = \\cosh, \\frac{\\sinh(r\\tau)}{r}$ for $\\Delta > 0$, $\\cos, \\frac{\\sin(r\\tau)}{r}$ for $\\Delta < 0$, $1, \\tau$ for $\\Delta = 0$ ($r = \\frac{1}{2}\\sqrt{|\\Delta|}$)" });
+    w.push({ m: "X\\left(" + B.ind + "\\right)=e^{s\\tau}\\left(C\\left(\\tau\\right)X_{0}+S\\left(\\tau\\right)\\left(A-sI\\right)X_{0}\\right)", t: "with $\\tau = " + B.ind + " - " + sysLatOf(B.t0) + "$ and $X_0$ the starting values" });
+    if (ok) w.push({ t: "check: at random values of the letters (" + Object.keys(hits).map(function (k) { return "$" + cond[k] + "$"; }).join(", ") + "), substituted back, the formulas satisfy both equations and the starting values" });
+    return { lat: lat, ok: ok, work: w, Dl: Dl };
+  }
+  function sysSolve(g, mode) {
+    var B = sysBuild(g, mode);
+    if (B.err) return { err: B.err };
+    var R = { B: B, C: sysCompile(B) };
+    R.auto = B.F.every(function (f) { return DE.isConstIn(f, B.ind); });
+    R.phase = B.state.length === 2;
+    var L = null; try { L = sysLinear(B); } catch (eL) { L = null; }
+    R.L = L;
+    var ex = null;
+    if (L && L.constC) { try { ex = sysExact(B, L, mode); } catch (eX) { ex = null; } }
+    if (L && L.constC && B.state.length === 2 && L.f.every(function (f0) { return f0 === "0"; }) && (!ex || ex.tmpL.length) &&
+        L.A.some(function (rw) { return rw.some(function (q) { var v = NaN; try { v = math.evaluate(q); } catch (eV) { } return !(typeof v === "number" && isFinite(v)); }); })) {
+      try { var e2 = sysExact2L(B, L); if (e2) { R.ex2 = e2; ex = null; } } catch (eE2) { }
+    }
+    R.ex = ex;
+    var scope = makeScope(mode);
+    var namesTxt = B.deps.map(function (d) { return "$" + d.lat + "$"; }).join(", ");
+    if (ex) {
+      R.ok = sysCheck(B, ex.comps, scope);
+      R.lat = ex.comps.map(function (cp) { return B.deps[cp.di].lat + "\\left(" + B.ind + "\\right)=" + cp.lat; }).join(",\\quad ");
+      // the working
+      var w = [], n = B.state.length, lam = "\\lambda";
+      var stN = B.state.map(function (s0) { return sysStateLat(B.deps[s0.dep].lat, s0.k); });
+      var Alat = "\\left[" + L.A.map(function (rw) { return "\\left[" + rw.map(sysLatOf).join(",") + "\\right]"; }).join(",") + "\\right]";
+      var fix = function (l) { return sysLatFix(l, B, null); };
+      var hiOrder = B.deps.some(function (d) { return d.order > 1; });
+      w.push({ m: fix("A=" + Alat + (ex.forced ? ",\\quad f\\left(" + B.ind + "\\right)=" + sysListLat(L.f) : "")), t: (hiOrder ? "written as a first-order system in $\\left(" + stN.join(",") + "\\right)$: " : "") + "$X' = AX" + (ex.forced ? " + f" : "") + "$ with $X = \\left(" + stN.join(",") + "\\right)$" });
+      var pl = lam + (n > 1 ? "^{" + n + "}" : "");
+      for (var k = 1; k <= n; k++) if (ex.c[k] !== "0") pl += "+\\left(" + sysLatOf(ex.c[k]) + "\\right)" + (n - k ? lam + (n - k > 1 ? "^{" + (n - k) + "}" : "") : "");
+      w.push({ m: fix("\\det\\left(" + lam + " I-A\\right)=" + pl.replace(/\+\\left\((-?[0-9]+(?:\.[0-9]+)?)\\right\)/g, function (m0, v) { return (+v < 0 ? "" : "+") + v; })), t: "the characteristic polynomial $p(\\lambda)$" });
+      var numC = ex.c.map(function (s) { try { var v = math.evaluate(s); return typeof v === "number" ? v : NaN; } catch (e) { return NaN; } });
+      if (numC.every(isFinite)) { try { deRootSteps(numC.slice().reverse(), lam).forEach(function (st) { w.push(st); }); } catch (eR) { } }
+      w.push({ t: "Cayley–Hamilton: $p(A) = 0$, so every unknown satisfies the scalar equation $p(D)u = g$ (with $D = d/d" + B.ind + "$" + (ex.forced ? ", and $g$ the matching row of $\\operatorname{adj}(DI - A)\\,f$" : "") + "). Its starting values $u(" + texPlain(B.t0) + "), u'(" + texPlain(B.t0) + "), \\dots$ come from $X^{(k)} = AX^{(k-1)}" + (ex.forced ? " + f^{(k-1)}" : "") + "$" });
+      ex.comps.forEach(function (cp) {
+        var dl = B.deps[cp.di].lat;
+        w.push({ m: sysLatFix(cp.scalar, B, dl), t: "the equation for $" + dl + "$, with its starting values" });
+        w.push({ m: dl + "\\left(" + B.ind + "\\right)=" + cp.lat, t: "solved (characteristic roots" + (ex.forced ? ", and a particular solution by undetermined coefficients" : "") + ")" });
+      });
+      if (R.ok) w.push({ t: "check: substituted back, the formulas satisfy every equation and every starting value" });
+      R.work = w;
+    }
+    if (R.ex2) { R.lat = R.ex2.lat; R.ok = R.ex2.ok; R.work = R.ex2.work; }
+    // the note
+    var notes = [];
+    var free = Object.keys(B.params).filter(function (z) { return !B.sliders.has(B.params[z].mj); });
+    var freeInit = free.filter(function (z) { return B.params[z].init; }), freeL = free.filter(function (z) { return !B.params[z].init; });
+    R.free = free.map(function (z) { return B.params[z].lat ? null : B.params[z].mj; }).filter(Boolean);
+    if (freeL.length) notes.push("(graphed with " + freeL.map(function (z) { return "$" + (B.params[z].lat || DE.lat(B.params[z].mj)) + " = 1$"; }).join(", ") + (R.free.length ? " — add sliders below to change them" : "") + ")");
+    if (freeInit.length) notes.push("general solution: " + freeInit.map(function (z) { return "$" + B.params[z].lat + "$"; }).join(", ") + (freeInit.length > 1 ? " are the starting values" : " is the starting value") + " at $" + B.ind + " = " + sysLatOf(B.t0) + "$ (graphed at 1" + (R.phase ? ", with a few other trajectories for the phase portrait" : "") + ")");
+    if (R.ex2) {
+      notes.push(R.ok ? "✓ checked: substituting back satisfies both equations and the starting values (at random values of the letters)" : "exact formulas (the check by substitution didn't confirm them — the graph is computed independently)");
+      notes.push("$\\Delta=" + sysLatFix(sysLatOf(R.ex2.Dl), B, null) + "$; linear with constant coefficients: $e^{At}$ in closed form");
+    } else if (ex) {
+      if (ex.tmpL.length) notes.push("(no formula in the letters was found for one step, so the letters were given values there)");
+      notes.push(R.ok ? "✓ checked: substituting back satisfies every equation and starting value" : "exact formulas from the characteristic polynomial (the check by substitution didn't confirm them — the graph is computed independently)");
+      notes.push("linear with constant coefficients: characteristic polynomial and Cayley–Hamilton");
+    } else {
+      notes.push(L && L.constC ? "no closed form found: solved numerically (adaptive Runge–Kutta)" : L ? "linear, with coefficients that depend on " + B.ind + ": solved numerically (adaptive Runge–Kutta)" : "nonlinear: solved numerically (adaptive Runge–Kutta, Dormand–Prince 5(4))");
+    }
+    R.baseNote = notes.join(" · ");
+    R.view = R.phase ? "phase plane: $" + sysStateLat(B.deps[B.state[0].dep].lat, B.state[0].k) + "$ across, $" + sysStateLat(B.deps[B.state[1].dep].lat, B.state[1].k) + "$ up" + (R.auto ? ", with the direction field" : "") : "each unknown drawn against $" + B.ind + "$ (" + B.ind + " across)";
+    R.namesTxt = namesTxt;
+    return R;
+  }
+  function sysNote(R, row, scope) {
+    var eqn = ""; try { eqn = sysEqNote(R, scope); } catch (e) { eqn = ""; }
+    R._eqNote = eqn;
+    var view = R.phase && row.style && row.style.sysView === "t" ? "each unknown drawn against $" + R.B.ind + "$" : R.view;
+    return R.baseNote + (eqn ? " · " + eqn : "") + " · " + view;
+  }
+  function sysApply(g, R, mode, cur) {
+    var lead = g.rows[0], key = g.key;
+    g.rows.forEach(function (r, ix) {
+      if (r !== cur) {
+        r.err = null; r.compiled = null; r.s = null; r.xsC = null; r.ysC = null; r.sub = null; r.op = null;
+        r._dAlias = null; r._readAsDef = false; r._odeFree = null; r._odeDefaults = null; r.odeText = null; r.odeOK = null; r.odeLatex = null; r.odeNote = null; r.odeWork = null; r.odeNumFallback = false; r.exactAnti = null; r.solvePts = null;
+      }
+      r._sysKey = key; r._sys = null; r.isOdeSolved = false;
+      if (R.err) {
+        if (r === lead) { r.kind = "err"; r.err = R.err; } else { r.kind = "odeinfo"; r.odeText = "part of the system on line " + (S[mode].rows.indexOf(lead) + 1); r.odeNumFallback = true; r.vars = new Set(); }
+        return;
+      }
+      if (r === lead) {
+        r.kind = "plot"; r.sub = "system"; r._sys = R; r.compiled = { evaluate: function () { return NaN; } }; r.bank = [];
+        r.odeLatex = R.lat || (R.B.deps.map(function (d) { return d.lat + "\\left(" + R.B.ind + "\\right)"; }).join(",\\ ") + ":\\ \\text{numerical solution}"); r.odeWork = R.work || null; r.isOdeSolved = true; r.odeOK = !!R.ok;
+        var vs = Object.keys(R.B.params).map(function (z) { return R.B.params[z].mj; });
+        g.used.forEach(function (u) { if (u.ldef && u.ldef.name) vs.push(u.ldef.name); });
+        r.vars = new Set(vs);
+        r._odeFree = R.free.slice(); r._odeDefaults = {}; R.free.forEach(function (q) { r._odeDefaults[q] = "1"; });
+        r.odeNote = sysNote(R, r, makeScope(mode));
+      } else {
+        r.kind = "odeinfo"; r.vars = new Set();
+        var mine = [];
+        if (R.ex) { var p = sysParseRow(r.latex); (p ? p.eqs : []).forEach(function (e) { R.ex.comps.forEach(function (cp) { if (R.B.deps[cp.di].lat === e.name) mine.push(e.name + "\\left(" + R.B.ind + "\\right)=" + cp.lat); }); }); }
+        r.odeLatex = mine.length ? mine.join(",\\quad ") : null;
+        r.odeNote = "part of the system on line " + (S[mode].rows.indexOf(lead) + 1) + " (the graph and the working are there)";
+        if (!r.odeLatex) { r.odeText = "part of the system on line " + (S[mode].rows.indexOf(lead) + 1) + " (the graph is there)"; r.odeNumFallback = true; }
+        r.isOdeSolved = true;
+      }
+    });
+    g.rows.forEach(function (r) { if (r !== cur) { try { syncRowUI(r, mode); } catch (e) { } } });
+    if (S[mode]) S[mode].dirty = true; S.cart.dirty = true;
+  }
+  // a row that is (or was) part of a system: parse it as part of its system
+  function sysHook(row, mode) {
+    if (mode !== "cart" || SYS.busy === row) return false;
+    var p = sysParseRow(row.latex);
+    if (!p && !row._sysKey) return false;
+    var gs = sysGroups(mode), g = gs.filter(function (q) { return q.rows.indexOf(row) >= 0; })[0];
+    var oldKey = row._sysKey;
+    if (!g) { if (oldKey) { row._sysKey = null; row._sys = null; sysRefreshSoon(mode); } return false; }
+    var ck = g.key + "#" + Array.from(sliderNames(mode, null)).sort().join(",");
+    var R = SYS.cache[ck];
+    if (!R) { try { R = sysSolve(g, mode); } catch (eS) { R = { err: "Couldn't solve this system: " + ((eS && eS.message) || eS) }; } SYS.cache[ck] = R; var ks = Object.keys(SYS.cache); if (ks.length > 40) delete SYS.cache[ks[0]]; }
+    sysApply(g, R, mode, row);
+    if (oldKey && oldKey !== g.key) sysRefreshSoon(mode);
+    return true;
+  }
+  function sysRefreshSoon(mode) { clearTimeout(SYS.refreshT); SYS.refreshT = setTimeout(function () { sysRefresh(mode); }, 0); }
+  // rows whose system changed (a line deleted, edited away, a matrix edited): parsed again
+  function sysRefresh(mode) {
+    if (mode !== "cart" || SYS.inRefresh) return;
+    var rows = S[mode].rows, any = rows.some(function (r) { return r._sysKey; });
+    if (!any) return;
+    SYS.inRefresh = true;
+    try {
+      var gs = sysGroups(mode);
+      rows.slice().forEach(function (r) {
+        if (!r._sysKey) return;
+        var g = gs.filter(function (q) { return q.rows.indexOf(r) >= 0; })[0];
+        if (!g || g.key !== r._sysKey) { r._sysKey = null; parseRow(r, mode, true); }
+      });
+    } finally { SYS.inRefresh = false; }
+    S.cart.dirty = true;
+  }
+  // phase plane ↔ against t
+  function sysViewLink(row) {
+    var host = row.odeNoteHost; if (!host) return;
+    var old = host.querySelector(".sysLink"); if (old) old.remove();
+    if (row.kind !== "plot" || row.sub !== "system" || !row._sys || !row._sys.phase) return;
+    var lk = document.createElement("a"); lk.className = "sysLink";
+    var isT = row.style && row.style.sysView === "t";
+    lk.textContent = isT ? "graph as a phase plane" : "graph against " + row._sys.B.ind;
+    lk.onclick = function (ev) { ev.stopPropagation(); row.style.sysView = isT ? "" : "t"; row.odeNote = sysNote(row._sys, row, makeScope("cart")); syncRowUI(row, "cart"); S.cart.dirty = true; try { pushUndo(); } catch (e) { } };
+    host.appendChild(lk);
+  }
   function casAntideriv(body, v) {
 
       try {
@@ -26733,6 +27538,7 @@ function MAIN() {
   }
   function mqSafe(l) { return String(l || "").replace(/\\operatorname\{([A-Za-z]+)\}/g, "\\mathrm{$1}").replace(/\\mathbb\{([NZQRC])\}/g, "\\$1").replace(/\\;/g, "\\ ").replace(/\\,/g, "\\ "); }
   function renderWork(row) {
+    try { sysViewLink(row); } catch (eSV) { }
     var box = row.odeWorkHost;
     if (!row.odeWork || !(row.kind === "odeinfo" || row.isOdeSolved)) { if (box) box.style.display = "none"; return; }
     row.odeNoteHost.style.display = "";
@@ -28415,6 +29221,7 @@ function MAIN() {
   }
   function syncRowUI(row, mode) {
     var w = row.el;
+    if (!w) return;   // a shadow row (a system's component, solved off-screen)
     w.classList.toggle("off", !row.on && row.kind !== "slider");
     w.classList.toggle("hasErr", !!row.err);
     w.classList.toggle("sliderRow", row.kind === "slider");
@@ -34072,6 +34879,142 @@ function MAIN() {
       ctx.strokeStyle = TH().ring;
       ctx.stroke();
     }
+    // a system of ODEs: phase plane (field, trajectories, equilibria) or each unknown against t
+    function drawSystem(row) {
+      var R = row._sys; if (!R || !R.C) return;
+      var B = R.B, env = sysEnv(R, scope), n = B.state.length;
+      var vx = viewX(), vy = { lo: v.cy - (H / 2) / v.ppuy, hi: v.cy + (H / 2) / v.ppuy };
+      var X0 = R.C.X0.map(function (f) { return f(env); }), t0 = R.C.t0(env);
+      if (!isFinite(t0) || !X0.every(isFinite)) return;
+      var phase = R.phase && !(row.style && row.style.sysView === "t");
+      var envSig = JSON.stringify(Object.keys(env).map(function (k) { return typeof env[k] === "number" ? env[k] : 0; }));
+      if (row._sysNoteEnv !== envSig) {
+        var first = row._sysNoteEnv === undefined; row._sysNoteEnv = envSig;
+        if (!first) { clearTimeout(row._sysNoteT); row._sysNoteT = setTimeout(function () { try { var nn = sysNote(R, row, makeScope("cart")); if (nn !== row.odeNote && row._sys === R) { row.odeNote = nn; syncRowUI(row, "cart"); } } catch (eN) { } }, 160); }
+      }
+      var envKey = JSON.stringify(Object.keys(env).map(function (k) { return typeof env[k] === "number" ? env[k] : 0; })) + JSON.stringify(X0) + t0 + phase;
+      var span = Math.max(vx.hi - vx.lo, vy.hi - vy.lo), zq = Math.round(Math.log(span) / Math.LN2 * 2);
+      var zs = B.state.map(function (s0) { return s0.z; });
+      var D = row._sysDraw;
+      var line = function (pts, fx, fy) {
+        ctx.beginPath(); var on = false;
+        for (var j = 0; j < pts.length; j++) {
+          var X = fx(pts[j]), Y = fy(pts[j]);
+          if (!isFinite(X) || !isFinite(Y)) { on = false; continue; }
+          var px = sx(X), py = sy(Y);
+          if (Math.abs(px) > 1e6 || Math.abs(py) > 1e6) { on = false; continue; }
+          if (on) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+          on = true;
+        }
+        ctx.stroke();
+      };
+      var arrowAt = function (x, y, dx, dy, sz) {
+        var px = sx(x), py = sy(y), qx = sx(x + dx) - px, qy = sy(y + dy) - py, L = Math.hypot(qx, qy); if (!(L > 0)) return;
+        qx /= L; qy /= L;
+        ctx.beginPath(); ctx.moveTo(px + qx * sz, py + qy * sz); ctx.lineTo(px - qx * sz * 0.6 - qy * sz * 0.6, py - qy * sz * 0.6 + qx * sz * 0.6); ctx.lineTo(px - qx * sz * 0.6 + qy * sz * 0.6, py - qy * sz * 0.6 - qx * sz * 0.6); ctx.closePath(); ctx.fill();
+      };
+      if (phase) {
+        var cx = (vx.lo + vx.hi) / 2, cy = (vy.lo + vy.hi) / 2;
+        var pkey = envKey + "|" + zq + "|" + Math.round(cx / span * 4) + "," + Math.round(cy / span * 4) + "|" + !!coarse;
+        if (!D || D.key !== pkey) {
+          D = row._sysDraw = { key: pkey };
+          var boundR = 3 * span + Math.hypot(cx, cy) + Math.hypot(X0[0], X0[1]) + 10;
+          var opt = function (ms) { return { z: zs, hmax: 0.08, maxSteps: ms, tol: 1e-8, bound: boundR, still: span * 2e-7 }; };
+          var ms = coarse ? 900 : 3000, T = 80;
+          D.fwd = sysRK(R.C.F, B.ind, env, t0, X0, t0 + T, opt(ms));
+          D.back = sysRK(R.C.F, B.ind, env, t0, X0, t0 - T, opt(ms));
+          D.seeds = [];
+          if (B.general.length && R.auto) {
+            for (var i = 0; i < 4; i++) for (var j = 0; j < 3; j++) {
+              var S0 = [vx.lo + (vx.hi - vx.lo) * (i + 0.5) / 4, vy.lo + (vy.hi - vy.lo) * (j + 0.5) / 3];
+              D.seeds.push(sysRK(R.C.F, B.ind, env, t0, S0, t0 + T, opt(coarse ? 250 : 700)).concat([]));
+              D.seeds.push(sysRK(R.C.F, B.ind, env, t0, S0, t0 - T, opt(coarse ? 250 : 700)));
+            }
+          }
+          D.eq = [];
+          if (R.auto) {
+            try {
+              if (R.L && R.L.constC) {
+                var sc0 = Object.assign({}, env); sc0[B.ind] = 0;
+                var An = R.L.A.map(function (rw) { return rw.map(function (a) { return rnum(math.evaluate(a, sc0)); }); }), fn = R.L.f.map(function (a) { return rnum(math.evaluate(a, sc0)); });
+                var det = An[0][0] * An[1][1] - An[0][1] * An[1][0];
+                if (det && isFinite(det)) D.eq = [[(-fn[0] * An[1][1] + fn[1] * An[0][1]) / det, (-fn[1] * An[0][0] + fn[0] * An[1][0]) / det]];
+              } else D.eq = sysEquilibria(R, env, [vx.lo, vx.hi, vy.lo, vy.hi]);
+              D.eqSt = D.eq.map(function (X) { var J = sysJac(R, env, X), tr = J[0][0] + J[1][1], dt = J[0][0] * J[1][1] - J[0][1] * J[1][0]; return tr < 0 && dt > 0; });
+            } catch (eEq) { D.eq = []; }
+          }
+        }
+        // direction field
+        if (R.auto) {
+          var sc = Object.assign({}, env); sc[B.ind] = t0;
+          var stepPx = 38, cols = Math.max(4, Math.round(W / stepPx)), rws = Math.max(3, Math.round(H / stepPx));
+          ctx.save(); ctx.globalAlpha = 0.32 * (row.style.opacity || 1); ctx.strokeStyle = row.color; ctx.fillStyle = row.color; ctx.lineWidth = 1.2; ctx.setLineDash([]);
+          for (var a1 = 0; a1 < cols; a1++) for (var b1 = 0; b1 < rws; b1++) {
+            var X1 = vx.lo + (vx.hi - vx.lo) * (a1 + 0.5) / cols, Y1 = vy.lo + (vy.hi - vy.lo) * (b1 + 0.5) / rws;
+            sc[zs[0]] = X1; sc[zs[1]] = Y1;
+            var u = R.C.F[0](sc), w2 = R.C.F[1](sc);
+            if (!isFinite(u) || !isFinite(w2)) continue;
+            var pu = u * v.ppux, pw = -w2 * v.ppuy, Lp = Math.hypot(pu, pw); if (!(Lp > 0)) continue;
+            pu = pu / Lp * stepPx * 0.36; pw = pw / Lp * stepPx * 0.36;
+            var px0 = sx(X1), py0 = sy(Y1);
+            ctx.beginPath(); ctx.moveTo(px0 - pu, py0 - pw); ctx.lineTo(px0 + pu, py0 + pw); ctx.stroke();
+            var ux = pu / (stepPx * 0.36), uy = pw / (stepPx * 0.36);
+            ctx.beginPath(); ctx.moveTo(px0 + pu, py0 + pw); ctx.lineTo(px0 + pu - ux * 4 - uy * 2.6, py0 + pw - uy * 4 + ux * 2.6); ctx.lineTo(px0 + pu - ux * 4 + uy * 2.6, py0 + pw - uy * 4 - ux * 2.6); ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+        }
+        var fx = function (p) { return p.X[0]; }, fy = function (p) { return p.X[1]; };
+        if (D.seeds.length) {
+          ctx.save(); strokeStyleFor(row, 0); ctx.globalAlpha = 0.38 * (row.style.opacity || 1); ctx.lineWidth = Math.max(1, row.style.w * 0.55);
+          D.seeds.forEach(function (pts) { line(pts, fx, fy); });
+          ctx.fillStyle = row.color;
+          D.seeds.forEach(function (pts, k) { if (k % 2 || pts.length < 8) return; var m = pts[Math.floor(pts.length / 3)], m2 = pts[Math.floor(pts.length / 3) + 1]; if (m && m2) arrowAt(m.X[0], m.X[1], m2.X[0] - m.X[0], m2.X[1] - m.X[1], 5); });
+          ctx.restore();
+        }
+        strokeStyleFor(row, 0);
+        line(D.back.slice().reverse().concat(D.fwd), fx, fy);
+        ctx.fillStyle = row.color; ctx.globalAlpha = row.style.opacity || 1;
+        [0.25, 0.6].forEach(function (fr) {
+          var pts = D.fwd, k = Math.floor(pts.length * fr); if (k + 1 >= pts.length) return;
+          var m = pts[k], m2 = pts[k + 1];
+          if (sx(m.X[0]) > -10 && sx(m.X[0]) < W + 10 && sy(m.X[1]) > -10 && sy(m.X[1]) < H + 10) arrowAt(m.X[0], m.X[1], m2.X[0] - m.X[0], m2.X[1] - m.X[1], 6.5);
+        });
+        (D.eq || []).forEach(function (X, k) {
+          ctx.beginPath(); ctx.arc(sx(X[0]), sy(X[1]), 5, 0, 6.283185307179586);
+          ctx.lineWidth = 2; ctx.strokeStyle = row.color; ctx.setLineDash([]);
+          if (D.eqSt && D.eqSt[k]) { ctx.fillStyle = row.color; ctx.fill(); } else { ctx.fillStyle = TH().bg || "#fff"; ctx.fill(); }
+          ctx.stroke();
+        });
+        ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(sx(X0[0]), sy(X0[1]), 4.5, 0, 6.283185307179586);
+        ctx.fillStyle = row.color; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = TH().ring; ctx.setLineDash([]); ctx.stroke();
+        return;
+      }
+      // each unknown against t
+      var wspan = vx.hi - vx.lo;
+      if (!D || D.envKey !== envKey || D.phase || vx.lo < D.tA || vx.hi > D.tB || wspan * 3 < D.w || wspan > D.w * 1.01 || D.coarse !== !!coarse) {
+        D = row._sysDraw = { envKey: envKey, phase: false, tA: vx.lo - wspan * 0.5, tB: vx.hi + wspan * 0.5, w: wspan * 2, coarse: !!coarse };
+        var o2 = { z: zs, hmax: (D.tB - D.tA) / (coarse ? 250 : 700), maxSteps: coarse ? 3000 : 12000, tol: 1e-9, bound: 1e9 };
+        var hiP = t0 < D.tB ? sysRK(R.C.F, B.ind, env, t0, X0, D.tB, Object.assign({}, o2)) : [];
+        var loP = t0 > D.tA ? sysRK(R.C.F, B.ind, env, t0, X0, D.tA, Object.assign({}, o2)) : [];
+        D.pts = loP.slice().reverse().concat(hiP.slice(1));
+      }
+      var pal = ["#c74440", "#2d70b3", "#388c46", "#6042a6", "#fa7e19", "#000000"].filter(function (c) { return c.toLowerCase() !== String(row.color).toLowerCase(); });
+      B.deps.forEach(function (d, di) {
+        strokeStyleFor(row, 0);
+        var col = di === 0 ? row.color : pal[(di - 1) % pal.length];
+        ctx.strokeStyle = col;
+        line(D.pts, function (p) { return p.t; }, function (p) { return p.X[d.si]; });
+        // its name at the right edge of the view
+        var last = null; for (var q = D.pts.length - 1; q >= 0; q--) { var p = D.pts[q]; if (p.t <= vx.hi && p.t >= vx.lo && isFinite(p.X[d.si])) { var py = sy(p.X[d.si]); if (py > 8 && py < H - 4) { last = p; break; } } }
+        if (last) { ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.font = "italic 13px 'Times New Roman',serif"; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(texPlain(d.lat), sx(last.t) - 4, sy(last.X[d.si]) - 3); }
+      });
+      ctx.globalAlpha = 1;
+      B.deps.forEach(function (d, di) {
+        var col = di === 0 ? row.color : pal[(di - 1) % pal.length];
+        ctx.beginPath(); ctx.arc(sx(t0), sy(X0[d.si]), 4, 0, 6.283185307179586); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = TH().ring; ctx.setLineDash([]); ctx.stroke();
+      });
+    }
     function drawHist(row) {
       var m = evalAt(row, scope);
       if (!m || !m.isHist || !m.bins) return;
@@ -35145,6 +36088,7 @@ function MAIN() {
         else if (sub === "dd" && row.compiled) drawDD(row);
         else if (sub === "hode" && row.compiled) drawHO(row);
         else if (sub === "phase" && row.compiled) drawPhase(row);
+        else if (sub === "system" && row._sys) drawSystem(row);
         else if (sub === "hist" && row.compiled) drawHist(row);
         else if (sub === "box" && row.compiled) drawBox(row);
         else if (sub === "parametric" && row.xsC) drawParametric(row);
@@ -38271,6 +39215,7 @@ function MAIN() {
 
     wireCmdk();
     wireSettings();
+    try { wireHelp(); } catch (eH) { console.error(eH); }
   }
 
   /* ---------------- command palette ---------------- */
@@ -38291,6 +39236,10 @@ function MAIN() {
     { label: "Undo", hint: "\u2318 Z", run: function () { doUndo(); } },
     { label: "Redo", hint: "\u2318 \u21e7Z", run: function () { doRedo(); } },
     { label: "Export PNG", run: function () { exportPNG(); } },
+    { label: "Help & examples", hint: "?", desc: "examples to open, what to type, shortcuts", run: function () { openHelp("ex"); } },
+    { label: "What to type (syntax guide)", run: function () { openHelp("syn"); } },
+    { label: "Export saved graphs to a file", run: function () { libExportAll(); } },
+    { label: "Open a TriGraph file", run: function () { var f = document.getElementById("libFile"); if (f) { f.value = ""; f.click(); } } },
     { label: "Copy share link", run: function () { var b = document.getElementById("setLink"); if (b) b.click(); } },
     { label: "Copy graph JSON", run: function () {
         var g = document.getElementById("setJsonArea");
@@ -38782,6 +39731,205 @@ function MAIN() {
       var del = el("button", "libDel", meta); del.textContent = "\u00D7"; del.title = "Delete";
       del.addEventListener("click", function (e) { e.stopPropagation(); libDelete(g0.id); });
       card.addEventListener("click", function () { libOpen(g0.id); });
+    });
+  }
+  /* ---------------- library files: export / import ---------------- */
+  function libDownload(obj, fname) {
+    var blob = new Blob([JSON.stringify(obj)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = fname;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  function libFileName(n) { return (String(n || "graph").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "graph") + ".trigraph.json"; }
+  function libExportAll() {
+    var a = libLoad();
+    if (!a.length) { libToast("No saved graphs to export"); return; }
+    libDownload({ trigraph: 1, kind: "library", graphs: a }, "TriGraph library " + new Date().toISOString().slice(0, 10) + ".json");
+  }
+  function libExportOne() {
+    var nm = (document.getElementById("libName") || {}).value || "graph";
+    libDownload({ trigraph: 1, kind: "graph", name: nm.trim() || "graph", state: serializeState() }, libFileName(nm));
+  }
+  function libIsState(o) { return o && typeof o === "object" && o.modes && typeof o.modes === "object"; }
+  // accepts: a library file, a one-graph file, a bare state (the "Copy graph JSON" text), or an array of library entries
+  function libImportText(txt) {
+    var o; try { o = JSON.parse(txt); } catch (e) { libToast("That file isn't a TriGraph file"); return; }
+    var list = Array.isArray(o) ? o : (o && Array.isArray(o.graphs)) ? o.graphs : null;
+    if (list) {
+      var a = libLoad(), ids = {}, n = 0;
+      a.forEach(function (x) { ids[x.id] = 1; });
+      list.forEach(function (x) {
+        if (!x || !libIsState(x.state)) return;
+        var e = { id: x.id && !ids[x.id] ? x.id : "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: String(x.name || "Imported graph"), t: +x.t || Date.now(), state: x.state, thumb: typeof x.thumb === "string" && /^data:image\//.test(x.thumb) ? x.thumb : "" };
+        ids[e.id] = 1; a.push(e); n++;
+      });
+      if (!n) { libToast("No graphs found in that file"); return; }
+      a.sort(function (p0, q0) { return q0.t - p0.t; });
+      if (libStore(a)) { libRender(); libToast("Added " + n + " graph" + (n > 1 ? "s" : "") + " to My graphs"); }
+      return;
+    }
+    var st = libIsState(o) ? o : (o && libIsState(o.state)) ? o.state : null;
+    if (!st) { libToast("That file isn't a TriGraph file"); return; }
+    UNDO.stack.push(JSON.stringify(serializeState()));
+    restoreState(st);
+    UNDO.stack.push(JSON.stringify(serializeState()));
+    LIBG.cur = null;
+    var nm = document.getElementById("libName"); if (nm) nm.value = (o && o.name) || "";
+    ["cart", "cplx", "threed"].forEach(function (m) { renumber(m); markDirty(m, false); });
+    S.threed.dirtyDraw = true; undoUI(); saveLocalState();
+    var md = document.getElementById("settingsModal"); if (md) md.classList.remove("open");
+    libToast("Opened" + (o && o.name ? " \u201C" + o.name + "\u201D" : " the graph") + " \u2014 Save keeps it in My graphs");
+  }
+
+  /* ---------------- help & examples ---------------- */
+  var HELP_EX = [
+    { cat: "Graphs", items: [
+      { n: "Sliders", d: "letters become sliders \u2014 drag a and b", m: "cart", r: ["y=a\\sin\\left(bx\\right)", "a=1", "b=2"] },
+      { n: "Implicit curve", d: "any equation in x and y \u2014 the lemniscate", m: "cart", r: ["\\left(x^{2}+y^{2}\\right)^{2}=2\\left(x^{2}-y^{2}\\right)"] },
+      { n: "Polar", d: "r in terms of \u03B8 \u2014 a three-petal rose", m: "cart", r: ["r=\\cos\\left(3\\theta\\right)"] },
+      { n: "Parametric", d: "a point (x(t), y(t)) traced as t runs", m: "cart", r: ["\\left(\\cos^{3}t,\\sin^{3}t\\right)"] },
+      { n: "Regions", d: "inequalities shade where they hold", m: "cart", r: ["y<\\sin\\left(x\\right)", "x^{2}+y^{2}<4"] },
+      { n: "Vector field", d: "arrows of a 2D field; particles in the style menu", m: "cart", r: ["field\\left(\\left(-y,x\\right)\\right)"] }
+    ]},
+    { cat: "Calculus & algebra", items: [
+      { n: "Derivative and integral", d: "f\u2032 is found exactly; the integral is a number", m: "cart", r: ["f\\left(x\\right)=x^{3}-3x", "y=f'\\left(x\\right)", "\\int_{0}^{2}f\\left(x\\right)dx"] },
+      { n: "Symbolic derivative", d: "d/dx of an expression, simplified", m: "cart", r: ["\\frac{d}{dx}\\left(x^{2}\\sin x\\right)"] },
+      { n: "Solve an equation", d: "exact roots", m: "cart", r: ["\\operatorname{solve}\\left(x^{2}-5x+6=0\\right)"] },
+      { n: "Infinite series", d: "\u2211 1/n\u00B2 = \u03C0\u00B2/6", m: "cart", r: ["\\sum_{n=1}^{\\infty}\\frac{1}{n^{2}}"] },
+      { n: "Lists and statistics", d: "a list and its mean", m: "cart", r: ["L=\\left[1,2,3,4,5\\right]", "\\operatorname{mean}\\left(L\\right)"] }
+    ]},
+    { cat: "Differential equations", items: [
+      { n: "First order with a starting value", d: "solved exactly, with working", m: "cart", r: ["y'=x-y,y\\left(0\\right)=1"] },
+      { n: "Second order, forced", d: "resonance: undetermined coefficients", m: "cart", r: ["y''+y=\\sin\\left(x\\right),y\\left(0\\right)=0,y'\\left(0\\right)=1"] },
+      { n: "Letters as constants", d: "the answer splits into cases on the sign of k", m: "cart", r: ["y''+ky=0"] },
+      { n: "System: phase plane", d: "x\u2032, y\u2032 together \u2014 exact solution, direction field, equilibrium type", m: "cart", r: ["x'=x+2y,y'=3x+2y"] },
+      { n: "Predator\u2013prey", d: "a nonlinear system, solved numerically, with its equilibria", m: "cart", r: ["x'=x-xy,y'=-y+xy,x\\left(0\\right)=2,y\\left(0\\right)=1"] },
+      { n: "Coupled springs", d: "second-order system, each unknown against t", m: "cart", r: ["x''=-2x+y,y''=x-2y,x\\left(0\\right)=1,x'\\left(0\\right)=0,y\\left(0\\right)=0,y'\\left(0\\right)=0"] },
+      { n: "Heat equation", d: "Fourier sine series on a rod with cold ends", m: "threed", r: ["u_{t}=u_{xx},u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0,u\\left(x,0\\right)=x\\left(\\pi-x\\right)"] },
+      { n: "Wave equation", d: "a vibrating string with fixed ends", m: "threed", r: ["u_{tt}=u_{xx},u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0,u\\left(x,0\\right)=\\sin\\left(x\\right),u_{t}\\left(x,0\\right)=0"] },
+      { n: "Laplace equation", d: "steady temperature in a square, one warm side", m: "threed", r: ["u_{xx}+u_{yy}=0,u\\left(0,y\\right)=0,u\\left(1,y\\right)=0,u\\left(x,0\\right)=0,u\\left(x,1\\right)=x\\left(1-x\\right)"] }
+    ]},
+    { cat: "3D and complex", items: [
+      { n: "Surface", d: "z = f(x, y); drag to rotate", m: "threed", r: ["z=\\sin\\left(x\\right)\\cos\\left(y\\right)"] },
+      { n: "Implicit surface", d: "a sphere from x\u00B2+y\u00B2+z\u00B2=4", m: "threed", r: ["x^{2}+y^{2}+z^{2}=4"] },
+      { n: "Complex map", d: "domain colouring of w = z\u00B2", m: "cplx", r: ["w=z^{2}"] },
+      { n: "M\u00F6bius map", d: "w = (z\u22121)/(z+1): a zero and a pole", m: "cplx", r: ["w=\\frac{z-1}{z+1}"] }
+    ]}
+  ];
+  var HELP_SYN = [
+    ["x^2", "x\u00B2 \u2014 \u2192 or Tab leaves the exponent", "x^{2}"],
+    ["x_1", "subscript x\u2081", "x_{1}"],
+    ["/", "a fraction", "\\frac{a}{b}"],
+    ["sqrt", "square root (nthroot for other roots)", "\\sqrt{x}"],
+    ["pi  theta  alpha", "Greek letters by name", "\\pi\\ \\theta\\ \\alpha"],
+    ["a=1", "a slider for a (any letter not x, y)", "a=1"],
+    ["f(x)=\u2026", "define a function, then use f(2), f\u2032(x)", "f\\left(x\\right)=x^{2}"],
+    ["y=\u2026  x=\u2026", "a graph; any other equation in x and y is implicit", "y=x^{2}"],
+    ["r=\u2026", "polar, with \u03B8", "r=1+\\cos\\theta"],
+    ["(x(t), y(t))", "parametric curve; (2, 3) alone is a point", "\\left(\\cos t,\\sin t\\right)"],
+    ["{x>0}", "restrict a graph: y=x\u00B2{x>0}", "y=x^{2}\\left\\{x>0\\right\\}"],
+    ["[1,2,3]", "a list; [1...10] counts", "\\left[1,2,3\\right]"],
+    ["int  sum  prod", "\u222B, \u2211, \u220F with limits", "\\int_{0}^{1}x\\,dx"],
+    ["d/dx", "derivative of an expression", "\\frac{d}{dx}x^{3}"],
+    ["y' = \u2026", "an ODE; add conditions after commas: y(0)=1", "y'=y,y\\left(0\\right)=1"],
+    ["x' = \u2026, y' = \u2026", "a system (one line, or one equation per line); X' = AX works with a matrix A", "x'=y,y'=-x"],
+    ["u_t = u_xx, \u2026", "a PDE (3D tab): heat, wave, Laplace and more", "u_{t}=u_{xx}"],
+    ["solve(\u2026)", "exact roots of an equation", "\\operatorname{solve}\\left(x^{2}=2\\right)"],
+    ["z=\u2026", "3D tab: a surface; F(x,y,z)=c is an implicit surface", "z=x^{2}-y^{2}"],
+    ["w=\u2026", "Complex tab: a map of z", "w=z^{3}"]
+  ];
+  var HELP_KEYS = [
+    ["\u2318K", "search everything: functions, examples, commands, saved graphs"],
+    ["\u2318S", "save to My graphs (in this browser)"],
+    ["\u2318Z / \u2318\u21E7Z", "undo / redo"],
+    ["\u23181 \u23182 \u23183", "2D, Complex, 3D tabs"],
+    ["0", "zoom to fit (with the graph focused)"],
+    ["Esc", "leave presentation mode; close menus"],
+    ["Settings \u2192 Share", "copy a link with the whole graph inside it; whoever opens it sees the same graph"],
+    ["Settings \u2192 My graphs", "saved graphs, plus export to a file and open a file (to move graphs to another browser or keep a backup)"]
+  ];
+  function helpStatic(host, tex) {
+    try { MQ.StaticMath(host).latex(mqSafe(tex)); Array.prototype.slice.call(host.querySelectorAll(".mq-selectable, textarea")).forEach(function (x) { x.parentNode.removeChild(x); }); }
+    catch (e) { host.textContent = tex; }
+  }
+  var HELPB = { built: false };
+  function helpBuild() {
+    if (HELPB.built) return; HELPB.built = true;
+    var ex = document.getElementById("helpEx");
+    HELP_EX.forEach(function (c) {
+      el("div", "helpCat", ex).textContent = c.cat;
+      var gr = el("div", "helpGrid", ex);
+      c.items.forEach(function (it) {
+        var b = el("button", "helpEx", gr);
+        el("b", null, b).textContent = it.n;
+        el("span", "hd", b).textContent = it.d + " \u00B7 " + ({ cart: "2D", cplx: "Complex", threed: "3D" })[it.m];
+        helpStatic(el("span", "hm", b), it.r[0]);
+        b.addEventListener("click", function () { helpOpenEx(it); });
+      });
+    });
+    var t = el("table", "helpTbl", document.getElementById("helpSyn"));
+    HELP_SYN.forEach(function (rw) {
+      var tr = el("tr", null, t);
+      el("code", null, el("td", null, tr)).textContent = rw[0];
+      el("td", null, tr).textContent = rw[1];
+      helpStatic(el("span", "hm", el("td", null, tr)), rw[2]);
+    });
+    var t2 = el("table", "helpTbl", document.getElementById("helpKeys"));
+    HELP_KEYS.forEach(function (rw) {
+      var tr = el("tr", null, t2);
+      el("code", null, el("td", null, tr)).textContent = rw[0];
+      el("td", null, tr).textContent = rw[1];
+    });
+  }
+  function helpOpenEx(it) {
+    var st = { settings: {}, modes: {} };
+    st.modes[it.m] = { rows: it.r.map(function (l) { return { latex: l, on: true }; }) };
+    if (it.m === "cart") st.modes.cart.view = Object.assign({}, S.cart.view);
+    UNDO.stack.push(JSON.stringify(serializeState()));
+    restoreState(st);
+    UNDO.stack.push(JSON.stringify(serializeState()));
+    UNDO.redo.length = 0;
+    LIBG.cur = null;
+    document.getElementById("helpModal").classList.remove("open");
+    switchMode(it.m);
+    renumber(it.m); markDirty(it.m, false); S.threed.dirtyDraw = true;
+    undoUI(); saveLocalState();
+  }
+  function openHelp(tab) {
+    helpBuild();
+    var md = document.getElementById("helpModal");
+    if (tab) helpTab(tab);
+    md.classList.add("open");
+  }
+  function helpTab(h) {
+    document.querySelectorAll("#helpModal .helpTabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.h === h); });
+    document.querySelectorAll("#helpModal .helpPane").forEach(function (p) { p.classList.toggle("on", p.dataset.h === h); });
+  }
+  function wireHelp() {
+    var md = document.getElementById("helpModal");
+    document.getElementById("helpBtn").addEventListener("click", function () { openHelp(); });
+    document.getElementById("helpClose").addEventListener("click", function () { md.classList.remove("open"); });
+    md.addEventListener("pointerdown", function (e) { if (e.target === md) md.classList.remove("open"); });
+    md.querySelectorAll(".helpTabs button").forEach(function (b) { b.addEventListener("click", function () { helpTab(b.dataset.h); }); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && md.classList.contains("open")) { md.classList.remove("open"); return; }
+      if (e.key === "?" && !e.metaKey && !e.ctrlKey) {
+        var a = document.activeElement;
+        if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable || (a.closest && a.closest(".mq-editable-field")))) return;
+        e.preventDefault(); openHelp();
+      }
+    });
+    if (/[#&]help\b/.test(location.hash || "")) openHelp();
+    var g = function (id) { return document.getElementById(id); };
+    g("libExport").addEventListener("click", libExportAll);
+    g("libExportOne").addEventListener("click", libExportOne);
+    g("libImport").addEventListener("click", function () { g("libFile").value = ""; g("libFile").click(); });
+    g("libFile").addEventListener("change", function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { libImportText(String(rd.result || "")); };
+      rd.readAsText(f);
     });
   }
   function libToast(msg) {
@@ -40110,6 +41258,12 @@ log.push("x/y formula: "+R[2].odeLatex);
 log.push("omega: "+R[4].odeLatex);log.push("k(T-y): "+R[5].odeLatex);
 log.push("cubic k:1->3: "+b[3]+" -> "+ev(7)+"  expect 1.9056 -> ~1.4");log.push("x e^kx: "+R[8].odeLatex);log.push("quartic: "+R[9].odeLatex);log.push("cubic letters: "+R[10].odeLatex.slice(0,90)+" v="+ev(10));log.push("biquadratic k:1->3: "+b[4]+" -> "+ev(11));log.push("quartic letters: "+R[12].odeLatex.slice(0,80)+" v="+ev(12)+" expect 4.6365");log.push("cubic 2-point IC: v="+ev(13)+" expect 0.6297");log.push("rows: "+R.map(function(r,i){return (i+1)+(r.err?"✗":"✓");}).join(" "));
 var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;bottom:60px;z-index:99999;background:#ff0;color:#000;font:15px monospace;padding:8px;max-width:700px;white-space:pre-wrap";d.textContent="SAFARI AUTO-TEST\n"+log.join("\n");document.body.appendChild(d);},800);},2500);
+
+setTimeout(function(){var L2=["u'=v,v'=-u,u\\left(0\\right)=1,v\\left(0\\right)=0","p'=p-pq,q'=-q+pq,p\\left(0\\right)=2,q\\left(0\\right)=1","\\frac{dm}{dt}=m+2n","\\frac{dn}{dt}=3m+2n","m\\left(0\\right)=1","w'=W,W'=-gw-cW,w\\left(0\\right)=1,W\\left(0\\right)=0"];var n0=__S.cart.rows.length;L2.forEach(function(L){__addRow("cart",L,true,false);});
+setTimeout(function(){var R=__S.cart.rows,lg=[];for(var i=n0;i<R.length;i++){var r=R[i];lg.push((i+1)+": "+(r.err?"✗ "+r.err:"✓ "+r.kind+"/"+(r.sub||"")+" "+String(r.odeLatex||r.odeText||"").slice(0,110)));}
+var ok2=R[n0].sub==="system"&&/\\cos/.test(R[n0].odeLatex)&&R[n0+1].sub==="system"&&R[n0+2].sub==="system"&&R[n0+3].kind==="odeinfo"&&R[n0+4].kind==="odeinfo"&&R[n0+5].sub==="system"&&/✓ checked/.test(R[n0].odeNote)&&/✓ checked/.test(R[n0+2].odeNote);
+var expect="m(t) = (2/5 n0 + 2/5)e^{4t} + (3/5 - 2/5 n0)e^{-t}";
+var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;bottom:60px;z-index:99999;background:#0ff;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SYSTEMS "+(ok2?"ALL ✓":"FAIL")+"\n"+lg.join("\n")+"\nexpect line "+(n0+3)+": "+expect;document.body.appendChild(d);},2500);},5200);
 }catch(e){document.title="ERR "+e.message;}},1500);});
 </script></body>
 </html>
