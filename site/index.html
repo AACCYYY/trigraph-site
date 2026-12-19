@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.6</span>
     </div>
   </header>
 
@@ -28617,7 +28617,7 @@ function MAIN() {
     }).join(",\\quad ");
     return res.length < lat.length - 10 ? res : lat;
   }
-  function mqSafe(l) { return String(l || "").replace(/\\operatorname\{([A-Za-z]+)\}/g, "\\mathrm{$1}").replace(/\\mathbb\{([NZQRC])\}/g, "\\$1").replace(/\\;/g, "\\ ").replace(/\\,/g, "\\ "); }
+  function mqSafe(l) { return String(l || "").replace(/\\operatorname\{([A-Za-z]+)\}/g, "\\mathrm{$1}").replace(/\\mathbb\{([NZQRC])\}/g, "\\$1").replace(/\\;/g, "\\ ").replace(/\\,/g, "\\ ").replace(/\\int(?![_^a-zA-Z])\s*/g, "\\text{\u222B}"); }   // an integral sign with no limits: MathQuill would draw empty limit boxes
   function renderWork(row) {
     try { sysViewLink(row); } catch (eSV) { }
     var box = row.odeWorkHost;
