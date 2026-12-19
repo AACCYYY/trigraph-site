@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.9</span>
     </div>
   </header>
 
@@ -41430,7 +41430,7 @@ function MAIN() {
 
     window.TRIGRAPH_RUN_SELFTESTS = function () { return smokeTest(true); };
     var fullST = /[?&#]selftest/.test(location.search + location.hash);
-    setTimeout(function () { try { smokeTest(fullST); } catch (eST) { } }, fullST ? 0 : 400);
+    setTimeout(function () { try { smokeTest(fullST); } catch (eST) { } }, fullST ? 0 : 6000);   // the background self-check waits until the page has settled (it was ~0.6 s of work right at load)
 
     // fresh start (nothing restored): open on Desmos's default window once the canvas has a size
     var dvPending = true;
@@ -41545,6 +41545,6 @@ setTimeout(function(){var R=__S.cart.rows,lg=[];for(var i=n0;i<R.length;i++){var
 var ok2=R[n0].sub==="system"&&/\\cos/.test(R[n0].odeLatex)&&R[n0+1].sub==="system"&&R[n0+2].sub==="system"&&R[n0+3].kind==="odeinfo"&&R[n0+4].kind==="odeinfo"&&R[n0+5].sub==="system"&&/✓ checked/.test(R[n0].odeNote)&&/✓ checked/.test(R[n0+2].odeNote);
 var expect="m(t) = (2/5 n0 + 2/5)e^{4t} + (3/5 - 2/5 n0)e^{-t}";
 var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;bottom:60px;z-index:99999;background:#0ff;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SYSTEMS "+(ok2?"ALL ✓":"FAIL")+"\n"+lg.join("\n")+"\nexpect line "+(n0+3)+": "+expect;document.body.appendChild(d);},2500);},5200);
-}catch(e){document.title="ERR "+e.message;}},1500);});
+}catch(e){document.title="ERR "+e.message;}},7500);});
 </script></body>
 </html>
