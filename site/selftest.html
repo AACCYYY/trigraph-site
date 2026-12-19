@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.5</span>
     </div>
   </header>
 
@@ -13535,10 +13535,20 @@ function MAIN() {
       try { sysDone = sysHook(row, mode); } catch (eSy) { sysDone = false; }
       if (sysDone) { syncRowUI(row, mode); if (prevProvide) revalidateMode(mode, row, null); S.cart.dirty = true; return; }
     }
+    if (mode === "cart") {   // M dx + N dy = 0
+      var mnDone = false;
+      try { mnDone = mnHook(row, mode); } catch (eMN) { mnDone = false; }
+      if (mnDone) { syncRowUI(row, mode); if (prevProvide) revalidateMode(mode, row, null); S.cart.dirty = true; return; }
+    }
     if (mode === "cart") {   // steps u(t − a) and impulses δ(t − a): Laplace transforms
       var lapDone = false;
       try { lapDone = lapHook(row, mode); } catch (eLp) { lapDone = false; }
       if (lapDone) { syncRowUI(row, mode); if (prevProvide) revalidateMode(mode, row, null); S.cart.dirty = true; return; }
+    }
+    if (mode === "cart") {   // power series about an ordinary point
+      var serDone = false;
+      try { serDone = serHook(row, mode); } catch (eSr) { serDone = false; }
+      if (serDone) { syncRowUI(row, mode); if (prevProvide) revalidateMode(mode, row, null); S.cart.dirty = true; return; }
     }
     var icPre = mode === "cart" ? odeSplitIC(row.latex || "") : null;   // "y′ = y, y(0) = 1" is an ODE with a condition, not a chain of steps
     var chainParts = mode === "cart" && !(icPre && /\\frac\{d|'|\\prime/.test(icPre.ode)) ? stepChainParts(row.latex || "") : null;
@@ -21042,6 +21052,82 @@ function MAIN() {
       return q;
     }).toString();
   }
+  // exact (or exact after μ(x) or μ(y)): M dx + N dy = 0 with M_y = N_x; Φ = ∫M dx + h(y), h′ = N − ∂_y∫M dx; Φ = C
+  function deWExact(F, x, y, MN, C) {
+    var S = DE.simp, L = function (e) { return DE.lat(e); }, d = function (e, v) { return S(String(DE.derivSp(e, v))); };
+    var M, N;
+    if (MN) { M = MN.M; N = MN.N; }
+    else {
+      var n0 = math.parse(S(F)), neg = false;
+      while (n0.type === "ParenthesisNode") n0 = n0.content;
+      if (n0.type === "OperatorNode" && n0.fn === "unaryMinus") { neg = true; n0 = n0.args[0]; while (n0.type === "ParenthesisNode") n0 = n0.content; }
+      if (!(n0.type === "OperatorNode" && n0.fn === "divide")) return null;
+      M = S((neg ? "" : "-") + "(" + n0.args[0].toString() + ")"); N = S(n0.args[1].toString());
+    }
+    var w = [];
+    if (!MN) w.push({ m: "\\left(" + L(M) + "\\right)d" + x + "+\\left(" + L(N) + "\\right)d" + y + "=0", t: "written as $M\\,d" + x + " + N\\,d" + y + " = 0$ (from $" + y + "' = -M/N$)" });
+    var My = d(M, y), Nx = d(N, x);
+    if (!DE.same(My, Nx)) {
+      var r1 = S("((" + My + ")-(" + Nx + "))/(" + N + ")"), r2 = S("((" + Nx + ")-(" + My + "))/(" + M + ")"), mu = null, how = "";
+      // a ratio that depends on one variable only: evaluated at a number for the other, so it simplifies ((x + y)/(x² + xy) → 1/x)
+      var only = function (r, other) { var c0 = null; ["1", "2", "3"].some(function (v) { var o = {}; o[other] = v; var t = S(DE.sub(r, o)); var ok = false; try { ok = DE.same(t, r); } catch (e) { } if (ok) c0 = t; return ok; }); return c0; };
+      var red = function (r) { try { var c = sysRatCancel(r); return c && DE.same(c, r) ? c : r; } catch (e) { return r; } };
+      if (DE.isConstIn(r1, y)) r1 = red(only(r1, y) || r1);
+      if (DE.isConstIn(r2, x)) r2 = red(only(r2, x) || r2);
+      if (DE.isConstIn(r1, y)) { var I1 = DE.anti(r1, x); if (I1 !== null) { mu = S("exp(" + I1 + ")"); how = "$\\frac{M_" + y + " - N_" + x + "}{N} = " + L(r1) + "$ depends on $" + x + "$ only, so $\\mu(" + x + ") = e^{\\int \\cdots\\,d" + x + "}$"; } }
+      if (!mu && DE.isConstIn(r2, x)) { var I2 = DE.anti(r2, y); if (I2 !== null) { mu = S("exp(" + I2 + ")"); how = "$\\frac{N_" + x + " - M_" + y + "}{M} = " + L(r2) + "$ depends on $" + y + "$ only, so $\\mu(" + y + ") = e^{\\int \\cdots\\,d" + y + "}$"; } }
+      if (!mu) return null;
+      var mlog = /^(-)?\s*(?:([0-9./]+)\s*\*\s*)?log\(abs\((.+)\)\)$/.exec(S(how.indexOf("(" + x + ")") >= 0 ? DE.anti(r1, x) : DE.anti(r2, y)).replace(/\s+/g, " ").trim());
+      if (mlog) mu = S("(" + mlog[3] + ")^(" + (mlog[1] ? "-" : "") + (mlog[2] || "1") + ")");
+      w.push({ m: "\\frac{\\partial M}{\\partial " + y + "}=" + L(My) + ",\\quad \\frac{\\partial N}{\\partial " + x + "}=" + L(Nx), t: "not exact: the two differ" });
+      w.push({ m: "\\mu=" + L(mu), t: "an integrating factor: " + how });
+      M = S("(" + mu + ")*(" + M + ")"); N = S("(" + mu + ")*(" + N + ")"); My = d(M, y); Nx = d(N, x);
+      if (!DE.same(My, Nx)) return null;
+      w.push({ m: "\\left(" + L(M) + "\\right)d" + x + "+\\left(" + L(N) + "\\right)d" + y + "=0", t: "multiplied by $\\mu$: now exact" });
+    } else w.push({ m: "\\frac{\\partial M}{\\partial " + y + "}=\\frac{\\partial N}{\\partial " + x + "}=" + L(My), t: "exact: the mixed partials agree, so $M = \\Phi_" + x + "$, $N = \\Phi_" + y + "$ for some $\\Phi(" + x + ", " + y + ")$" });
+    var IM = DE.anti(M, x); if (IM === null) return null;
+    var hp = S("(" + N + ")-(" + d(IM, y) + ")");
+    if (!DE.isConstIn(hp, x)) return null;
+    var h = DE.same(hp, "0") ? "0" : DE.anti(hp, y); if (h === null) return null;
+    w.push({ m: "\\Phi=\\int M\\,d" + x + "=" + L(IM) + "+h\\left(" + y + "\\right)", t: "integrate $M$ in $" + x + "$ (holding $" + y + "$ fixed)" });
+    w.push({ m: "h'\\left(" + y + "\\right)=N-\\frac{\\partial}{\\partial " + y + "}\\left(" + L(IM) + "\\right)=" + L(hp), t: "$\\Phi_" + y + " = N$ fixes $h$" + (DE.same(hp, "0") ? " (a constant)" : "") });
+    w.push({ m: L(S("(" + IM + ")+(" + h + ")")) + "=" + C, t: "the solutions are the level curves $\\Phi(" + x + ", " + y + ") = C$" });
+    return w;
+  }
+  // Riccati y′ = q₀ + q₁y + q₂y²: a particular solution y₁ (tried: simple guesses), then y = y₁ + 1/v is linear in v
+  function deWRiccati(F, x, y) {
+    var S = DE.simp, sub = DE.sub, mk = function (v, w0) { var o = {}; o[v] = w0; return o; }, L = function (e) { return DE.lat(e); };
+    var q0 = S(sub(F, mk(y, "0"))), F1 = S(sub(F, mk(y, "1"))), Fm = S(sub(F, mk(y, "-1")));
+    var q2 = S("((" + F1 + ")+(" + Fm + "))/2-(" + q0 + ")"), q1 = S("((" + F1 + ")-(" + Fm + "))/2");
+    if (DE.same(q2, "0") || [q0, q1, q2].some(function (q) { return !DE.isConstIn(q, y); })) return null;
+    if (!DE.same(F, "(" + q0 + ")+(" + q1 + ")*" + y + "+(" + q2 + ")*" + y + "^2", {})) return null;
+    var cands = ["1", "-1", "2", "-2", "1/2", x, "-" + x, "1/" + x, "-1/" + x, "2/" + x, "-2/" + x, x + "^2", "-" + x + "^2", "1/" + x + "^2", "exp(" + x + ")", "-exp(" + x + ")", "tan(" + x + ")", "-tan(" + x + ")", "1/(2*" + x + ")", "-1/(2*" + x + ")", "cot(" + x + ")"];
+    var y1 = null;
+    for (var i = 0; i < cands.length && !y1; i++) { var c = cands[i]; var lhs = String(DE.derivSp(c, x)), rhs = sub(F, mk(y, "(" + c + ")")); try { if (DE.same(lhs, rhs)) y1 = c; } catch (e) { } }
+    var w = [{ m: y + "'=" + (DE.same(q0, "0") ? "" : L(q0)) + (DE.same(q1, "0") ? "" : sysCoefTerm(q1, y)) + sysCoefTerm(q2, y + "^{2}"), t: "Riccati: $" + y + "' = q_0(" + x + ") + q_1(" + x + ")\\," + y + " + q_2(" + x + ")\\," + y + "^2$" }];
+    if (!y1) { w.push({ t: "with a particular solution $" + y + "_1$, the substitution $" + y + " = " + y + "_1 + 1/v$ makes it linear in $v$; the solver found one for the answer below" }); return w; }
+    w.push({ m: y + "_{1}=" + L(y1), t: "a particular solution, by trying simple guesses (it satisfies the equation)" });
+    var c1 = S("-((" + q1 + ")+2*(" + q2 + ")*(" + y1 + "))");
+    w.push({ m: y + "=" + y + "_{1}+\\frac{1}{v}\\Rightarrow v'=" + L(S("(" + c1 + ")*v-(" + q2 + ")")), t: "substitute $" + y + " = " + y + "_1 + 1/v$: the $y_1$ terms cancel and what is left is linear in $v$, $v' = -(q_1 + 2q_2" + y + "_1)\\,v - q_2$" });
+    return w;
+  }
+  // y′ = G(a x + y): u = a x + y gives u′ = a + G(u), separable
+  function deWUsub(F, x, y, C) {
+    var S = DE.simp, L = function (e) { return DE.lat(e); };
+    var Fx = S(String(DE.derivSp(F, x))), Fy = S(String(DE.derivSp(F, y)));
+    if (DE.same(Fy, "0")) return null;
+    var a = S("(" + Fx + ")/(" + Fy + ")");
+    if (!DE.isConstIn(a, x) || !DE.isConstIn(a, y) || DE.same(a, "0")) return null;
+    var o = {}; o[y] = "(u-(" + a + ")*" + x + ")";
+    var G = S(DE.sub(F, o));
+    if (!DE.isConstIn(G, x)) return null;
+    var w = [{ m: "u=" + (DE.same(a, "1") ? x : DE.same(a, "-1") ? "-" + x : L(S("(" + a + ")*" + x))) + "+" + y + ",\\quad u'=" + L(a) + "+" + y + "'", t: "the right side depends on $" + x + "$ and $" + y + "$ only through $u = " + (DE.same(a, "1") ? "" : DE.same(a, "-1") ? "-" : L(a) + "\\,") + x + " + " + y + "$" }];
+    var up = S("(" + a + ")+(" + G + ")");
+    w.push({ m: "u'=" + L(up), t: "which is separable in $u$" });
+    var I = DE.anti("1/(" + up + ")", "u");
+    if (I !== null) w.push({ m: L(I) + "=" + x + "+" + C, t: "integrate: $\\int \\frac{du}{" + L(up) + "} = \\int d" + x + "$, then put back $u$" });
+    return w;
+  }
   function deFirstWork(row, F, x, y, C, finalLat) {
     F = DE.simp(deApFix(F));
     var L = function (e) { return DE.lat(e); }, S = DE.simp, sub = DE.sub, mk = function (v, w0) { var o = {}; o[v] = w0; return o; };
@@ -21049,6 +21135,16 @@ function MAIN() {
     var par = function (l) { var t0 = l.replace(/\{[^{}]*\}/g, "").replace(/\{[^{}]*\}/g, "").replace(/\{[^{}]*\}/g, ""); return /[+\-]/.test(t0.replace(/^-/, "")) ? "\\left(" + l + "\\right)" : l; };
     var w = [{ m: y + "'=" + L(F), t: "the equation, solved for $" + y + "'$" }];
     var lin = null, sep = null, hom = false;
+    // written as M dx + N dy = 0: try exactness first, as the person did
+    if (row._MN) {
+      var exW = null; try { exW = deWExact(F, x, y, row._MN, C); } catch (eE) { exW = null; }
+      if (exW) {
+        w = [{ m: "\\left(" + L(row._MN.M) + "\\right)d" + x + "+\\left(" + L(row._MN.N) + "\\right)d" + y + "=0", t: "the equation in differential form, $M\\,d" + x + " + N\\,d" + y + " = 0$" }].concat(exW);
+        var expl1 = finalLat && new RegExp("^\\s*" + y + "\\\\left\\(").test(finalLat);
+        if (finalLat && !(w.length && w[w.length - 1].m === finalLat)) w.push({ m: finalLat, t: expl1 ? (row.odeIC ? "solved for $" + y + "$, with the constant chosen to meet the condition" : "solved for $" + y + "$") : (row.odeIC ? "with the constant chosen to meet the condition" : "the answer shown above: the same family of curves, with the constant written another way") });
+        row.odeWork = w; return;
+      }
+    }
     if (!has(F, y)) {
       var I0 = DE.anti(F, x);
       w.push({ m: y + "=\\int " + par(L(F)) + "\\,d" + x + (I0 !== null ? "=" + L(I0) + "+" + C : ""), t: "the right side has no $" + y + "$: integrate it" });
@@ -21103,16 +21199,22 @@ function MAIN() {
             w.push({ m: y + "'=" + L(S("(" + pB + ")*" + y + "+(" + qB + ")*" + y + "^(" + n + ")")), t: "Bernoulli: $" + y + "' = p\\," + y + " + q\\," + y + "^{n}$ with $n = " + L(n) + "$" });
             w.push({ m: "v=" + y + "^{" + L(k1) + "}\\Rightarrow v'=" + L(S("(" + k1 + ")*(" + pB + ")*v+(" + k1 + ")*(" + qB + ")")), t: "with $v = " + y + "^{1-n}$ the equation becomes linear in $v$" });
           }
-          if (!found) return;
+          if (!found) {
+            var extra = null;
+            try { extra = deWExact(F, x, y, null, C) || deWUsub(F, x, y, C) || deWRiccati(F, x, y); } catch (eX) { extra = null; }
+            if (!extra) return;
+            extra.forEach(function (st) { w.push(st); });
+          }
         }
       }
     }
-    if (finalLat) w.push({ m: finalLat, t: row.odeIC ? "solved for $" + y + "$, with the constant chosen to meet the condition" : "solved for $" + y + "$" });
+    var expl = finalLat && new RegExp("^\\s*" + y + "\\\\left\\(").test(finalLat);
+    if (finalLat && !(w.length && w[w.length - 1].m === finalLat)) w.push({ m: finalLat, t: expl ? (row.odeIC ? "solved for $" + y + "$, with the constant chosen to meet the condition" : "solved for $" + y + "$") : (row.odeIC ? "with the constant chosen to meet the condition" : "the solution, as a relation between $" + x + "$ and $" + y + "$") });
     row.odeWork = w.length > 2 ? w : null;
   }
   // a solved row y′ = … (or dy/dx = …) that has no working yet
   function deFirstWorkRow(row, latex) {
-    if (!row.isOdeSolved || row.odeWork || row.kind !== "def" || !row.odeLatex) return;
+    if (row.odeWork || !row.odeLatex || !((row.kind === "def" && row.isOdeSolved) || ((row.kind === "odeinfo" || row.kind === "plot") && (row.odeOK || row.isOdeSolved)))) return;
     var sp = odeSplitIC(latex || row.latex || ""), l = sysCanon(sp ? sp.ode : (latex || row.latex || ""));
     var m = /^(?:y'|\\frac\{dy\}\{dx\})=(.+)$/.exec(l);
     if (!m) return;
@@ -26809,6 +26911,31 @@ function MAIN() {
     var sxs = DE.sub(sx, { x: "(x+(" + t0n + "))" });
     return lapCheck(n, a, f0s, shifted, icv, ind, sxs, null);
   }
+  // M dx + N dy = 0 (differential form): read as y′ = −M/N, with M and N kept for the working (exactness)
+  function mnHook(row, mode) {
+    if (mode !== "cart") return false;
+    var l0 = row.latex || "";
+    if (!/d[xy]/.test(l0) || !/=/.test(l0)) return false;
+    var sp = odeSplitIC(l0), ode = sysCanon(sp ? sp.ode : l0);
+    var hasX = false, hasY = false;
+    var rw = ode.replace(/(\\[A-Za-z]+)|d([xy])(?![A-Za-z_])/g, function (m0, cmd, v) { if (cmd) return cmd; if (v === "x") hasX = true; else hasY = true; return "Z_{d" + v + "}"; });
+    if (!hasX || !hasY) return false;
+    var eq = rw.split("="); if (eq.length !== 2) return false;
+    var E; try { E = deApFix(Conv.exprOf("\\left(" + eq[0] + "\\right)-\\left(" + eq[1] + "\\right)").s); } catch (e) { return false; }
+    var P, Q;
+    try { P = DE.simp(math.derivative(math.parse(E), "Zdx").toString()); Q = DE.simp(math.derivative(math.parse(E), "Zdy").toString()); } catch (e2) { return false; }
+    var free = function (q) { return DE.isConstIn(q, "Zdx") && DE.isConstIn(q, "Zdy"); };
+    if (!free(P) || !free(Q) || sysZero(Q) || !DE.same(DE.sub(E, { Zdx: "0", Zdy: "0" }), "0")) return false;
+    var lat = "y'=" + sysLatOf(DE.simp("-(" + P + ")/(" + Q + ")")) + (sp ? sp.ics.map(function (ic) { return "," + ic.tex; }).join("") : "");
+    var orig = row.latex;
+    row.latex = lat;
+    try { parseRow0core(row, mode, true); } finally { row.latex = orig; }
+    row._MN = { M: P, N: Q };
+    try { row.odeWork = null; deFirstWorkRow(row, lat); } catch (eW) { }
+    row._MN = null;
+    if (row.odeNote !== undefined && !row.err) row.odeNote = "read as $y' = -M/N$ with $M = " + DE.lat(P) + "$, $N = " + DE.lat(Q) + "$" + (row.odeNote ? " · " + row.odeNote : "");
+    return true;
+  }
   function lapHook(row, mode) {
     if (mode !== "cart") return false;
     var l0 = row.latex || "";
@@ -27085,6 +27212,158 @@ function MAIN() {
       }
       return okAll;
     } catch (e) { return null; }
+  }
+  /* ---------------- power series about an ordinary point ----------------
+     p₂(x)y″ + p₁(x)y′ + p₀(x)y = 0 with polynomial p's (number coefficients) and p₂(0) ≠ 0: y = Σ aₙxⁿ. Collecting xᵐ:
+     Σ_s c_s(m)·a_{m+s} = 0 with c_s(m) = Σ_{k−j=s} p_{k,j}·(m+s)(m+s−1)⋯(m+s−k+1), so a_{m+2} = −Σ_{s<2} c_s(m)a_{m+s}/c₂(m).
+     Exact coefficients (fractions), a polynomial when the recurrence stops, radius = distance to the nearest zero of p₂. */
+  var SER = { list: [] };
+  math.import({ serEval: function (id, x, A, B) {
+    var R = SER.list[id]; if (!R) return NaN; x = rnum(x); A = rnum(A); B = rnum(B);
+    if (Math.abs(x) >= R.R) return NaN;
+    var s = 0, p = 1, t1 = 0;
+    for (var n = 0; n < R.c1.length; n++) { var t = (A * R.c1[n] + B * R.c2[n]) * p; s += t; if (n >= R.c1.length - 8) t1 = Math.max(t1, Math.abs(t)); p *= x; }
+    return t1 <= 1e-7 * (1 + Math.abs(s)) ? s : NaN;   // only where the tail is negligible
+  } }, { override: true });
+  function serPoly(e, v) {   // number coefficients of a polynomial in v (low power first), or null
+    try {
+      if (DE.isConstIn(e, v)) { var c = math.fraction(rnum(math.evaluate(e))); return isFinite(rnum(math.evaluate(e))) ? [c] : null; }
+      var R = math.rationalize(e, {}, true);
+      if (!R || R.variables.length !== 1 || R.variables[0] !== v || !R.coefficients) return null;
+      var dv = 1;
+      if (R.denominator) { var ds = R.denominator.toString(); if (!DE.isConstIn(ds, v)) return null; dv = rnum(math.evaluate(ds)); if (!isFinite(dv) || !dv) return null; }
+      return R.coefficients.map(function (q) { return math.fraction(math.divide(math.fraction(q), math.fraction(dv))); });
+    } catch (err) { return null; }
+  }
+  function serHook(row, mode) {
+    if (mode !== "cart") return false;
+    var l0 = row.latex || "";
+    if (!/y''|\\frac\{d\^\{?2\}?y\}/.test(l0) || /y'''/.test(l0)) return false;
+    var sp = odeSplitIC(l0), ode = sysCanon(sp ? sp.ode : l0), ics = sp ? sp.ics : [];
+    if (/[tz]/.test(ode.replace(/\\[A-Za-z]+/g, ""))) return false;
+    var rw = ode.replace(/(\\frac\{d(?:\^\{?(\d)\}?)?y\}\{dx(?:\^\{?\d\}?)?\})|(\\[A-Za-z]+)|y('*)(?:\\left\(x\\right\))?(?![_a-zA-Z])/g, function (m0, fr, kf, cmd, pr) { if (cmd) return cmd; return "Z_{d" + (fr ? +(kf || 1) : pr.length) + "}"; });
+    var eq = rw.split("="); if (eq.length !== 2) return false;
+    var E; try { E = deApFix(Conv.exprOf("\\left(" + eq[0] + "\\right)-\\left(" + eq[1] + "\\right)").s); } catch (e) { return false; }
+    var vars = []; try { math.parse(E).traverse(function (nd, pth, par) { if (nd.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === nd) && vars.indexOf(nd.name) < 0) vars.push(nd.name); }); } catch (e2) { return false; }
+    if (vars.some(function (v) { return !/^(x|Zd0|Zd1|Zd2|pi|e)$/.test(v); })) return false;
+    var P = [];
+    for (var k = 0; k <= 2; k++) { var c; try { c = DE.simp(math.derivative(math.parse(E), "Zd" + k).toString()); } catch (e3) { return false; } if (!["Zd0", "Zd1", "Zd2"].every(function (z) { return DE.isConstIn(c, z); })) return false; P.push(c); }
+    if (!DE.same(DE.sub(E, { Zd0: "0", Zd1: "0", Zd2: "0" }), "0")) return false;   // homogeneous only
+    var pc = P.map(function (q) { return serPoly(q, "x"); });
+    if (pc.some(function (q) { return !q; })) return false;
+    if (pc.every(function (q) { return q.length === 1; })) return false;   // constant coefficients: characteristic roots
+    var p20 = pc[2][0]; if (!p20 || math.equal(p20, 0)) return false;   // a singular point at 0: Frobenius (the solver's own methods)
+    if (pc[2].length === 1 && (pc[1].length === 1 && math.equal(pc[1][0], 0)) && pc[0].length <= 2) return false;   // Airy: Ai, Bi
+    for (var q0 = 0; q0 < ics.length; q0++) { var xv = NaN; try { xv = rnum(math.evaluate(Conv.exprOf(ics[q0].x0).s)); } catch (e4) { } if (xv !== 0) return false; }
+    // the recurrence: c_s(m) for s = 2, 1, 0, −1, …
+    var shifts = {};
+    for (var kk = 0; kk <= 2; kk++) pc[kk].forEach(function (cf, j) {
+      if (math.equal(cf, 0)) return;
+      var s0 = kk - j, fall = "1"; for (var i = 0; i < kk; i++) fall += "*(m+(" + s0 + ")-(" + i + "))";
+      shifts[s0] = (shifts[s0] ? shifts[s0] + "+" : "") + "(" + math.format(cf, { fraction: "ratio" }) + ")*" + fall;
+    });
+    var sKeys = Object.keys(shifts).map(Number).sort(function (a, b) { return b - a; });
+    if (sKeys[0] !== 2) return false;
+    var cS = {}; sKeys.forEach(function (s0) { cS[s0] = DE.simp(shifts[s0]); });
+    var cF = {}; sKeys.forEach(function (s0) { cF[s0] = math.compile(cS[s0]); });
+    var NT = 160, coefs = function (a0, a1) {
+      var a = [math.fraction(a0), math.fraction(a1)];
+      for (var m = 0; m + 2 < NT; m++) {
+        var num = math.fraction(0);
+        sKeys.forEach(function (s0) { if (s0 === 2) return; var ix = m + s0; if (ix < 0) return; num = math.add(num, math.multiply(math.fraction(rnum(cF[s0].evaluate({ m: m }))), a[ix])); });
+        var dn = math.fraction(rnum(cF[2].evaluate({ m: m })));
+        if (math.equal(dn, 0)) return null;
+        a.push(math.unaryMinus(math.divide(num, dn)));
+        if (m > 40 && a.length > 60) { /* fractions grow; switch to floats past 60 terms */ break; }
+      }
+      // the rest in floating point
+      var af = a.map(function (q) { return math.number(q); });
+      for (var m2 = a.length - 2; af.length < NT; m2++) {
+        var nm = 0; sKeys.forEach(function (s0) { if (s0 === 2) return; var ix = m2 + s0; if (ix >= 0) nm += rnum(cF[s0].evaluate({ m: m2 })) * af[ix]; });
+        af.push(-nm / rnum(cF[2].evaluate({ m: m2 })));
+      }
+      return { ex: a, fl: af };
+    };
+    var y1 = coefs(1, 0), y2 = coefs(0, 1);
+    if (!y1 || !y2) return false;
+    // radius: the nearest zero of p₂ (complex), by the eigenvalues of its companion matrix
+    var R = Infinity;
+    if (pc[2].length > 1) {
+      var pn = pc[2].map(function (q) { return math.number(q); }); while (pn.length > 1 && pn[pn.length - 1] === 0) pn.pop();
+      var dg = pn.length - 1;
+      if (dg >= 1) { var Mc = []; for (var i2 = 0; i2 < dg; i2++) { Mc.push([]); for (var j2 = 0; j2 < dg; j2++) Mc[i2].push(i2 === 0 ? -pn[dg - 1 - j2] / pn[dg] : (j2 === i2 - 1 ? 1 : 0)); } sysEig(Mc).forEach(function (z) { R = Math.min(R, Math.hypot(z.re, z.im)); }); }
+    }
+    // a series that stops (all later coefficients exactly 0 because the recurrence has two terms and a factor vanishes)
+    var twoTerm = sKeys.every(function (s0) { return s0 === 2 || s0 === 0; });
+    var stops = function (A) { if (!twoTerm) return -1; var last = -1; for (var i3 = 0; i3 < A.ex.length; i3++) if (!math.equal(A.ex[i3], 0)) last = i3; return last < A.ex.length - 4 ? last : -1; };
+    var st1 = stops(y1), st2 = stops(y2);
+    var termL = function (A, stop) {
+      var out = "", shown = 0, upto = stop >= 0 ? stop : 40;
+      for (var n = 0; n <= upto && shown < (stop >= 0 ? 99 : 5); n++) {
+        var c = A.ex[n]; if (math.equal(c, 0)) continue;
+        var cl = math.format(c, { fraction: "ratio" }).replace(/\/1$/, ""), neg = /^-/.test(cl); cl = cl.replace(/^-/, "");
+        var fr = /^(\d+)\/(\d+)$/.exec(cl), cL = fr ? "\\frac{" + fr[1] + "}{" + fr[2] + "}" : cl;
+        var xp = n === 0 ? "" : n === 1 ? "x" : "x^{" + n + "}";
+        var t = (cL === "1" && n) ? xp : cL + xp;
+        out += (out ? (neg ? "-" : "+") : (neg ? "-" : "")) + t; shown++;
+      }
+      return (out || "0") + (stop >= 0 ? "" : "+\\cdots");
+    };
+    var L1 = termL(y1, st1), L2 = termL(y2, st2);
+    // conditions y(0), y′(0)
+    var A0 = null, A1 = null;
+    ics.forEach(function (ic) { var v = Conv.exprOf(ic.v).s; if (ic.k === 0) A0 = v; if (ic.k === 1) A1 = v; });
+    var nm = function (v, d) { return v === null ? d : sysLatOf(v); };
+    var cA = nm(A0, "C"), cB = nm(A1, "D");
+    var wrap = function (l) { return /[+\-]/.test(l.replace(/^-/, "")) ? "\\left(" + l + "\\right)" : l; };
+    var coefL = function (c, body) { if (c === "0") return ""; if (c === "1") return body; if (c === "-1") return "-" + body; return (/[+\-]/.test(c.replace(/^-/, "")) ? "\\left(" + c + "\\right)" : c) + body; };
+    var ans = [coefL(cA, wrap(L1)), coefL(cB, wrap(L2))].filter(Boolean).join("+").replace(/\+-/g, "-") || "0";
+    row.odeLatex = "y\\left(x\\right)=" + ans;
+    var id = SER.list.length; SER.list.push({ c1: y1.fl, c2: y2.fl, R: R });
+    var Av = A0 === null ? "1" : "(" + A0 + ")", Bv = A1 === null ? "1" : "(" + A1 + ")";
+    row.s = "serEval(" + id + ",x," + Av + "," + Bv + ")";
+    try { row.compiled = math.compile(row.s); } catch (eC) { return false; }
+    row.kind = "plot"; row.sub = "explicit"; row.bank = []; row.vars = new Set(["x"]);
+    row.isOdeSolved = true; row.odeOK = true;
+    var free = []; if (A0 === null) free.push("C"); if (A1 === null) free.push("D");
+    // check: the coefficients satisfy the equation as a power series (residual coefficients of the first 30 powers vanish exactly)
+    var chk = true;
+    [y1, y2].forEach(function (A) {
+      for (var m = 0; m < 30 && chk; m++) {
+        if (A.ex.slice(0, m + 3).some(function (q) { return Math.abs(q.n) > 1e11 || Math.abs(q.d) > 1e11; })) { A.chkTo = m; break; }   // past exact integers in doubles
+        A.chkTo = m + 1;
+        var r = math.fraction(0);
+        for (var k = 0; k <= 2; k++) pc[k].forEach(function (cf, j) { var ix = m - j + k; if (ix < k || ix >= A.ex.length) return; var fl = math.fraction(1); for (var i = 0; i < k; i++) fl = math.multiply(fl, ix - i); r = math.add(r, math.multiply(math.multiply(cf, fl), A.ex[ix])); });
+        if (!math.equal(r, 0)) chk = false;
+      }
+    });
+    // the working
+    var w = [];
+    w.push({ m: "y=\\sum_{n=0}^{\\infty}a_{n}x^{n},\\quad y'=\\sum_{n=1}^{\\infty}na_{n}x^{n-1},\\quad y''=\\sum_{n=2}^{\\infty}n\\left(n-1\\right)a_{n}x^{n-2}", t: "$x = 0$ is an ordinary point ($p_2(0) = " + math.format(p20, { fraction: "ratio" }).replace(/\/1$/, "") + " \\neq 0$), so try a power series" });
+    var rec = "a_{m+2}=" + (function () {
+      var parts = [];
+      sKeys.forEach(function (s0) { if (s0 === 2) return; var c = DE.simp("-(" + cS[s0] + ")"); if (sysZero(c)) return; parts.push({ c: c, ix: s0 }); });
+      var den = DE.lat(cS[2]);
+      var numL = parts.map(function (p0, i) { var cl = DE.lat(p0.c), ai = "a_{m" + (p0.ix > 0 ? "+" + p0.ix : p0.ix < 0 ? p0.ix : "") + "}"; var single = !/[+\-]/.test(cl.replace(/^-/, "").replace(/\{[^{}]*\}/g, "")); var t = (cl === "1" ? "" : cl === "-1" ? "-" : single ? cl : "\\left(" + cl + "\\right)") + ai; return (i && !/^-/.test(t) ? "+" : "") + t; }).join("");
+      return "\\frac{" + (numL || "0") + "}{" + den + "}";
+    })();
+    w.push({ m: rec, t: "substitute and collect the powers $x^m$: every coefficient must be $0$, which gives this recurrence (for $m \\ge 0$, with $a_k = 0$ for $k < 0$)" });
+    var first = function (A, tag) { var o = []; for (var n = 2; n <= 7; n++) o.push("a_{" + n + "}=" + (function (c) { var cl = math.format(c, { fraction: "ratio" }).replace(/\/1$/, ""), fr = /^(-?)(\d+)\/(\d+)$/.exec(cl); return fr ? fr[1] + "\\frac{" + fr[2] + "}{" + fr[3] + "}" : cl; })(A.ex[n])); return { m: o.join(",\\ "), t: tag }; };
+    w.push(first(y1, "with $a_0 = 1$, $a_1 = 0$: the first solution $y_1$"));
+    w.push(first(y2, "with $a_0 = 0$, $a_1 = 1$: the second solution $y_2$"));
+    w.push({ m: "y_{1}=" + L1 + ",\\quad y_{2}=" + L2, t: (st1 >= 0 || st2 >= 0 ? "a series that stops is a polynomial solution (a factor of the recurrence vanishes, so every later coefficient is $0$); " : "") + "$y = a_0y_1 + a_1y_2$, with $a_0 = y(0)$, $a_1 = y'(0)$" });
+    w.push({ t: isFinite(R) ? "the series converge for $|x| < " + (+R.toPrecision(6)) + "$: the distance from $0$ to the nearest zero of $p_2(x)$ (Fuchs' theorem)" : "$p_2$ has no zeros, so the series converge for every $x$" });
+    var upto = Math.min(y1.chkTo || 0, y2.chkTo || 0);
+    if (chk) w.push({ t: "check: with these coefficients, the coefficients of $x^0, \\dots, x^{" + (upto - 1) + "}$ in the equation are exactly $0$ (exact fractions)" });
+    row.odeWork = w;
+    row._odeFree = free; row._odeDefaults = {}; free.forEach(function (q) { row._odeDefaults[q] = "1"; });
+    var notes = [];
+    if (free.length) notes.push("(graphed with " + free.join(", ") + " = 1)");
+    notes.push("power series about the ordinary point $x = 0$" + (chk ? " · ✓ the coefficients satisfy the equation exactly (first " + Math.min(y1.chkTo || 0, y2.chkTo || 0) + " powers)" : ""));
+    notes.push(isFinite(R) ? "converges for $|x| < " + (+R.toPrecision(6)) + "$; graphed from " + NT + " terms where the tail is negligible" : "converges for every $x$; graphed from " + NT + " terms where the tail is negligible");
+    if (st1 >= 0 || st2 >= 0) notes.push("one series stops: a polynomial solution");
+    row.odeNote = notes.join(" · ");
+    return true;
   }
   function casAntideriv(body, v) {
 
@@ -40688,6 +40967,8 @@ function MAIN() {
       { n: "First order with a starting value", d: "solved exactly, with working", m: "cart", r: ["y'=x-y,y\\left(0\\right)=1"] },
       { n: "Second order, forced", d: "resonance: undetermined coefficients", m: "cart", r: ["y''+y=\\sin\\left(x\\right),y\\left(0\\right)=0,y'\\left(0\\right)=1"] },
       { n: "Letters as constants", d: "the answer splits into cases on the sign of k", m: "cart", r: ["y''+ky=0"] },
+      { n: "Power series (Legendre)", d: "a series solution about x = 0, its recurrence, and a polynomial solution", m: "cart", r: ["\\left(1-x^{2}\\right)y''-2xy'+6y=0"] },
+      { n: "Exact equation", d: "M dx + N dy = 0, with an integrating factor when needed", m: "cart", r: ["y\\,dx+\\left(2x-ye^{y}\\right)dy=0"] },
       { n: "Step and impulse (Laplace)", d: "u(t \u2212 a) switches a force on, \u03B4(t \u2212 a) is a kick \u2014 solved by Laplace transforms", m: "cart", r: ["y''+3y'+2y=\\delta\\left(t-1\\right)+u\\left(t-2\\right),y\\left(0\\right)=1,y'\\left(0\\right)=0"] },
       { n: "System: phase plane", d: "x\u2032, y\u2032 together \u2014 exact solution, direction field, equilibrium type", m: "cart", r: ["x'=x+2y,y'=3x+2y"] },
       { n: "Predator\u2013prey", d: "a nonlinear system, solved numerically, with its equilibria", m: "cart", r: ["x'=x-xy,y'=-y+xy,x\\left(0\\right)=2,y\\left(0\\right)=1"] },
