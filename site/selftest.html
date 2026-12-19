@@ -1089,7 +1089,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.4</span>
     </div>
   </header>
 
@@ -13724,6 +13724,7 @@ function MAIN() {
           row.odeLatex = res.dep + "\\left(" + res.indep + "\\right)=" + casToLatex(solL.y);
           row.odeNote = icNoteN + (missing.length ? "(graphed with " + missing.join(", ") + " = 1 \u2014 add slider" + (missing.length > 1 ? "s" : "") + " below to explore other solutions) " : "") +
             (solL.proved ? "✓ proved: substituting it back gives the equation exactly" : "✓ verified by substitution at random points") + " · " + solL.how;
+          if (res.euler) { try { deEulerWork(row, res, yGenN, cGenN, icValsN ? { m: row.odeLatex, t: "the constants from " + row.odeIC.map(function (z) { return "$" + z.tex + "$"; }).join(", ") + ": " + icValsN.map(function (v) { return "$" + v + "$"; }).join(", ") } : null); } catch (eEW) { } }
           if (!res.euler) { try { deNumWork(row, res, yGenN, cGenN, icValsN ? { m: row.odeLatex, t: "the constants from " + row.odeIC.map(function (z) { return "$" + z.tex + "$"; }).join(", ") + ": " + icValsN.map(function (v) { return "$" + v + "$"; }).join(", ") } : null); } catch (eNW) { } }
           row.def = { name: res.dep, params: [res.indep], plottable: mode === "cart" || (mode === "cplx" && res.indep === "z") };
           row.s = jsExprN;
@@ -21683,6 +21684,60 @@ function MAIN() {
   }
   // the working for numeric coefficients: exact roots where they exist (rational roots tried and divided out, then the
   // quadratic formula), otherwise the roots to 10 digits; y_h and y_p split from the solution (y_p = the part without constants)
+  // Euler–Cauchy Σ aₖ xᵏ y⁽ᵏ⁾ = g: y = xᵐ turns xᵏ y⁽ᵏ⁾ into m(m − 1)⋯(m − k + 1) xᵐ, so the indicial polynomial is
+  // Σ aₖ m(m−1)⋯(m−k+1); its roots give x^m (a repeated root: x^m ln x, a pair α ± iβ: x^α cos(β ln x), x^α sin(β ln x))
+  function deEulerWork(row, res, yAst, cs, icStep) {
+    var co = res.coeffs.map(function (c) { return typeof c === "number" ? c : Number(c); });
+    if (!co.every(isFinite)) return;
+    var n = co.length - 1, x = res.indep, y = res.dep, ind = []; for (var i = 0; i <= n; i++) ind.push(0);
+    for (var k = 0; k <= n; k++) { if (!co[k]) continue; var p = [1]; for (var j = 0; j < k; j++) { var q = [0].concat(p); for (var m = 0; m < p.length; m++) q[m] -= j * p[m]; p = q; } p.forEach(function (v, e) { ind[e] += co[k] * v; }); }
+    var Dk = function (k) { return k === 0 ? y : k <= 3 ? y + ["", "\x27", "\x27\x27", "\x27\x27\x27"][k] : y + "^{(" + k + ")}"; };
+    var term = function (c, body) { var cl = String(+c.toPrecision(12)); return (c === 1 ? "" : c === -1 ? "-" : cl) + body; };
+    var lhs = [], ip = [];
+    for (var k2 = n; k2 >= 0; k2--) if (co[k2]) lhs.push(term(co[k2], (k2 ? x + (k2 > 1 ? "^{" + k2 + "}" : "") : "") + Dk(k2)));
+    for (var e2 = n; e2 >= 0; e2--) if (Math.abs(ind[e2]) > 1e-14) ip.push(term(ind[e2], e2 ? "m" + (e2 > 1 ? "^{" + e2 + "}" : "") : (Math.abs(ind[e2]) === 1 ? "1" : "")));
+    var jn = function (arr) { return arr.join("+").replace(/\+-/g, "-"); };
+    var w = [{ m: jn(lhs) + "=0", t: "the homogeneous equation: an Euler–Cauchy equation (each $x^k$ sits with $y^{(k)}$)" },
+      { m: y + "=" + x + "^{m}\\Rightarrow " + jn(ip) + "=0", t: "try $y = x^m$: $x^k y^{(k)} = m(m-1)\\cdots(m-k+1)\\,x^m$, so $x^m$ cancels — the indicial equation" }];
+    deRootSteps(ind, "m").forEach(function (st) { w.push(st); });
+    var zero = yAst; cs.forEach(function (cc) { zero = casSubst(zero, cc, nInt(0)); });
+    var ypJ = astToJs(casSimp(zero)), yhJ = DE.simp("(" + astToJs(yAst) + ")-(" + ypJ + ")");
+    w.push({ m: y + "_h=" + (DE.same(ypJ, "0") ? casToLatex(yAst) : DE.lat(yhJ)), t: "one term per root: $x^m$; a repeated root also $x^m\\ln x$; a pair $\\alpha \\pm i\\beta$ gives $x^{\\alpha}\\cos(\\beta\\ln x)$, $x^{\\alpha}\\sin(\\beta\\ln x)$ (valid for $x > 0$)" });
+    if (!DE.same(ypJ, "0")) { w.push({ m: y + "_p=" + DE.lat(ypJ), t: "a particular solution: with $x = e^t$ the equation has constant coefficients, then undetermined coefficients" }); w.push({ m: y + "=" + y + "_h+" + y + "_p", t: "general solution" }); }
+    if (icStep) w.push(icStep);
+    row.odeWork = w;
+  }
+  // roots of a polynomial with number coefficients (low power first), the way they're found by hand
+  function deRootSteps(coIn, v) {
+    var co = coIn.slice(), n = co.length - 1, steps = [];
+    while (n > 0 && Math.abs(co[n]) < 1e-14) { co.pop(); n--; }
+    var P = function (c, r) { var o = 0; for (var k = c.length - 1; k >= 0; k--) o = o * r + c[k]; return o; };
+    var c = co.slice(), cand = [];
+    var divs = function (t) { t = Math.round(Math.abs(t)); var o = []; for (var d = 1; d <= Math.min(t, 60); d++) if (t % d === 0) o.push(d); return o.length ? o : [1]; };
+    if (co.every(function (t) { return Math.abs(t - Math.round(t)) < 1e-12; })) divs(co[0] || 1).forEach(function (p) { divs(co[n]).forEach(function (q) { cand.push(p / q, -p / q); }); });
+    cand.unshift(0);
+    while (c.length - 1 > 2) {
+      var hit = null;
+      for (var i = 0; i < cand.length && hit === null; i++) if (Math.abs(P(c, cand[i])) < 1e-9 * (1 + c.reduce(function (m, t) { return m + Math.abs(t); }, 0))) hit = cand[i];
+      if (hit === null) break;
+      var b = new Array(c.length - 1); b[c.length - 2] = c[c.length - 1];
+      for (var k = c.length - 2; k >= 1; k--) b[k - 1] = c[k] + hit * b[k];
+      steps.push({ m: v + "=" + casToLatex(nNum(fracFromFloat(hit))), t: "a rational root (tried among $\\pm p/q$, $p \\mid a_0$, $q \\mid a_n$), divided out" });
+      c = b;
+    }
+    if (c.length - 1 === 2) {
+      var A = c[2], B = c[1], C0 = c[0], disc = B * B - 4 * A * C0, lat, lat2 = null;
+      if (disc < 0) { var re = DE.lat(DE.simp("-(" + B + ")/(2*(" + A + "))")), im = DE.lat(DE.simp("sqrt(" + (-disc) + ")/(2*" + Math.abs(A) + ")")); lat = (re === "0" ? "" : re) + "\\pm " + (im === "1" ? "" : im) + "i"; }
+      else { lat = DE.lat(DE.simp("(-(" + B + ")+sqrt(" + disc + "))/(2*(" + A + "))")); lat2 = DE.lat(DE.simp("(-(" + B + ")-sqrt(" + disc + "))/(2*(" + A + "))")); }
+      steps.push({ m: v + "=" + lat + (lat2 && lat2 !== lat ? ",\\ " + lat2 : ""), t: "the quadratic formula (discriminant $" + (+disc.toPrecision(12)) + "$" + (disc < 0 ? ": a complex pair" : Math.abs(disc) < 1e-12 ? ": a double root" : "") + ")" });
+    } else if (c.length - 1 === 1) steps.push({ m: v + "=" + casToLatex(nNum(fracFromFloat(-c[0] / c[1]))), t: "the last root" });
+    else if (c.length - 1 > 2) {
+      var B2 = charBasis(c.slice().reverse()), rs = [];
+      (B2 || []).forEach(function (z) { if (z.part === "im" || z.j) return; rs.push(+z.re.toPrecision(10) + (z.im ? "\\pm " + Math.abs(+z.im.toPrecision(10)) + "i" : "")); });
+      steps.push({ m: v + "\\approx " + rs.join(",\\ "), t: "no rational root: the roots computed numerically (10 digits)" });
+    }
+    return steps;
+  }
   function deNumWork(row, res, yAst, cs, icStep) {
     var co = res.coeffs.map(function (c) { return typeof c === "number" ? c : Number(c); });
     if (!co.every(isFinite)) return;
@@ -21719,7 +21774,7 @@ function MAIN() {
     }
     var zero = yAst; cs.forEach(function (cc) { zero = casSubst(zero, cc, nInt(0)); });
     var ypJ = astToJs(casSimp(zero)), yJ = astToJs(yAst), yhJ = DE.simp("(" + yJ + ")-(" + ypJ + ")");
-    deLinWork(row, { ind: x, dep: res.dep }, a, steps, DE.lat(yhJ), ypJ, icStep);
+    deLinWork(row, { ind: x, dep: res.dep }, a, steps, DE.same(ypJ, "0") ? casToLatex(yAst) : DE.lat(yhJ), ypJ, icStep);
   }
   function deSymLin2(row, mode, q, cN, scope) {
     var x = q.ind, LP = DE.linearParts(q.E, 2);
