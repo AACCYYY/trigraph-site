@@ -1087,7 +1087,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.2</span>
     </div>
   </header>
 
@@ -21640,7 +21640,40 @@ function MAIN() {
     } else extra = q.dep + "\\left(" + x + "\\right)=" + (cubic || biq || gen ? (latH ? DE.lat(latH) + "+" : "") + cubIC.lat + (ypT ? "+" + DE.lat(yp) : "") : DE.lat(latS));
     try { deShowExplicit(row, mode, q, jsS, consts, howS, scope, extra); } finally { row.odeIC = ics; }
     if (icNote) row.odeNote = icNote + row.odeNote;
+    try {
+      var rs = [];
+      roots.forEach(function (z) { rs.push({ m: "r=" + DE.lat(z.r), t: (z.mult > 1 ? "a root of multiplicity " + z.mult : "a root") + ", found by trying $0, \\pm1, \\pm$ the letters, … and divided out" }); });
+      quads.forEach(function (Q) { if (!Q.rep) rs.push({ m: DE.lat(DE.simp("(" + Q.al + ")*r^2+(" + Q.be + ")*r+(" + Q.ga + ")")) + "=0", t: "a quadratic factor: its two roots by the quadratic formula" }); else rs.push({ m: "\\left(" + DE.lat(DE.simp("(" + Q.al + ")*r^2+(" + Q.be + ")*r+(" + Q.ga + ")")) + "\\right)^2", t: "the quadratic factor appears twice: its roots are double" }); });
+      if (cubic) rs.push({ m: "p=" + DE.lat(sS ? pS : "0") + ",\\ q=" + DE.lat(qS), t: "a cubic with no factor in the letters: Cardano/Viète with $r = t - s$, $t^3 + pt + q = 0$, cases by the sign of $\\Delta = -(4p^3 + 27q^2)$" });
+      if (biq) rs.push({ m: "s=r^2:\\ " + DE.lat(DE.simp("(" + biq.al + ")*s^2+(" + biq.be + ")*s+(" + biq.ga + ")")) + "=0", t: "only even powers of $r$: a quadratic in $s = r^2$, cases by the sign of its discriminant $\\delta$" });
+      if (gen) rs.push({ m: "r_1,\\ldots,r_{" + (gen.length - 1) + "}", t: "no factor in the letters: the roots stay as $r_1, \\ldots, r_{" + (gen.length - 1) + "}$ (computed for the values graphed with)" });
+      var yhL = (latH ? DE.lat(latH) : "") + (cubIC && cubIC.lat ? (latH ? "+" : "") + cubIC.lat : "");
+      deLinWork(row, q, a, rs, yhL || "0", yp, icNote ? { m: extra || "", t: icNote.replace(/ · $/, "") } : null);
+    } catch (eW) { }
     return true;
+  }
+  // the working of a constant-coefficient solution, the way it is done on paper: try y = e^{rx}, the characteristic
+  // equation, its roots, the solution of the homogeneous equation, a particular solution, and the constants
+  function deLinWork(row, q, a, rootSteps, yhLat, yp, icStep) {
+    var x = q.ind, n = a.length - 1, D = function (k) { return k === 0 ? q.dep : k <= 3 ? q.dep + ["", "\x27", "\x27\x27", "\x27\x27\x27"][k] : q.dep + "^{(" + k + ")}"; };
+    var lhs = [], ch = [];
+    for (var k = n; k >= 0; k--) {
+      if (DE.same(a[k], "0")) continue;
+      var cl = DE.lat(a[k]), co = DE.same(a[k], "1") ? "" : /^-?[^+\-]*$/.test(cl) ? (cl === "-1" ? "-" : cl) : "\\left(" + cl + "\\right)";
+      lhs.push(co + D(k)); ch.push(co + (k ? "r" + (k > 1 ? "^{" + k + "}" : "") : (co ? "" : "1")));
+    }
+    var w = [];
+    var jn = function (arr) { return arr.join("+").replace(/\+-/g, "-"); };
+    w.push({ m: jn(lhs) + "=0", t: "the homogeneous equation (right side set to 0)" });
+    w.push({ m: q.dep + "=e^{r" + x + "}\\Rightarrow " + jn(ch) + "=0", t: "try $y = e^{rx}$: each derivative brings down a factor $r$, so $e^{rx}$ cancels — the characteristic equation" });
+    rootSteps.forEach(function (st) { w.push(st); });
+    w.push({ m: q.dep + "_h=" + yhLat, t: "the solution of the homogeneous equation: one term per root (a repeated root picks up a factor $x$; a pair $\\alpha \\pm i\\beta$ gives $e^{\\alpha x}\\cos\\beta x$, $e^{\\alpha x}\\sin\\beta x$)" });
+    if (yp && !DE.same(yp, "0")) {
+      w.push({ m: q.dep + "_p=" + DE.lat(yp), t: "a particular solution, by undetermined coefficients: guess the shape of the right side (times $x^s$ when it repeats a root), substitute, and match coefficients" });
+      w.push({ m: q.dep + "=" + q.dep + "_h+" + q.dep + "_p", t: "general solution" });
+    }
+    if (icStep) w.push(icStep);
+    row.odeWork = w;
   }
   function deSymLin2(row, mode, q, cN, scope) {
     var x = q.ind, LP = DE.linearParts(q.E, 2);
@@ -21729,6 +21762,10 @@ function MAIN() {
       try { deShowExplicit(row, mode, q, ys, ics ? [] : [A, B], how, scope, ics ? q.dep + "\\left(" + x + "\\right)=" + casToLatex(icR.y) : null); }
       finally { row.odeIC = ics; }
       if (icNote) row.odeNote = icNote + row.odeNote;
+      try {
+        var yh0 = forms[kind]().replace(ypT, "");
+        deLinWork(row, q, [a0, a1, a2], [{ m: "\\Delta=\\frac{a_1^2-4a_2a_0}{4a_2^2}=" + DE.lat(D), t: kind === "neg" ? "$\\Delta < 0$ for every value of the letters: complex roots $p \\pm i\\sqrt{-\\Delta}$" : kind === "pos" ? "$\\Delta > 0$ for every value of the letters: two real roots $p \\pm \\sqrt{\\Delta}$" : "$\\Delta = 0$: a double root $p$" }, { m: "p=-\\frac{a_1}{2a_2}=" + DE.lat(p), t: "" }], DE.lat(yh0), yp, ics ? { m: q.dep + "\\left(" + x + "\\right)=" + casToLatex(icR.y), t: "the constants from " + ics.map(function (z) { return z.tex; }).join(", ").replace(/^|$/g, "$") + ": " + icR.vals.map(function (v) { return "$" + v + "$"; }).join(", ") } : null);
+      } catch (eW) { }
       return true;
     }
     if (ics) return false;
@@ -21737,6 +21774,9 @@ function MAIN() {
     var lat = q.dep + "\\left(" + x + "\\right)=\\begin{cases}" + cases("pos") + "&\\Delta>0\\\\" + cases("zero") + "&\\Delta=0\\\\" + cases("neg") + "&\\Delta<0\\end{cases}";
     var js = ex + "lin2h((" + D + ")," + x + "," + A + "," + B + ")" + ypT;
     deShowExplicit(row, mode, q, js, [A, B], how + ", with Δ = " + (texPlain(DL) || DL) + " (the graph uses the case for the values graphed with)", scope, lat);
+    try {
+      deLinWork(row, q, [a0, a1, a2], [{ m: "\\Delta=\\frac{a_1^2-4a_2a_0}{4a_2^2}=" + DL, t: "its sign depends on the letters, so all three cases are kept: two real roots, a double root, or a complex pair" }, { m: "p=-\\frac{a_1}{2a_2}=" + DE.lat(p), t: "" }], lat.replace(/^.*?=/, ""), yp, null);
+    } catch (eW2) { }
     return true;
   }
   function deHookN(row, mode, latC) {
@@ -26593,7 +26633,7 @@ function MAIN() {
   function mqSafe(l) { return String(l || "").replace(/\\operatorname\{([A-Za-z]+)\}/g, "\\mathrm{$1}").replace(/\\mathbb\{([NZQRC])\}/g, "\\$1").replace(/\\;/g, "\\ ").replace(/\\,/g, "\\ "); }
   function renderWork(row) {
     var box = row.odeWorkHost;
-    if (!row.odeWork || row.kind !== "odeinfo") { if (box) box.style.display = "none"; return; }
+    if (!row.odeWork || !(row.kind === "odeinfo" || row.isOdeSolved)) { if (box) box.style.display = "none"; return; }
     row.odeNoteHost.style.display = "";
     var lk = document.createElement("a"); lk.className = "workLink"; lk.textContent = row.workOpen ? "hide working \u25BE" : "show working \u25B8";
     lk.onclick = function (ev) { ev.stopPropagation(); row.workOpen = !row.workOpen; row._workKey = null; renderWork(row); };
@@ -26607,8 +26647,8 @@ function MAIN() {
     var ol = document.createElement("ol"); box.appendChild(ol);
     row.odeWork.forEach(function (st) {
       var li = document.createElement("li");
-      if (st.m) { var sm = document.createElement("span"); sm.className = "wm"; li.appendChild(sm); try { MQ.StaticMath(sm).latex(mqSafe(st.m)); } catch (e) { sm.textContent = st.m; } }
-      if (st.t) { var tt = document.createElement("span"); tt.className = st.m ? "wt" : "wt wt0"; tt.textContent = st.t; li.appendChild(tt); }
+      if (st.m) { var sm = document.createElement("span"); sm.className = "wm"; li.appendChild(sm); try { MQ.StaticMath(sm).latex(mqSafe(odeCasesFlat(st.m))); } catch (e) { sm.textContent = st.m; } }
+      if (st.t) { var tt = document.createElement("span"); tt.className = st.m ? "wt" : "wt wt0"; tt.innerHTML = noteHTML(st.t); li.appendChild(tt); }
       ol.appendChild(li);
     });
   }
