@@ -625,6 +625,24 @@ body.dark .folderAdd{background:#262626;border-color:#3a3a3a;color:#ccc}
 .mBtn.accent{background:var(--grad-accent);border-color:transparent;color:#fff;box-shadow:0 2px 8px rgba(47,111,235,.3)}
 .mBtn.accent:hover{filter:brightness(1.08)}
 .mBtn.danger{color:var(--dg);border-color:rgba(199,68,64,.4)}
+.helpCard{width:min(860px,100%)}
+.helpTabs{display:flex;gap:4px;margin:4px 0 10px;border-bottom:1px solid var(--glass-border)}
+.helpTabs button{border:0;background:none;padding:7px 12px;font-size:13px;color:var(--tx2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.helpTabs button.on{color:var(--tx);border-bottom-color:var(--ac);font-weight:600}
+.helpPane{display:none}.helpPane.on{display:block}
+.helpLead{font-size:12.5px;color:var(--tx2);margin:2px 0 10px}
+.helpCat{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--tx3);margin:14px 0 6px}
+.helpGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.helpEx{border:1px solid var(--glass-border);background:var(--glass-bg);border-radius:var(--radius);padding:9px 11px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:5px;color:var(--tx);font:inherit;min-width:0}
+.helpEx:hover{background:var(--s2);transform:translateY(-1px)}
+.helpEx b{font-size:13px}
+.helpEx .hd{font-size:11.5px;color:var(--tx2)}
+.helpEx .hm{font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;pointer-events:none}
+.helpTbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.helpTbl td{padding:5px 8px;border-bottom:1px solid var(--glass-border);vertical-align:top;color:var(--tx)}
+.helpTbl td:first-child{white-space:nowrap;width:1%}
+.helpTbl code{font:12px ui-monospace,Menlo,monospace;background:var(--s2);padding:1px 5px;border-radius:5px}
+.helpTbl .hm{white-space:nowrap}
 .mBtn.danger:hover{background:var(--dgbg)}
 .stepL{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--tx2)}
 .stepL input{width:56px;border:1px solid rgba(0,0,0,.14);border-radius:7px;padding:5px 7px;font-size:12px;outline:none}
@@ -1089,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.5</span>
     </div>
   </header>
 
@@ -1101,6 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
         <button id="redoBtn" class="ltBtn" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M3.5 17.5c1.2-4.6 5-7 9.6-6.6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M11.4 5.6 20 11.4l-8.8 5z" fill="currentColor"/></svg></button>
         <span class="ltSpacer"></span>
         <button id="kpToggle" class="ltBtn" title="Show / hide keypad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+        <button id="helpBtn" class="ltBtn" title="Help &amp; examples (?)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.3-2.6 4"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg></button>
         <button id="settingsBtn" class="ltBtn" title="Graph settings"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M10.3 1.8h3.4l.5 2.7a8 8 0 0 1 2 1.15l2.6-.95 1.7 2.95-2.1 1.8a8 8 0 0 1 0 2.3l2.1 1.8-1.7 2.95-2.6-.95a8 8 0 0 1-2 1.15l-.5 2.7h-3.4l-.5-2.7a8 8 0 0 1-2-1.15l-2.6.95-1.7-2.95 2.1-1.8a8 8 0 0 1 0-2.3l-2.1-1.8 1.7-2.95 2.6.95a8 8 0 0 1 2-1.15zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg></button>
         <button id="ltCollapse" class="ltBtn" title="Hide expression list">&laquo;</button>
       </div>
@@ -1255,6 +1274,12 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
       <span class="libHint">⌘S / Ctrl+S saves too</span>
     </div>
     <div id="libList" class="libList"></div>
+    <div class="mRowB">
+      <button id="libExport" class="mBtn">Export all to a file</button>
+      <button id="libExportOne" class="mBtn">Save this graph to a file</button>
+      <button id="libImport" class="mBtn">Open file…</button>
+      <input id="libFile" type="file" accept=".json,.trigraph,application/json" hidden>
+    </div>
     <div class="mGridTitle">Export</div>
     <div class="mRowB">
       <button id="setSvg" class="mBtn">SVG (vector)</button>
@@ -1270,6 +1295,18 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
       <button id="setReset" class="mBtn danger">Reset all</button>
     </div>
     <textarea id="setJsonArea" class="jsonArea" placeholder="Graph JSON appears here — paste saved JSON and press Load"></textarea>
+  </div>
+</div>
+<div id="helpModal" class="modal">
+  <div class="modalCard helpCard">
+    <div class="mHead">
+      <b>Help &amp; examples</b>
+      <button id="helpClose" class="hBtn" title="Close">&#10005;</button>
+    </div>
+    <div class="helpTabs"><button data-h="ex" class="on">Examples</button><button data-h="syn">What to type</button><button data-h="keys">Shortcuts &amp; saving</button></div>
+    <div class="helpPane on" data-h="ex"><p class="helpLead">Click an example to open it. It replaces the expressions on its tab (2D, Complex or 3D); <b>⌘Z</b> brings yours back.</p><div id="helpEx"></div></div>
+    <div class="helpPane" data-h="syn"><p class="helpLead">Type as you would write it. These keys and words turn into symbols as you type.</p><div id="helpSyn"></div></div>
+    <div class="helpPane" data-h="keys"><div id="helpKeys"></div></div>
   </div>
 </div>
 <div id="presExit"><span>Presentation mode</span><span>Esc to exit</span></div>
@@ -38271,6 +38308,7 @@ function MAIN() {
 
     wireCmdk();
     wireSettings();
+    try { wireHelp(); } catch (eH) { console.error(eH); }
   }
 
   /* ---------------- command palette ---------------- */
@@ -38291,6 +38329,10 @@ function MAIN() {
     { label: "Undo", hint: "\u2318 Z", run: function () { doUndo(); } },
     { label: "Redo", hint: "\u2318 \u21e7Z", run: function () { doRedo(); } },
     { label: "Export PNG", run: function () { exportPNG(); } },
+    { label: "Help & examples", hint: "?", desc: "examples to open, what to type, shortcuts", run: function () { openHelp("ex"); } },
+    { label: "What to type (syntax guide)", run: function () { openHelp("syn"); } },
+    { label: "Export saved graphs to a file", run: function () { libExportAll(); } },
+    { label: "Open a TriGraph file", run: function () { var f = document.getElementById("libFile"); if (f) { f.value = ""; f.click(); } } },
     { label: "Copy share link", run: function () { var b = document.getElementById("setLink"); if (b) b.click(); } },
     { label: "Copy graph JSON", run: function () {
         var g = document.getElementById("setJsonArea");
@@ -38782,6 +38824,201 @@ function MAIN() {
       var del = el("button", "libDel", meta); del.textContent = "\u00D7"; del.title = "Delete";
       del.addEventListener("click", function (e) { e.stopPropagation(); libDelete(g0.id); });
       card.addEventListener("click", function () { libOpen(g0.id); });
+    });
+  }
+  /* ---------------- library files: export / import ---------------- */
+  function libDownload(obj, fname) {
+    var blob = new Blob([JSON.stringify(obj)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = fname;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  function libFileName(n) { return (String(n || "graph").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "graph") + ".trigraph.json"; }
+  function libExportAll() {
+    var a = libLoad();
+    if (!a.length) { libToast("No saved graphs to export"); return; }
+    libDownload({ trigraph: 1, kind: "library", graphs: a }, "TriGraph library " + new Date().toISOString().slice(0, 10) + ".json");
+  }
+  function libExportOne() {
+    var nm = (document.getElementById("libName") || {}).value || "graph";
+    libDownload({ trigraph: 1, kind: "graph", name: nm.trim() || "graph", state: serializeState() }, libFileName(nm));
+  }
+  function libIsState(o) { return o && typeof o === "object" && o.modes && typeof o.modes === "object"; }
+  // accepts: a library file, a one-graph file, a bare state (the "Copy graph JSON" text), or an array of library entries
+  function libImportText(txt) {
+    var o; try { o = JSON.parse(txt); } catch (e) { libToast("That file isn't a TriGraph file"); return; }
+    var list = Array.isArray(o) ? o : (o && Array.isArray(o.graphs)) ? o.graphs : null;
+    if (list) {
+      var a = libLoad(), ids = {}, n = 0;
+      a.forEach(function (x) { ids[x.id] = 1; });
+      list.forEach(function (x) {
+        if (!x || !libIsState(x.state)) return;
+        var e = { id: x.id && !ids[x.id] ? x.id : "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: String(x.name || "Imported graph"), t: +x.t || Date.now(), state: x.state, thumb: typeof x.thumb === "string" && /^data:image\//.test(x.thumb) ? x.thumb : "" };
+        ids[e.id] = 1; a.push(e); n++;
+      });
+      if (!n) { libToast("No graphs found in that file"); return; }
+      a.sort(function (p0, q0) { return q0.t - p0.t; });
+      if (libStore(a)) { libRender(); libToast("Added " + n + " graph" + (n > 1 ? "s" : "") + " to My graphs"); }
+      return;
+    }
+    var st = libIsState(o) ? o : (o && libIsState(o.state)) ? o.state : null;
+    if (!st) { libToast("That file isn't a TriGraph file"); return; }
+    UNDO.stack.push(JSON.stringify(serializeState()));
+    restoreState(st);
+    UNDO.stack.push(JSON.stringify(serializeState()));
+    LIBG.cur = null;
+    var nm = document.getElementById("libName"); if (nm) nm.value = (o && o.name) || "";
+    ["cart", "cplx", "threed"].forEach(function (m) { renumber(m); markDirty(m, false); });
+    S.threed.dirtyDraw = true; undoUI(); saveLocalState();
+    var md = document.getElementById("settingsModal"); if (md) md.classList.remove("open");
+    libToast("Opened" + (o && o.name ? " \u201C" + o.name + "\u201D" : " the graph") + " \u2014 Save keeps it in My graphs");
+  }
+
+  /* ---------------- help & examples ---------------- */
+  var HELP_EX = [
+    { cat: "Graphs", items: [
+      { n: "Sliders", d: "letters become sliders \u2014 drag a and b", m: "cart", r: ["y=a\\sin\\left(bx\\right)", "a=1", "b=2"] },
+      { n: "Implicit curve", d: "any equation in x and y \u2014 the lemniscate", m: "cart", r: ["\\left(x^{2}+y^{2}\\right)^{2}=2\\left(x^{2}-y^{2}\\right)"] },
+      { n: "Polar", d: "r in terms of \u03B8 \u2014 a three-petal rose", m: "cart", r: ["r=\\cos\\left(3\\theta\\right)"] },
+      { n: "Parametric", d: "a point (x(t), y(t)) traced as t runs", m: "cart", r: ["\\left(\\cos^{3}t,\\sin^{3}t\\right)"] },
+      { n: "Regions", d: "inequalities shade where they hold", m: "cart", r: ["y<\\sin\\left(x\\right)", "x^{2}+y^{2}<4"] },
+      { n: "Vector field", d: "arrows of a 2D field; particles in the style menu", m: "cart", r: ["field\\left(\\left(-y,x\\right)\\right)"] }
+    ]},
+    { cat: "Calculus & algebra", items: [
+      { n: "Derivative and integral", d: "f\u2032 is found exactly; the integral is a number", m: "cart", r: ["f\\left(x\\right)=x^{3}-3x", "y=f'\\left(x\\right)", "\\int_{0}^{2}f\\left(x\\right)dx"] },
+      { n: "Symbolic derivative", d: "d/dx of an expression, simplified", m: "cart", r: ["\\frac{d}{dx}\\left(x^{2}\\sin x\\right)"] },
+      { n: "Solve an equation", d: "exact roots", m: "cart", r: ["\\operatorname{solve}\\left(x^{2}-5x+6=0\\right)"] },
+      { n: "Infinite series", d: "\u2211 1/n\u00B2 = \u03C0\u00B2/6", m: "cart", r: ["\\sum_{n=1}^{\\infty}\\frac{1}{n^{2}}"] },
+      { n: "Lists and statistics", d: "a list and its mean", m: "cart", r: ["L=\\left[1,2,3,4,5\\right]", "\\operatorname{mean}\\left(L\\right)"] }
+    ]},
+    { cat: "Differential equations", items: [
+      { n: "First order with a starting value", d: "solved exactly, with working", m: "cart", r: ["y'=x-y,y\\left(0\\right)=1"] },
+      { n: "Second order, forced", d: "resonance: undetermined coefficients", m: "cart", r: ["y''+y=\\sin\\left(x\\right),y\\left(0\\right)=0,y'\\left(0\\right)=1"] },
+      { n: "Letters as constants", d: "the answer splits into cases on the sign of k", m: "cart", r: ["y''+ky=0"] },
+      { n: "Heat equation", d: "Fourier sine series on a rod with cold ends", m: "threed", r: ["u_{t}=u_{xx},u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0,u\\left(x,0\\right)=x\\left(\\pi-x\\right)"] },
+      { n: "Wave equation", d: "a vibrating string with fixed ends", m: "threed", r: ["u_{tt}=u_{xx},u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0,u\\left(x,0\\right)=\\sin\\left(x\\right),u_{t}\\left(x,0\\right)=0"] },
+      { n: "Laplace equation", d: "steady temperature in a square, one warm side", m: "threed", r: ["u_{xx}+u_{yy}=0,u\\left(0,y\\right)=0,u\\left(1,y\\right)=0,u\\left(x,0\\right)=0,u\\left(x,1\\right)=x\\left(1-x\\right)"] }
+    ]},
+    { cat: "3D and complex", items: [
+      { n: "Surface", d: "z = f(x, y); drag to rotate", m: "threed", r: ["z=\\sin\\left(x\\right)\\cos\\left(y\\right)"] },
+      { n: "Implicit surface", d: "a sphere from x\u00B2+y\u00B2+z\u00B2=4", m: "threed", r: ["x^{2}+y^{2}+z^{2}=4"] },
+      { n: "Complex map", d: "domain colouring of w = z\u00B2", m: "cplx", r: ["w=z^{2}"] },
+      { n: "M\u00F6bius map", d: "w = (z\u22121)/(z+1): a zero and a pole", m: "cplx", r: ["w=\\frac{z-1}{z+1}"] }
+    ]}
+  ];
+  var HELP_SYN = [
+    ["x^2", "x\u00B2 \u2014 \u2192 or Tab leaves the exponent", "x^{2}"],
+    ["x_1", "subscript x\u2081", "x_{1}"],
+    ["/", "a fraction", "\\frac{a}{b}"],
+    ["sqrt", "square root (nthroot for other roots)", "\\sqrt{x}"],
+    ["pi  theta  alpha", "Greek letters by name", "\\pi\\ \\theta\\ \\alpha"],
+    ["a=1", "a slider for a (any letter not x, y)", "a=1"],
+    ["f(x)=\u2026", "define a function, then use f(2), f\u2032(x)", "f\\left(x\\right)=x^{2}"],
+    ["y=\u2026  x=\u2026", "a graph; any other equation in x and y is implicit", "y=x^{2}"],
+    ["r=\u2026", "polar, with \u03B8", "r=1+\\cos\\theta"],
+    ["(x(t), y(t))", "parametric curve; (2, 3) alone is a point", "\\left(\\cos t,\\sin t\\right)"],
+    ["{x>0}", "restrict a graph: y=x\u00B2{x>0}", "y=x^{2}\\left\\{x>0\\right\\}"],
+    ["[1,2,3]", "a list; [1...10] counts", "\\left[1,2,3\\right]"],
+    ["int  sum  prod", "\u222B, \u2211, \u220F with limits", "\\int_{0}^{1}x\\,dx"],
+    ["d/dx", "derivative of an expression", "\\frac{d}{dx}x^{3}"],
+    ["y' = \u2026", "an ODE; add conditions after commas: y(0)=1", "y'=y,y\\left(0\\right)=1"],
+    ["u_t = u_xx, \u2026", "a PDE (3D tab): heat, wave, Laplace and more", "u_{t}=u_{xx}"],
+    ["solve(\u2026)", "exact roots of an equation", "\\operatorname{solve}\\left(x^{2}=2\\right)"],
+    ["z=\u2026", "3D tab: a surface; F(x,y,z)=c is an implicit surface", "z=x^{2}-y^{2}"],
+    ["w=\u2026", "Complex tab: a map of z", "w=z^{3}"]
+  ];
+  var HELP_KEYS = [
+    ["\u2318K", "search everything: functions, examples, commands, saved graphs"],
+    ["\u2318S", "save to My graphs (in this browser)"],
+    ["\u2318Z / \u2318\u21E7Z", "undo / redo"],
+    ["\u23181 \u23182 \u23183", "2D, Complex, 3D tabs"],
+    ["0", "zoom to fit (with the graph focused)"],
+    ["Esc", "leave presentation mode; close menus"],
+    ["Settings \u2192 Share", "copy a link with the whole graph inside it; whoever opens it sees the same graph"],
+    ["Settings \u2192 My graphs", "saved graphs, plus export to a file and open a file (to move graphs to another browser or keep a backup)"]
+  ];
+  function helpStatic(host, tex) {
+    try { MQ.StaticMath(host).latex(mqSafe(tex)); Array.prototype.slice.call(host.querySelectorAll(".mq-selectable, textarea")).forEach(function (x) { x.parentNode.removeChild(x); }); }
+    catch (e) { host.textContent = tex; }
+  }
+  var HELPB = { built: false };
+  function helpBuild() {
+    if (HELPB.built) return; HELPB.built = true;
+    var ex = document.getElementById("helpEx");
+    HELP_EX.forEach(function (c) {
+      el("div", "helpCat", ex).textContent = c.cat;
+      var gr = el("div", "helpGrid", ex);
+      c.items.forEach(function (it) {
+        var b = el("button", "helpEx", gr);
+        el("b", null, b).textContent = it.n;
+        el("span", "hd", b).textContent = it.d + " \u00B7 " + ({ cart: "2D", cplx: "Complex", threed: "3D" })[it.m];
+        helpStatic(el("span", "hm", b), it.r[0]);
+        b.addEventListener("click", function () { helpOpenEx(it); });
+      });
+    });
+    var t = el("table", "helpTbl", document.getElementById("helpSyn"));
+    HELP_SYN.forEach(function (rw) {
+      var tr = el("tr", null, t);
+      el("code", null, el("td", null, tr)).textContent = rw[0];
+      el("td", null, tr).textContent = rw[1];
+      helpStatic(el("span", "hm", el("td", null, tr)), rw[2]);
+    });
+    var t2 = el("table", "helpTbl", document.getElementById("helpKeys"));
+    HELP_KEYS.forEach(function (rw) {
+      var tr = el("tr", null, t2);
+      el("code", null, el("td", null, tr)).textContent = rw[0];
+      el("td", null, tr).textContent = rw[1];
+    });
+  }
+  function helpOpenEx(it) {
+    var st = { settings: {}, modes: {} };
+    st.modes[it.m] = { rows: it.r.map(function (l) { return { latex: l, on: true }; }) };
+    if (it.m === "cart") st.modes.cart.view = Object.assign({}, S.cart.view);
+    UNDO.stack.push(JSON.stringify(serializeState()));
+    restoreState(st);
+    UNDO.stack.push(JSON.stringify(serializeState()));
+    UNDO.redo.length = 0;
+    LIBG.cur = null;
+    document.getElementById("helpModal").classList.remove("open");
+    switchMode(it.m);
+    renumber(it.m); markDirty(it.m, false); S.threed.dirtyDraw = true;
+    undoUI(); saveLocalState();
+  }
+  function openHelp(tab) {
+    helpBuild();
+    var md = document.getElementById("helpModal");
+    if (tab) helpTab(tab);
+    md.classList.add("open");
+  }
+  function helpTab(h) {
+    document.querySelectorAll("#helpModal .helpTabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.h === h); });
+    document.querySelectorAll("#helpModal .helpPane").forEach(function (p) { p.classList.toggle("on", p.dataset.h === h); });
+  }
+  function wireHelp() {
+    var md = document.getElementById("helpModal");
+    document.getElementById("helpBtn").addEventListener("click", function () { openHelp(); });
+    document.getElementById("helpClose").addEventListener("click", function () { md.classList.remove("open"); });
+    md.addEventListener("pointerdown", function (e) { if (e.target === md) md.classList.remove("open"); });
+    md.querySelectorAll(".helpTabs button").forEach(function (b) { b.addEventListener("click", function () { helpTab(b.dataset.h); }); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && md.classList.contains("open")) { md.classList.remove("open"); return; }
+      if (e.key === "?" && !e.metaKey && !e.ctrlKey) {
+        var a = document.activeElement;
+        if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable || (a.closest && a.closest(".mq-editable-field")))) return;
+        e.preventDefault(); openHelp();
+      }
+    });
+    if (/[#&]help\b/.test(location.hash || "")) openHelp();
+    var g = function (id) { return document.getElementById(id); };
+    g("libExport").addEventListener("click", libExportAll);
+    g("libExportOne").addEventListener("click", libExportOne);
+    g("libImport").addEventListener("click", function () { g("libFile").value = ""; g("libFile").click(); });
+    g("libFile").addEventListener("change", function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { libImportText(String(rd.result || "")); };
+      rd.readAsText(f);
     });
   }
   function libToast(msg) {
