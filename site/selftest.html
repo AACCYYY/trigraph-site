@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.7</span>
     </div>
   </header>
 
@@ -6367,7 +6367,7 @@ function MAIN() {
     var mulN = function (p, q) { if (!p) return q; if (!q) return p; if (p.t === "num" && p.v.n === 1 && p.v.d === 1) return q; if (q.t === "num" && q.v.n === 1 && q.v.d === 1) return p; return { t: "mul", a: p, b: q }; };
     if (n.t === "mul") { var A = casND(n.a), B = casND(n.b); return { num: mulN(A.num, B.num), den: (A.den || B.den) ? mulN(A.den, B.den) : null }; }
     if (n.t === "div") { var C = casND(n.a), D = casND(n.b); return { num: mulN(C.num, D.den), den: mulN(C.den, D.num) }; }
-    if (n.t === "pow" && n.b.t === "num" && n.b.v.n < 0) return { num: ONE, den: { t: "pow", a: n.a, b: nNum(FR(-n.b.v.n, n.b.v.d)) } };
+    if (n.t === "pow" && n.b.t === "num" && n.b.v.n < 0) return { num: ONE, den: n.b.v.n === -1 && n.b.v.d === 1 ? n.a : { t: "pow", a: n.a, b: nNum(FR(-n.b.v.n, n.b.v.d)) } };   // x⁻¹ → 1/x (the base itself, so a sum keeps its parentheses)
     if (n.t === "neg") { var E2 = casND(n.a); return { num: { t: "neg", a: E2.num }, den: E2.den }; }
     if (n.t === "num" && n.v.d !== 1) return { num: { t: "num", v: FR(n.v.n, 1) }, den: { t: "num", v: FR(n.v.d, 1) } };
     return { num: n, den: null };
@@ -6399,11 +6399,13 @@ function MAIN() {
       // a factor 1/X goes into the denominator: a·(1/X) → a/X
       if (bb.t === "div" && bb.a.t === "num" && bb.a.v.n === 1 && bb.a.v.d === 1) return casToLatex({ t: "div", a: aa, b: bb.b });
       if (aa.t === "div" && aa.a.t === "num" && aa.a.v.n === 1 && aa.a.v.d === 1) return casToLatex({ t: "div", a: bb, b: aa.b });
-      if (bb.t === "pow" && bb.b.t === "num" && bb.b.v.n < 0) return casToLatex({ t: "div", a: aa, b: { t: "pow", a: bb.a, b: nNum(FR(-bb.b.v.n, bb.b.v.d)) } });
-      if (aa.t === "pow" && aa.b.t === "num" && aa.b.v.n < 0) return casToLatex({ t: "div", a: bb, b: { t: "pow", a: aa.a, b: nNum(FR(-aa.b.v.n, aa.b.v.d)) } });
+      // (the base itself when the power is −1: a sum keeps its parentheses next to a coefficient, ½(x + 1)⁻¹ = 1/(2(x + 1)))
+      if (bb.t === "pow" && bb.b.t === "num" && bb.b.v.n < 0) return casToLatex({ t: "div", a: aa, b: bb.b.v.n === -1 && bb.b.v.d === 1 ? bb.a : { t: "pow", a: bb.a, b: nNum(FR(-bb.b.v.n, bb.b.v.d)) } });
+      if (aa.t === "pow" && aa.b.t === "num" && aa.b.v.n < 0) return casToLatex({ t: "div", a: bb, b: aa.b.v.n === -1 && aa.b.v.d === 1 ? aa.a : { t: "pow", a: aa.a, b: nNum(FR(-aa.b.v.n, aa.b.v.d)) } });
       var aS = casToLatex(aa), bS2 = casToLatex(bb);
-      if (aa.t === "add") aS = "\\left(" + aS + "\\right)";
-      if (bb.t === "add") bS2 = "\\left(" + bS2 + "\\right)";
+      var sumLike = function (q) { return q.t === "add" || (q.t === "pow" && q.a.t === "add" && q.b.t === "num" && q.b.v.n === 1 && q.b.v.d === 1); };
+      if (sumLike(aa)) aS = "\\left(" + aS + "\\right)";
+      if (sumLike(bb)) bS2 = "\\left(" + bS2 + "\\right)";
       if (aa.t === "num" && aa.v.n === -1 && aa.v.d === 1) return bS2.charAt(0) === "-" ? bS2.slice(1) : "-" + bS2;
       // a minus inside a later factor comes out front: 2·(−x) is −2x, not "2-x"; x·(−cos x) is −x cos x
       var negP = false;
@@ -25767,22 +25769,24 @@ function MAIN() {
     });
     if (bad) return { err: bad };
     // conditions
-    var t0 = null, X0 = state.map(function () { return null; }), icErr = null;
+    var t0 = null, X0 = state.map(function () { return null; }), icErr = null, conds = [];
     ics.forEach(function (c) {
       var di = depNames.indexOf(c.name);
       if (di < 0) { icErr = texPlain(c.name) + " isn\u2019t one of the unknowns"; return; }
       if (c.order >= deps[di].order) { icErr = "A condition on " + texPlain(c.name) + sysPrimes(c.order).replace(/'/g, "\u2032") + " is one too many (that derivative is given by its equation)"; return; }
       var at, val;
       try { at = toMj(toZ(c.at).l); var tzv = toZ(c.val); if (tzv.err) { icErr = tzv.err; return; } val = toMj(tzv.l); } catch (eI) { icErr = "Couldn't read the condition on " + texPlain(c.name); return; }
-      if (t0 !== null && !DE.same(t0, at)) { icErr = "Give every starting value at the same " + ind + " (here: " + texPlain(c.at) + " and another point)"; return; }
-      t0 = at;
       var ix = stIx(di, c.order);
-      if (X0[ix] !== null) { icErr = "Two conditions on " + texPlain(c.name); return; }
-      X0[ix] = val;
+      if (conds.some(function (q) { return q.ix === ix && DE.same(q.at, at); })) { icErr = "Two conditions on " + texPlain(c.name) + sysPrimes(c.order).replace(/'/g, "\u2032") + " at the same point"; return; }
+      conds.push({ ix: ix, at: at, val: val, di: di, k: c.order });
       math.parse(val).traverse(function (q, pth, par) { if (q.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === q) && !stateZ[q.name] && !/^(pi|e|tau|phi)$/.test(q.name)) params[q.name] = params[q.name] || (zParam[q.name] ? { lat: zParam[q.name], mj: Conv.exprOf(zParam[q.name]).s } : { lat: null, mj: q.name }); });
       math.parse(at).traverse(function (q, pth, par) { if (q.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === q) && !/^(pi|e|tau|phi)$/.test(q.name)) params[q.name] = params[q.name] || { lat: zParam[q.name] || null, mj: zParam[q.name] ? Conv.exprOf(zParam[q.name]).s : q.name }; });
     });
     if (icErr) return { err: icErr };
+    // all at one point: starting values; at several points (a boundary-value problem): the starting values at t₀ become unknowns
+    var multi = conds.length > 1 && conds.some(function (q) { return !DE.same(q.at, conds[0].at); });
+    if (conds.length && !multi) { t0 = conds[0].at; conds.forEach(function (q) { X0[q.ix] = q.val; }); }
+    if (multi) t0 = conds.some(function (q) { return sysZero(q.at); }) ? "0" : conds[0].at;
     if (t0 === null) t0 = "0";
     var general = [];
     X0 = X0.map(function (v, ix) {
@@ -25793,7 +25797,7 @@ function MAIN() {
       params[z] = { lat: lat, mj: z, init: true };
       return z;
     });
-    return { deps: deps, state: state, F: F, ind: ind, t0: t0, X0: X0, params: params, zLat: zLat, general: general, sliders: sliders, isMat: g.parts.some(function (c) { return c.p.mat; }) };
+    return { deps: deps, state: state, F: F, ind: ind, t0: t0, X0: X0, params: params, multi: multi ? conds : null, zLat: zLat, general: general, sliders: sliders, isMat: g.parts.some(function (c) { return c.p.mat; }) };
   }
   // Z names → LaTeX (in a LaTeX string), and the shadow solver's x, y → the system's own variable and unknown
   function sysLatFix(l, B, depLat) {
@@ -25808,6 +25812,47 @@ function MAIN() {
   }
   function sysLatOf(s) { return String(DE.lat(s)).replace(/Zq(\d+)/g, "Z_{q$1}"); }
   function sysTxtFix(t, B, depLat) { return String(t || "").replace(/\$([^$]*)\$/g, function (m0, inner) { return "$" + sysLatFix(inner, B, depLat) + "$"; }); }
+  // constant parts of a formula (coefficients like 1 + ½((1 − e²)/(e² + 1) − 1)) put over one denominator where that is shorter
+  // a rational function of one symbol, reduced: numerator and denominator divided by their gcd (exact, with fractions)
+  function sysRatCancel(t) {
+    var R = math.rationalize(t, {}, true);
+    if (!R || !R.denominator || R.variables.length !== 1) return null;
+    var v = R.variables[0];
+    var coef = function (node) { var C = math.rationalize(node, {}, true).coefficients; return C ? C.map(function (q) { return math.fraction(q); }) : null; };
+    var Nc = coef(R.numerator), Dc = coef(R.denominator);
+    if (!Nc || !Dc) return null;
+    var trim = function (p) { p = p.slice(); while (p.length > 1 && math.equal(p[p.length - 1], 0)) p.pop(); return p; };
+    var pmod = function (a, b) { a = trim(a); b = trim(b); var r = a.slice(); while (r.length >= b.length && !(r.length === 1 && math.equal(r[0], 0))) { var f = math.divide(r[r.length - 1], b[b.length - 1]), sh = r.length - b.length; for (var i = 0; i < b.length; i++) r[i + sh] = math.subtract(r[i + sh], math.multiply(f, b[i])); r = trim(r); if (r.length < b.length) break; if (r.length === b.length && r.length === 1) break; } return r; };
+    var pdiv = function (a, b) { a = trim(a); b = trim(b); var q = [], r = a.slice(); for (var k = a.length - b.length; k >= 0; k--) { var f = math.divide(r[k + b.length - 1], b[b.length - 1]); q[k] = f; for (var i = 0; i < b.length; i++) r[i + k] = math.subtract(r[i + k], math.multiply(f, b[i])); } for (var j = 0; j < q.length; j++) if (q[j] === undefined) q[j] = math.fraction(0); return trim(q); };
+    var a = trim(Nc), b = trim(Dc), g;
+    var x = a, y = b;
+    for (var it = 0; it < 40; it++) { if (y.length === 1 && math.equal(y[0], 0)) break; var r = pmod(x, y); x = y; y = r; }
+    g = trim(x);
+    if (g.length <= 1) return null;
+    var n2 = pdiv(a, g), d2 = pdiv(b, g), lead = d2[d2.length - 1];
+    n2 = n2.map(function (q) { return math.divide(q, lead); }); d2 = d2.map(function (q) { return math.divide(q, lead); });
+    var str = function (p) { var terms = []; p.forEach(function (q, k) { if (math.equal(q, 0)) return; var cs = math.format(q, { fraction: "ratio" }); terms.push("(" + cs + ")" + (k ? "*" + v + (k > 1 ? "^" + k : "") : "")); }); return terms.length ? terms.join("+") : "0"; };
+    var out = "(" + str(n2) + ")/(" + str(d2) + ")";
+    return DE.simp(out);
+  }
+  function sysTidyConst(s0) {
+    var c = [s0];
+    try { c.push(math.simplify(s0).toString()); } catch (e) { }
+    try { var t = s0.replace(/\be\b/g, "Eeq").replace(/\bpi\b/g, "Ppq"); c.push(math.rationalize(t).toString().replace(/Eeq/g, "e").replace(/Ppq/g, "pi")); var cg = sysRatCancel(t); if (cg) c.push(cg.replace(/Eeq/g, "e").replace(/Ppq/g, "pi")); } catch (e2) { }
+    c = c.filter(function (q) { try { return DE.same(q, s0); } catch (e) { return false; } });
+    c.sort(function (p, q) { return sysLatOf(p).length - sysLatOf(q).length; });
+    return c[0] || s0;
+  }
+  function sysTidy(expr, v) {
+    var n = math.parse(expr);
+    var free = function (nd) { var f = true; nd.traverse(function (q, pth, par) { if (q.type === "SymbolNode" && q.name === v && !(par && par.type === "FunctionNode" && par.fn === q)) f = false; }); return f; };
+    return n.transform(function (nd) {
+      if (nd.type === "ConstantNode" || nd.type === "SymbolNode" || !free(nd)) return nd;
+      var hasOp = false; nd.traverse(function (q) { if (q.type === "OperatorNode" && (q.fn === "add" || q.fn === "subtract")) hasOp = true; });
+      if (!hasOp) return nd;
+      try { return new math.ParenthesisNode(math.parse(sysTidyConst(nd.toString()))); } catch (e) { return nd; }
+    }).toString();
+  }
   // string-matrix arithmetic, simplified entry by entry
   function sysMatMul(A, Bm) {
     var n = A.length, C = [];
@@ -25898,7 +25943,12 @@ function MAIN() {
       (sh._odeFree || []).forEach(function (q) { if (freeL.indexOf(q) < 0) freeL.push(q); });
       var rh = sh.odeLatex.replace(/^\s*y\\left\(x\\right\)\s*=/, "");
       var toInd = {}; toInd.x = B.ind;
-      comps.push({ di: di, scalar: lat, lat: sysLatFix(rh, B, d.lat), s: B.ind === "x" ? sh.s : DE.sub(sh.s, toInd), work: sh.odeWork, note: sh.odeNote });
+      var raw = null; try { raw = Conv.exprOf(rh.replace(/Zq(\d+)/g, "Z_{q$1}")).s; } catch (eRw) { raw = null; }
+      if (raw) { try { var td = sysTidy(raw, "x"); if (td !== raw && DE.same(td, raw)) { var tl = String(DE.lat(DE.simp(td))); var tl2 = String(DE.lat(td)); if (tl2.length < tl.length) tl = tl2; tl = tl.replace(/Zq(\d+)/g, "Z_{q$1}"); if (tl.length < rh.length * 0.85) rh = tl; } } catch (eTd) { } }
+      var latOK = true;
+      if (raw) { try { var m1 = {}, sl1 = B.sliders; math.parse(raw).traverse(function (nd, pth, par) { if (nd.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === nd) && nd.name !== "x" && !/^(pi|e|tau|phi)$/.test(nd.name) && !sl1.has(nd.name)) m1[nd.name] = "1"; }); latOK = DE.same(DE.sub(raw, m1), sh.s); } catch (eLo) { latOK = true; } }
+      if (!latOK) allOK = false;
+      comps.push({ di: di, raw: raw, latOK: latOK, scalar: lat, lat: sysLatFix(rh, B, d.lat), s: B.ind === "x" ? sh.s : DE.sub(sh.s, toInd), work: sh.odeWork, note: sh.odeNote });
     });
     if (!allOK) return null;
     return { c: c, comps: comps, tmpL: tmpL, freeL: freeL, forced: forced };
@@ -26087,6 +26137,12 @@ function MAIN() {
       });
       if (dt === 0) B.state.forEach(function (s0, ix) { var want = rnum(math.evaluate(B.X0[ix], sc)); if (!(Math.abs(want - sc[s0.z]) <= 1e-8 * (1 + Math.abs(want)))) ok = false; });
     });
+    (B.multi || []).forEach(function (q) {
+      if (!ok) return;
+      var sc2 = Object.assign({}, env); sc2[B.ind] = rnum(math.evaluate(q.at, sc2));
+      var D = dFns[q.di]; var got = D ? rnum(D[q.k].evaluate(sc2)) : NaN, want = rnum(math.evaluate(q.val, sc2));
+      if (!(Math.abs(got - want) <= 1e-7 * (1 + Math.abs(want)))) ok = false;
+    });
     return ok;
   }
   // two unknowns, letters in A, no forcing: X(t) = e^{s τ}[C(τ) X₀ + S(τ)(A − sI)X₀], s = tr A/2, τ = t − t₀, with
@@ -26138,6 +26194,91 @@ function MAIN() {
     if (ok) w.push({ t: "check: at random values of the letters (" + Object.keys(hits).map(function (k) { return "$" + cond[k] + "$"; }).join(", ") + "), substituted back, the formulas satisfy both equations and the starting values" });
     return { lat: lat, ok: ok, work: w, Dl: Dl };
   }
+  // conditions at several points, linear constant coefficients: the general solution is linear in the starting values,
+  // so the conditions are linear equations for them (Gauss–Jordan, exact)
+  function sysSolveConds(B, ex) {
+    var Zs = B.general.slice(), N = Zs.length, rows = [], zero = {};
+    Zs.forEach(function (z) { zero[z] = "0"; });
+    for (var qi = 0; qi < B.multi.length; qi++) {
+      var q = B.multi[qi], cp = ex.comps.filter(function (c) { return c && c.di === q.di; })[0];
+      if (!cp || !cp.raw) return null;
+      var E = cp.raw; for (var k = 0; k < q.k; k++) E = String(DE.derivSp(E, "x"));
+      E = DE.sub(E, { x: "(" + q.at + ")" });
+      var r = Zs.map(function (z) { var a = DE.simp(math.derivative(math.parse(E), z).toString()); return sysZero(a) ? "0" : a; });
+      var rhs = DE.simp("(" + q.val + ")-(" + DE.sub(E, zero) + ")");
+      r.push(sysZero(rhs) ? "0" : rhs);
+      rows.push(r);
+    }
+    var nv = function (s) { var sc = {}; try { math.parse(s).traverse(function (nd, pth, par) { if (nd.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === nd) && !/^(pi|e|tau|phi)$/.test(nd.name)) sc[nd.name] = 1.37; }); var v = rnum(math.evaluate(s, sc)); return isFinite(v) ? v : 0; } catch (e) { return 0; } };
+    var piv = [], used = [];
+    for (var c = 0; c < N; c++) {
+      var best = -1, bv = 1e-10;
+      for (var i = 0; i < rows.length; i++) if (used.indexOf(i) < 0) { var v = Math.abs(nv(rows[i][c])); if (v > bv) { bv = v; best = i; } }
+      if (best < 0) continue;
+      used.push(best); piv.push({ c: c, r: best });
+      var p = rows[best][c];
+      rows[best] = rows[best].map(function (a, j) { return j === c ? "1" : a === "0" ? "0" : DE.simp("(" + a + ")/(" + p + ")"); });
+      for (var i2 = 0; i2 < rows.length; i2++) {
+        if (i2 === best || rows[i2][c] === "0") continue;
+        var f = rows[i2][c];
+        rows[i2] = rows[i2].map(function (a, j) { if (j === c) return "0"; var b = rows[best][j]; if (b === "0") return a; var t = DE.simp("(" + a + ")-(" + f + ")*(" + b + ")"); return sysZero(t) ? "0" : t; });
+      }
+    }
+    for (var i3 = 0; i3 < rows.length; i3++) if (used.indexOf(i3) < 0 && Math.abs(nv(rows[i3][N])) > 1e-9) return { err: "No solution satisfies all of these conditions (they contradict each other)" };
+    var X0 = B.X0.slice(), sol = {}, work = [];
+    piv.forEach(function (pv) {
+      var t = [rows[pv.r][N]];
+      for (var j = 0; j < N; j++) if (j !== pv.c && rows[pv.r][j] !== "0" && !piv.some(function (o) { return o.c === j; })) t.push("-(" + rows[pv.r][j] + ")*" + Zs[j]);
+      var raw0 = t.join("+"), cands = [DE.simp(raw0)];
+      try { cands.push(math.simplify(raw0).toString()); } catch (eS1) { }
+      try { cands.push(math.simplify(math.rationalize ? raw0 : raw0, {}, { exactFractions: true }).toString()); } catch (eS2) { }
+      try { var fr = DE.simp(math.simplify(cands[0]).toString()); cands.push(fr); } catch (eS3) { }
+      cands = cands.filter(function (c) { try { return DE.same(c, raw0); } catch (e) { return false; } });
+      cands.sort(function (p, q) { return sysLatOf(p).length - sysLatOf(q).length; });
+      sol[Zs[pv.c]] = cands[0] || DE.simp(raw0);
+    });
+    X0 = X0.map(function (v) { return sol.hasOwnProperty(v) ? sol[v] : v; });
+    var lat = piv.map(function (pv) { return "{" + B.zLat[Zs[pv.c]] + "}=" + sysLatFix(sysLatOf(sol[Zs[pv.c]]), B, null); }).join(",\\quad ");
+    work.push({ m: lat, t: "the conditions are at different values of $" + B.ind + "$: the general solution is linear in the starting values at $" + B.ind + " = " + sysLatOf(B.t0) + "$, so each condition is a linear equation for them (solved by elimination)" + (piv.length < N ? "; the rest stay free" : "") });
+    B.general = Zs.filter(function (z) { return !sol.hasOwnProperty(z); });
+    return { X0: X0, work: work, free: B.general.length };
+  }
+  // conditions at several points, numerically: Newton (Gauss–Newton) on the starting values, each trial integrated
+  function sysShoot(R, env) {
+    var B = R.B, n = B.state.length, zs = B.state.map(function (s0) { return s0.z; }), t0 = R.C.t0(env);
+    var conds = B.multi.map(function (q) { return { ix: q.ix, at: rnum(math.evaluate(q.at, env)), val: rnum(math.evaluate(q.val, env)) }; });
+    if (!isFinite(t0) || conds.some(function (q) { return !isFinite(q.at) || !isFinite(q.val); })) return null;
+    var res = function (X) {
+      var out = [];
+      for (var i = 0; i < conds.length; i++) {
+        var q = conds[i], pts = Math.abs(q.at - t0) < 1e-15 ? [{ t: t0, X: X }] : sysRK(R.C.F, B.ind, env, t0, X, q.at, { z: zs, hmax: Math.abs(q.at - t0) / 20, maxSteps: 20000, tol: 1e-11, bound: 1e12 });
+        var last = pts[pts.length - 1];
+        if (!last || Math.abs(last.t - q.at) > 1e-9 * (1 + Math.abs(q.at))) return null;
+        out.push(last.X[q.ix] - q.val);
+      }
+      return out;
+    };
+    var guesses = [0, 1, -1, 2, -2];
+    for (var gI = 0; gI < guesses.length; gI++) {
+      var X = zs.map(function () { return guesses[gI]; }), r = res(X), ok = false;
+      for (var it = 0; it < 40 && r; it++) {
+        var nr = Math.sqrt(r.reduce(function (a, v) { return a + v * v; }, 0));
+        if (nr < 1e-10) { ok = true; break; }
+        var J = [];
+        for (var j = 0; j < n; j++) { var h = 1e-6 * (1 + Math.abs(X[j])), Xh = X.slice(); Xh[j] += h; var rh = res(Xh); if (!rh) { r = null; break; } J.push(rh.map(function (v, i) { return (v - r[i]) / h; })); }
+        if (!r) break;
+        var A = [], b = [];
+        for (var a1 = 0; a1 < n; a1++) { A.push([]); var sb = 0; for (var a2 = 0; a2 < n; a2++) { var sm = 0; for (var i2 = 0; i2 < r.length; i2++) sm += J[a1][i2] * J[a2][i2]; A[a1].push(sm + (a1 === a2 ? 1e-12 * (1 + sm) : 0)); } for (var i3 = 0; i3 < r.length; i3++) sb += J[a1][i3] * r[i3]; b.push(-sb); }
+        var d; try { d = math.lusolve(A, b).map(function (q) { return q[0]; }); } catch (eL) { break; }
+        var lam = 1, nX = null, nr2 = Infinity;
+        for (var ls = 0; ls < 12; ls++) { var Xt = X.map(function (v, k) { return v + lam * d[k]; }), rt = res(Xt); if (rt) { var nn = Math.sqrt(rt.reduce(function (a, v) { return a + v * v; }, 0)); if (nn < nr) { nX = Xt; r = rt; nr2 = nn; break; } } lam /= 2; }
+        if (!nX) break;
+        X = nX;
+      }
+      if (ok) return X;
+    }
+    return null;
+  }
   function sysSolve(g, mode) {
     var B = sysBuild(g, mode);
     if (B.err) return { err: B.err };
@@ -26148,6 +26289,17 @@ function MAIN() {
     R.L = L;
     var ex = null;
     if (L && L.constC) { try { ex = sysExact(B, L, mode); } catch (eX) { ex = null; } }
+    if (B.multi) {
+      var solvedC = null;
+      if (ex && !ex.tmpL.length && ex.comps.every(function (c) { return c && c.raw; })) { try { solvedC = sysSolveConds(B, ex); } catch (eC) { solvedC = null; } }
+      if (solvedC && solvedC.err) return { err: solvedC.err };
+      if (solvedC) {
+        B.X0 = solvedC.X0; R.C = sysCompile(B);
+        Object.keys(B.params).forEach(function (z) { if (B.params[z].init && B.general.indexOf(z) < 0) delete B.params[z]; });
+        try { ex = sysExact(B, L, mode); } catch (eX2) { ex = null; }
+        R.condWork = solvedC.work;
+      } else { ex = null; R.shoot = true; Object.keys(B.params).forEach(function (z) { if (B.params[z].init) delete B.params[z]; }); B.general = []; }
+    }
     if (L && L.constC && B.state.length === 2 && L.f.every(function (f0) { return f0 === "0"; }) && (!ex || ex.tmpL.length) &&
         L.A.some(function (rw) { return rw.some(function (q) { var v = NaN; try { v = math.evaluate(q); } catch (eV) { } return !(typeof v === "number" && isFinite(v)); }); })) {
       try { var e2 = sysExact2L(B, L); if (e2) { R.ex2 = e2; ex = null; } } catch (eE2) { }
@@ -26170,6 +26322,7 @@ function MAIN() {
       w.push({ m: fix("\\det\\left(" + lam + " I-A\\right)=" + pl.replace(/\+\\left\((-?[0-9]+(?:\.[0-9]+)?)\\right\)/g, function (m0, v) { return (+v < 0 ? "" : "+") + v; })), t: "the characteristic polynomial $p(\\lambda)$" });
       var numC = ex.c.map(function (s) { try { var v = math.evaluate(s); return typeof v === "number" ? v : NaN; } catch (e) { return NaN; } });
       if (numC.every(isFinite)) { try { deRootSteps(numC.slice().reverse(), lam).forEach(function (st) { w.push(st); }); } catch (eR) { } }
+      if (R.condWork) R.condWork.forEach(function (st) { w.push(st); });
       w.push({ t: "Cayley–Hamilton: $p(A) = 0$, so every unknown satisfies the scalar equation $p(D)u = g$ (with $D = d/d" + B.ind + "$" + (ex.forced ? ", and $g$ the matching row of $\\operatorname{adj}(DI - A)\\,f$" : "") + "). Its starting values $u(" + texPlain(B.t0) + "), u'(" + texPlain(B.t0) + "), \\dots$ come from $X^{(k)} = AX^{(k-1)}" + (ex.forced ? " + f^{(k-1)}" : "") + "$" });
       ex.comps.forEach(function (cp) {
         var dl = B.deps[cp.di].lat;
@@ -26187,6 +26340,7 @@ function MAIN() {
     R.free = free.map(function (z) { return B.params[z].lat ? null : B.params[z].mj; }).filter(Boolean);
     if (freeL.length) notes.push("(graphed with " + freeL.map(function (z) { return "$" + (B.params[z].lat || DE.lat(B.params[z].mj)) + " = 1$"; }).join(", ") + (R.free.length ? " — add sliders below to change them" : "") + ")");
     if (freeInit.length) notes.push("general solution: " + freeInit.map(function (z) { return "$" + B.params[z].lat + "$"; }).join(", ") + (freeInit.length > 1 ? " are the starting values" : " is the starting value") + " at $" + B.ind + " = " + sysLatOf(B.t0) + "$ (graphed at 1" + (R.phase ? ", with a few other trajectories for the phase portrait" : "") + ")");
+    if (R.shoot) notes.push("conditions at different values of $" + B.ind + "$: solved by shooting (Newton on the starting values, each trial integrated by Runge–Kutta)");
     if (R.ex2) {
       notes.push(R.ok ? "✓ checked: substituting back satisfies both equations and the starting values (at random values of the letters)" : "exact formulas (the check by substitution didn't confirm them — the graph is computed independently)");
       notes.push("$\\Delta=" + sysLatFix(sysLatOf(R.ex2.Dl), B, null) + "$; linear with constant coefficients: $e^{At}$ in closed form");
@@ -26248,12 +26402,44 @@ function MAIN() {
     if (!p && !row._sysKey) return false;
     var gs = sysGroups(mode), g = gs.filter(function (q) { return q.rows.indexOf(row) >= 0; })[0];
     var oldKey = row._sysKey;
-    if (!g) { if (oldKey) { row._sysKey = null; row._sys = null; sysRefreshSoon(mode); } return false; }
+    if (!g) { if (oldKey) { row._sysKey = null; row._sys = null; sysRefreshSoon(mode); } return p ? sysSingle(row, mode, p) : false; }
     var ck = g.key + "#" + Array.from(sliderNames(mode, null)).sort().join(",");
     var R = SYS.cache[ck];
     if (!R) { try { R = sysSolve(g, mode); } catch (eS) { R = { err: "Couldn't solve this system: " + ((eS && eS.message) || eS) }; } SYS.cache[ck] = R; var ks = Object.keys(SYS.cache); if (ks.length > 40) delete SYS.cache[ks[0]]; }
     sysApply(g, R, mode, row);
     if (oldKey && oldKey !== g.key) sysRefreshSoon(mode);
+    return true;
+  }
+  // one equation for an unknown other than y (z′ = z, x′ = −x, θ″ = −θ): solved as y(x) by the scalar solver, shown in its own names
+  function sysSingle(row, mode, p) {
+    if (p.eqs.length !== 1 || p.eqs[0].ind === "x") return false;
+    var e = p.eqs[0], dep = e.name;
+    if (dep === "y" || p.ics.some(function (c) { return c.name !== dep; })) return false;
+    var ment = sysMentions(e.rhs); p.ics.forEach(function (c) { var m2 = sysMentions(c.val + "," + c.at); Object.keys(m2).forEach(function (k) { ment[k] = 1; }); });
+    if (ment.y || (dep !== "x" && ment.x)) {
+      var other = ment.y ? "y" : "x";
+      if (dep === "x" || other === "y") { row.kind = "err"; row.err = other + " has no equation here: add " + other + "′ = … (a system), or use another letter for a constant"; return true; }
+      return false;
+    }
+    var re = new RegExp("(\\\\frac\\{d(?:\\^\\{?\\d\\}?)?" + sysEsc(dep) + "\\}\\{dt(?:\\^\\{?\\d\\}?)?\\})|(\\\\[A-Za-z]+(?:_\\{[A-Za-z0-9]+\\})?)|(" + sysEsc(dep) + (dep.indexOf("_") < 0 ? "(?!_)" : "") + ")|(t)", "g");
+    var lat = sysCanon(row.latex).replace(re, function (m0, fr, cmd, d, t) {
+      if (fr) return fr.replace(sysEsc(dep) === dep ? dep : dep, "y").replace("{dt", "{dx").replace(new RegExp("\\{d(\\^\\{?\\d\\}?)?" + sysEsc(dep) + "\\}"), function (q, o) { return "{d" + (o || "") + "y}"; });
+      if (cmd) return cmd === dep ? "y" : cmd;
+      if (d) return "y";
+      return "x";
+    });
+    var orig = row.latex;
+    SYS.busy = row; row.latex = lat;
+    try { parseRow0core(row, mode, true); } finally { row.latex = orig; SYS.busy = null; }
+    var B = { zLat: {}, ind: "t" };
+    var L = function (l) { return sysLatFix(l, B, dep); };
+    var T = function (t) { return String(t || "").split(/(\$[^$]*\$)/).map(function (seg) { return /^\$/.test(seg) ? "$" + L(seg.slice(1, -1)) + "$" : seg.replace(/\b([xy])\b/g, function (q, c) { return c === "y" ? texPlain(dep) : "t"; }); }).join(""); };
+    if (row.odeLatex) row.odeLatex = L(row.odeLatex);
+    if (row.odeNote) row.odeNote = T(row.odeNote);
+    if (row.odeWork) row.odeWork = row.odeWork.map(function (w) { return { m: w.m ? L(w.m) : w.m, t: w.t ? T(w.t) : w.t }; });
+    if (row.err) row.err = T(row.err);
+    row._dAlias = null;
+    if (!row.err && row.kind === "def") row.odeNote = (row.odeNote ? row.odeNote + " · " : "") + texPlain(dep) + "(t) is drawn with t across";
     return true;
   }
   function sysRefreshSoon(mode) { clearTimeout(SYS.refreshT); SYS.refreshT = setTimeout(function () { sysRefresh(mode); }, 0); }
@@ -34885,6 +35071,11 @@ function MAIN() {
       var B = R.B, env = sysEnv(R, scope), n = B.state.length;
       var vx = viewX(), vy = { lo: v.cy - (H / 2) / v.ppuy, hi: v.cy + (H / 2) / v.ppuy };
       var X0 = R.C.X0.map(function (f) { return f(env); }), t0 = R.C.t0(env);
+      if (R.shoot) {
+        var sk = JSON.stringify(Object.keys(env).map(function (k) { return typeof env[k] === "number" ? env[k] : 0; }));
+        if (!R._shootC || R._shootC.k !== sk) R._shootC = { k: sk, X: sysShoot(R, env) };
+        X0 = R._shootC.X; if (!X0) return;
+      }
       if (!isFinite(t0) || !X0.every(isFinite)) return;
       var phase = R.phase && !(row.style && row.style.sysView === "t");
       var envSig = JSON.stringify(Object.keys(env).map(function (k) { return typeof env[k] === "number" ? env[k] : 0; }));
