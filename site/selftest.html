@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.2</span>
     </div>
   </header>
 
@@ -26185,6 +26185,41 @@ function MAIN() {
     }
     return out;
   }
+  // a limit cycle, found numerically: follow the trajectory a long time; the points where it crosses a line upward
+  // (a Poincaré section) must move at first and then settle to one point — then the last loop is the cycle.
+  // Closed orbits of a center don't count (their crossings never move); tried forward (attracting) and backward (repelling)
+  function sysCycle(R, env, X0, t0) {
+    var B = R.B, zs = B.state.map(function (s0) { return s0.z; });
+    var run = function (S0, dir) { return sysRK(R.C.F, B.ind, env, t0, S0, t0 + dir * 400, { z: zs, hmax: 0.05, maxSteps: 40000, tol: 1e-10, bound: 1e6 }); };
+    var section = function (tr, ym) {
+      var cr = [];
+      for (var i = 1; i < tr.length; i++) { var a = tr[i - 1], b = tr[i]; if (a.X[1] < ym && b.X[1] >= ym) { var f = (ym - a.X[1]) / (b.X[1] - a.X[1]); cr.push({ x: a.X[0] + f * (b.X[0] - a.X[0]), t: a.t + f * (b.t - a.t), i: i }); } }
+      return cr;
+    };
+    for (var dirI = 0; dirI < 2; dirI++) {
+      var dir = dirI ? -1 : 1, tr = run(X0, dir);
+      if (tr.length < 200 || Math.abs(tr[tr.length - 1].t - t0) < 399) continue;
+      var half = tr.slice(Math.floor(tr.length / 2)), ym = 0, xm = 0;
+      half.forEach(function (p) { ym += p.X[1]; xm += p.X[0]; }); ym /= half.length; xm /= half.length;
+      var span = 0; half.forEach(function (p) { span = Math.max(span, Math.hypot(p.X[0] - xm, p.X[1] - ym)); });
+      if (!(span > 1e-6) || !isFinite(span)) continue;
+      var cr = section(tr, ym);
+      if (cr.length < 8) continue;
+      var c1 = cr[cr.length - 2], c2 = cr[cr.length - 1];
+      if (!(Math.abs(c2.x - c1.x) < 2e-3 * span)) continue;   // (crossings are interpolated between steps: ~1e-4 apart even on the cycle)
+      // isolated? a start pushed off the orbit along the section must come back to the same crossing
+      var back = true;
+      [0.25, -0.25].forEach(function (fr) {
+        if (!back) return;
+        var tr2 = run([c2.x + fr * span, ym], dir); if (Math.abs(tr2[tr2.length - 1].t - t0) < 399) { back = false; return; }
+        var cr2 = section(tr2, ym); if (cr2.length < 4) { back = false; return; }
+        if (!(Math.abs(cr2[cr2.length - 1].x - c2.x) < 5e-3 * span)) back = false;
+      });
+      if (!back) continue;
+      return { pts: tr.slice(c1.i - 1, c2.i + 1), period: Math.abs(c2.t - c1.t), stable: dir > 0 };
+    }
+    return null;
+  }
   // the note's equilibrium part, worked out at the current values
   function sysEqNote(R, scope) {
     var B = R.B, env = sysEnv(R, scope), n = B.state.length;
@@ -26211,7 +26246,9 @@ function MAIN() {
       var eqs = sysEquilibria(R, env, [-10, 10, -10, 10]);
       if (!eqs.length) return "no equilibrium with both coordinates in [−10, 10]";
       var nm2 = B.state.map(function (s0) { return sysStateLat(B.deps[s0.dep].lat, s0.k); });
-      return "equilibria (from linearizing at each): " + eqs.slice(0, 6).map(function (X) { var cl2 = sysClassify(sysJac(R, env, X), false); return "$\\left(" + nm2.join(",") + "\\right)\\approx\\left(" + X.map(function (v) { return Math.abs(v) < 1e-10 ? "0" : String(+v.toPrecision(4)); }).join(",") + "\\right)$ " + cl2.text; }).join("; ");
+      var cyc = null; try { var X0c = R.C.X0.map(function (f) { return f(env); }); if (!R.shoot && X0c.every(isFinite)) cyc = sysCycle(R, env, X0c, R.C.t0(env)); } catch (eCy) { cyc = null; }
+      var cycTxt = cyc ? "; the trajectory from the starting point " + (cyc.stable ? "settles onto an attracting" : "moves away from a repelling") + " limit cycle with period $\\approx " + (+cyc.period.toPrecision(5)) + "$ (found numerically, drawn wide)" : "";
+      return "equilibria (from linearizing at each): " + eqs.slice(0, 6).map(function (X) { var cl2 = sysClassify(sysJac(R, env, X), false); return "$\\left(" + nm2.join(",") + "\\right)\\approx\\left(" + X.map(function (v) { return Math.abs(v) < 1e-10 ? "0" : String(+v.toPrecision(4)); }).join(",") + "\\right)$ " + cl2.text; }).join("; ") + cycTxt;
     }
     return "";
   }
@@ -26450,7 +26487,7 @@ function MAIN() {
       notes.push(L && L.constC ? "no closed form found: solved numerically (adaptive Runge–Kutta)" : L ? "linear, with coefficients that depend on " + B.ind + ": solved numerically (adaptive Runge–Kutta)" : "nonlinear: solved numerically (adaptive Runge–Kutta, Dormand–Prince 5(4))");
     }
     R.baseNote = notes.join(" · ");
-    R.view = R.phase ? "phase plane: $" + sysStateLat(B.deps[B.state[0].dep].lat, B.state[0].k) + "$ across, $" + sysStateLat(B.deps[B.state[1].dep].lat, B.state[1].k) + "$ up" + (R.auto ? ", with the direction field" : "") : "each unknown drawn against $" + B.ind + "$ (" + B.ind + " across)";
+    R.view = R.phase ? "phase plane: $" + sysStateLat(B.deps[B.state[0].dep].lat, B.state[0].k) + "$ across, $" + sysStateLat(B.deps[B.state[1].dep].lat, B.state[1].k) + "$ up" + (R.auto ? ", with the direction field; nullclines dashed (orange: $" + sysStateLat(B.deps[B.state[0].dep].lat, B.state[0].k) + "' = 0$, purple: $" + sysStateLat(B.deps[B.state[1].dep].lat, B.state[1].k) + "' = 0$), separatrices of saddles bold" : "") : "each unknown drawn against $" + B.ind + "$ (" + B.ind + " across)";
     R.namesTxt = namesTxt;
     return R;
   }
@@ -35543,7 +35580,70 @@ function MAIN() {
               } else D.eq = sysEquilibria(R, env, [vx.lo, vx.hi, vy.lo, vy.hi]);
               D.eqSt = D.eq.map(function (X) { var J = sysJac(R, env, X), tr = J[0][0] + J[1][1], dt = J[0][0] * J[1][1] - J[0][1] * J[1][0]; return tr < 0 && dt > 0; });
             } catch (eEq) { D.eq = []; }
+            // separatrices: from each saddle along its eigenvectors (unstable forward, stable backward)
+            D.sep = [];
+            try {
+              D.eq.forEach(function (X) {
+                var J = sysJac(R, env, X), tr = J[0][0] + J[1][1], dt = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+                if (!(dt < 0)) return;
+                var dsc = Math.sqrt(tr * tr / 4 - dt);
+                [tr / 2 + dsc, tr / 2 - dsc].forEach(function (lam) {
+                  var v1 = Math.abs(J[0][1]) + Math.abs(lam - J[0][0]) > Math.abs(lam - J[1][1]) + Math.abs(J[1][0]) ? [J[0][1], lam - J[0][0]] : [lam - J[1][1], J[1][0]];
+                  var nv = Math.hypot(v1[0], v1[1]); if (!(nv > 0)) return;
+                  var eps = span * 2e-4;
+                  [1, -1].forEach(function (sg) {
+                    var S1 = [X[0] + sg * eps * v1[0] / nv, X[1] + sg * eps * v1[1] / nv];
+                    D.sep.push(sysRK(R.C.F, B.ind, env, t0, S1, lam > 0 ? t0 + T : t0 - T, opt(coarse ? 500 : 1500)));
+                  });
+                });
+              });
+            } catch (eSp) { D.sep = []; }
+            // nullclines: x′ = 0 and y′ = 0, by marching squares on a grid over the view
+            D.null = [[], []];
+            try {
+              var NX = coarse ? 60 : 110, NY = Math.max(20, Math.round(NX * H / W)), scN = Object.assign({}, env); scN[B.ind] = t0;
+              for (var comp = 0; comp < 2; comp++) {
+                var G = [];
+                for (var gi = 0; gi <= NX; gi++) { G.push([]); for (var gj = 0; gj <= NY; gj++) { scN[zs[0]] = vx.lo + (vx.hi - vx.lo) * (gi + 0.0137) / NX; scN[zs[1]] = vy.lo + (vy.hi - vy.lo) * (gj + 0.0137) / NY; G[gi].push(R.C.F[comp](scN)); } }
+                var P2 = function (i1, j1) { return [vx.lo + (vx.hi - vx.lo) * (i1 + 0.0137) / NX, vy.lo + (vy.hi - vy.lo) * (j1 + 0.0137) / NY]; };
+                for (var a1 = 0; a1 < NX; a1++) for (var b1 = 0; b1 < NY; b1++) {
+                  var v00 = G[a1][b1], v10 = G[a1 + 1][b1], v01 = G[a1][b1 + 1], v11 = G[a1 + 1][b1 + 1];
+                  if (![v00, v10, v01, v11].every(isFinite)) continue;
+                  var cr = [];
+                  var ed = function (va, vb, pa, pb) { if ((va <= 0) !== (vb <= 0)) { var tt = va / (va - vb); cr.push([pa[0] + (pb[0] - pa[0]) * tt, pa[1] + (pb[1] - pa[1]) * tt]); } };
+                  ed(v00, v10, P2(a1, b1), P2(a1 + 1, b1)); ed(v10, v11, P2(a1 + 1, b1), P2(a1 + 1, b1 + 1)); ed(v11, v01, P2(a1 + 1, b1 + 1), P2(a1, b1 + 1)); ed(v01, v00, P2(a1, b1 + 1), P2(a1, b1));
+                  // a sign change with a huge jump is a pole (x′ = 1/x), not a zero
+                  var mx = Math.max(Math.abs(v00), Math.abs(v10), Math.abs(v01), Math.abs(v11)), med = [Math.abs(v00), Math.abs(v10), Math.abs(v01), Math.abs(v11)].sort(function (p, q) { return p - q; })[1];
+                  if (mx > 1e3 * (med + 1e-12) && mx > 1e6) continue;
+                  if (cr.length === 2) D.null[comp].push(cr);
+                  else if (cr.length === 4) { D.null[comp].push([cr[0], cr[1]]); D.null[comp].push([cr[2], cr[3]]); }
+                }
+              }
+            } catch (eNl) { D.null = [[], []]; }
+            // a limit cycle that the trajectory from the starting point settles onto
+            D.cycle = null;
+            try { if (!(R.L && R.L.constC)) D.cycle = sysCycle(R, env, X0, t0); } catch (eCy) { D.cycle = null; }
           }
+        }
+        // nullclines (dashed) and separatrices (bold)
+        if (D.null) {
+          ctx.save(); ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]); ctx.globalAlpha = 0.75;
+          ["#c47a00", "#6a3fb5"].forEach(function (col, comp) {
+            ctx.strokeStyle = col; ctx.beginPath();
+            D.null[comp].forEach(function (sg) { ctx.moveTo(sx(sg[0][0]), sy(sg[0][1])); ctx.lineTo(sx(sg[1][0]), sy(sg[1][1])); });
+            ctx.stroke();
+          });
+          ctx.restore();
+        }
+        if (D.sep && D.sep.length) {
+          ctx.save(); ctx.lineWidth = Math.max(2, row.style.w * 0.9); ctx.setLineDash([]); ctx.strokeStyle = TH().poi || "#333"; ctx.globalAlpha = 0.85;
+          D.sep.forEach(function (pts) { line(pts, function (p) { return p.X[0]; }, function (p) { return p.X[1]; }); });
+          ctx.restore();
+        }
+        if (D.cycle) {
+          ctx.save(); strokeStyleFor(row, 0); ctx.lineWidth = row.style.w * 2.2; ctx.globalAlpha = 0.55; ctx.setLineDash([]);
+          line(D.cycle.pts, function (p) { return p.X[0]; }, function (p) { return p.X[1]; });
+          ctx.restore();
         }
         // direction field
         if (R.auto) {
