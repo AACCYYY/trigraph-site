@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 8.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.0</span>
     </div>
   </header>
 
@@ -21055,7 +21055,7 @@ function MAIN() {
         var b0 = S("(" + F + ")/(" + a0 + ")"); if (!DE.isConstIn(b0, x)) return false;
         sep = { A: a0, B: b0 }; return true;
       });
-      if (sep && !has(sep.A, x)) sep = { A: "1", B: F };
+      if (sep && !has(sep.A, x)) { var Bn = S("(" + F + ")/(" + sep.A + ")"); sep = DE.isConstIn(Bn, x) ? { A: sep.A, B: Bn } : { A: "1", B: F }; }
       if (sep && lin && (DE.same(lin.q, "0") || (!has(lin.q, x) && !has(lin.p, x)))) lin = null;   // y′ = p(x)y or y′ = ay + b: separating is shorter
       if (lin && sep && has(sep.A, x)) sep = null;
       if (sep) {
@@ -21112,7 +21112,8 @@ function MAIN() {
     var m = /^(?:y'|\\frac\{dy\}\{dx\})=(.+)$/.exec(l);
     if (!m) return;
     var c = Conv.exprOf(m[1]); if (c.bank && c.bank.length) return;
-    if (c.vars.some(function (v) { return v !== "x" && v !== "y" && !/^(pi|e)$/.test(v); })) return;   // letters: keep it to the solver's own notes
+    // letters are constants here (the solver kept them as such); a defined function would need its own rules
+    if (c.vars.some(function (v) { return (S.cart.rows || []).some(function (r) { return r.kind === "def" && r.def && r.def.name === v && r !== row; }); })) return;
     var C = /([A-Z])\s*$/.exec(row.odeLatex.replace(/\\right\)|\\left\(|[{}]/g, "")) || ["", "C"];
     deFirstWork(row, c.s, "x", "y", (row.odeLatex.match(/(?:^|[^A-Za-z\\])([CDEFG])(?![A-Za-z])/) || ["", "C"])[1], row.odeLatex);
   }
@@ -25890,7 +25891,7 @@ function MAIN() {
   }
   // Z names → LaTeX (in a LaTeX string), and the shadow solver's x, y → the system's own variable and unknown
   function sysLatFix(l, B, depLat) {
-    return String(l).replace(/(\\(?:operatorname|text|mathrm)\{[^}]*\}|\\[A-Za-z]+)|Z_\{q(\d+)\}|Zq(\d+)|Zq_\{(\d+)\}|([A-Za-z])(?![_A-Za-z])/g, function (m0, cmd, a, b, c, ch) {
+    return String(l).replace(/(\\(?:operatorname|text|mathrm)\{[^}]*\}|\\[A-Za-z]+)|Z_\{q(\d+)\}|Zq(\d+)|Zq_\{(\d+)\}|([A-Za-z])(?!_)/g, function (m0, cmd, a, b, c, ch) {
       if (cmd) return cmd;
       var k = a || b || c;
       if (k !== undefined) { var L = B.zLat["Zq" + k]; return L ? "{" + L + "}" : m0; }
@@ -26347,9 +26348,12 @@ function MAIN() {
       }
       return out;
     };
-    var guesses = [0, 1, -1, 2, -2];
+    var guesses = [[0], [1], [-1], [2], [-2]], seedG = 12345;
+    var rndG = function () { seedG = (seedG * 16807) % 2147483647; return seedG / 2147483647; };
+    for (var gx = 0; gx < 20; gx++) guesses.push(zs.map(function () { return (rndG() * 2 - 1) * (gx < 10 ? 3 : 10); }));
+    var known = {}; conds.forEach(function (q) { if (Math.abs(q.at - t0) < 1e-15) known[q.ix] = q.val; });
     for (var gI = 0; gI < guesses.length; gI++) {
-      var X = zs.map(function () { return guesses[gI]; }), r = res(X), ok = false;
+      var X = zs.map(function (z0, k) { return known.hasOwnProperty(k) ? known[k] : guesses[gI][guesses[gI].length === 1 ? 0 : k]; }), r = res(X), ok = false;
       for (var it = 0; it < 40 && r; it++) {
         var nr = Math.sqrt(r.reduce(function (a, v) { return a + v * v; }, 0));
         if (nr < 1e-10) { ok = true; break; }
@@ -26373,7 +26377,7 @@ function MAIN() {
     if (B.err) return { err: B.err };
     var R = { B: B, C: sysCompile(B) };
     R.auto = B.F.every(function (f) { return DE.isConstIn(f, B.ind); });
-    R.phase = B.state.length === 2;
+    R.phase = B.state.length === 2 && B.deps.length === 2;
     var L = null; try { L = sysLinear(B); } catch (eL) { L = null; }
     R.L = L;
     var ex = null;
@@ -26521,6 +26525,18 @@ function MAIN() {
     SYS.busy = row; row.latex = lat;
     try { parseRow0core(row, mode, true); } finally { row.latex = orig; SYS.busy = null; }
     try { deFirstWorkRow(row, lat); } catch (eFW) { }
+    // no formula (or only a first integral): solved numerically as a one-unknown system — conditions at two points by shooting
+    if (row.kind !== "def" || row.err) {
+      var g1 = { rows: [row], parts: [{ row: row, p: p, used: [] }], used: [], key: row.id + ":" + row.latex };
+      var R1 = null; try { R1 = sysSolve(g1, mode); } catch (eR1) { R1 = null; }
+      if (R1 && !R1.err) {
+        var keepFI = row.kind === "odeinfo" && row.odeLatex ? row.odeLatex : null;
+        row.err = null; row._sysKey = null;
+        sysApply(g1, R1, mode, row); row._sysKey = null;
+        if (keepFI) row.odeNote = "first integral: $" + sysLatFix(keepFI, { zLat: {}, ind: "t" }, dep) + "$ · " + row.odeNote;
+        return true;
+      }
+    }
     var B = { zLat: {}, ind: "t" };
     var L = function (l) { return sysLatFix(l, B, dep); };
     var T = function (t) { return String(t || "").split(/(\$[^$]*\$)/).map(function (seg) { return /^\$/.test(seg) ? "$" + L(seg.slice(1, -1)) + "$" : seg.replace(/\b([xy])\b/g, function (q, c) { return c === "y" ? texPlain(dep) : "t"; }); }).join(""); };
