@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 9.4</span>
     </div>
   </header>
 
@@ -26650,7 +26650,25 @@ function MAIN() {
   function lapClose(l, i) { var d = 1, j = i; while (j < l.length && d) { if (l.startsWith("\\left", j) && !/[a-zA-Z]/.test(l.charAt(j + 5))) { d++; j += 5; continue; } if (l.startsWith("\\right", j) && !/[a-zA-Z]/.test(l.charAt(j + 6))) { d--; if (!d) return j; j += 6; continue; } j++; } return -1; }
   // the transform of g(τ) (τ written as v) when it is a sum of c·vᵐe^{bv} and c·e^{bv}cos/sin(ωv): LaTeX in s, or null
   function lapTable(g, v) {
-    var terms = [], n0 = math.parse(DE.simp(g));
+    // multiply out products of sums first: (t + 1)(sin t·cos 1 + cos t·sin 1) → four table terms
+    var expand = function (nd) {
+      nd = nd.transform(function (q) { return q.type === "ParenthesisNode" ? q.content : q; });
+      for (var it = 0; it < 8; it++) {
+        var changed = false;
+        nd = nd.transform(function (q) {
+          if (q.type === "OperatorNode" && q.fn === "multiply") {
+            var A = q.args[0], B2 = q.args[1];
+            var isSum = function (z) { return z.type === "OperatorNode" && (z.fn === "add" || z.fn === "subtract") && z.args.length === 2; };
+            if (isSum(A)) { changed = true; return new math.OperatorNode(A.op, A.fn, [new math.OperatorNode("*", "multiply", [A.args[0], B2]), new math.OperatorNode("*", "multiply", [A.args[1], B2])]); }
+            if (isSum(B2)) { changed = true; return new math.OperatorNode(B2.op, B2.fn, [new math.OperatorNode("*", "multiply", [A, B2.args[0]]), new math.OperatorNode("*", "multiply", [A, B2.args[1]])]); }
+          }
+          return q;
+        });
+        if (!changed) break;
+      }
+      return nd;
+    };
+    var terms = [], n0 = expand(math.parse(DE.simp(g)));
     var walk = function (n, sg) {
       while (n.type === "ParenthesisNode") n = n.content;
       if (n.type === "OperatorNode" && n.fn === "add") { walk(n.args[0], sg); walk(n.args[1], sg); return; }
