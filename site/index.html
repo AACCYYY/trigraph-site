@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.2</span>
     </div>
   </header>
 
@@ -39413,7 +39413,7 @@ function MAIN() {
         // the same surface as last time (only other sliders moved): keep its full-resolution triangles
         var keyPS = row.s + "|" + JSON.stringify(D) + "|" + Array.from(row.vars || []).filter(function (v) { return pv.indexOf(v) < 0; }).map(function (v) { var q = sc[v]; return v + "=" + (typeof q === "number" ? q : isVec(q) ? q.v.join(",") : typeof q === "function" ? "f" : String(q)); }).join(";") + "|" + r;
         if (row._psCache && row._psCache.key === keyPS && (!row._psCache.low || lowRes)) { T.isoSurf.push({ row: row, tris: row._psCache.tris }); return; }
-        var Ng = pv.length === 2 ? (lowRes ? 32 : 72) : (lowRes ? 14 : 30);
+        var Ng = pv.length === 2 ? (lowRes ? 32 : 72) : (lowRes ? 14 : 44);
         var at = function (vals) { pv.forEach(function (v, k) { sc[v] = vals[k]; }); var q = evalAt(row, sc); q = q && q.isMatrix ? q.toArray() : q; return isVec(q) ? q.v.map(rnum) : null; };
         var okP = function (P0) { return P0 && P0.length >= 3 && P0.every(isFinite) ? P0 : (P0 && P0.length === 2 && P0.every(isFinite) ? [P0[0], P0[1], 0] : null); };
         // a surface defined on only part of its parameter box (√(1 − m² − n²) on m, n ∈ [−2π, 2π]): grid only the
@@ -39544,7 +39544,7 @@ function MAIN() {
             var cut3 = function (a, b) {   // a: inside, b: outside (grid index triples)
               var key = a.join(",") + "|" + b.join(","); if (cutC[key] !== undefined) return cutC[key];
               var pa = p3(a[0], a[1], a[2]), pb = p3(b[0], b[1], b[2]), best = null;
-              for (var h3 = 0; h3 < 20; h3++) { var m3 = pa.map(function (x, k) { return (x + pb[k]) / 2; }), Pm3 = okP(at(m3)); if (Pm3) { pa = m3; best = Pm3; } else pb = m3; }
+              for (var h3 = 0; h3 < 13; h3++) { var m3 = pa.map(function (x, k) { return (x + pb[k]) / 2; }), Pm3 = okP(at(m3)); if (Pm3) { pa = m3; best = Pm3; } else pb = m3; }
               best = best || ok3[a[0]][a[1]][a[2]];
               cutC[key] = best && best.every(function (x) { return Math.abs(x) <= lim3; }) ? { x: best[0], y: best[1], z: best[2], nx: 0, ny: 0, nz: 0, P: best, ip: ok3[a[0]][a[1]][a[2]] } : null;
               return cutC[key];
