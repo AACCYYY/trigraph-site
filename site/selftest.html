@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.1</span>
     </div>
   </header>
 
@@ -27387,6 +27387,7 @@ function MAIN() {
     row.kind = "plot"; row.sub = "explicit"; row.bank = []; row.vars = new Set(["x"]);
     row.isOdeSolved = true; row.odeOK = true; row.err = null;
     row._odeFree = free; row._odeDefaults = {}; free.forEach(function (q) { row._odeDefaults[q] = "1"; });
+    w.forEach(function (q) { if (q.m) q.m = q.m.replace(/(^|[+\-=(])1r/g, "$1r"); });
     row.odeWork = w; row.odeNote = notes.join(" · ");
     return true;
   }
@@ -27408,6 +27409,12 @@ function MAIN() {
     var P = [];
     for (var k = 0; k <= 2; k++) { var c = DE.simp(math.derivative(math.parse(E), "Zd" + k).toString()); if (!["Zd0", "Zd1", "Zd2"].every(function (z) { return DE.isConstIn(c, z); })) return false; P.push(c); }
     if (!DE.same(DE.sub(E, { Zd0: "0", Zd1: "0", Zd2: "0" }), "0")) return false;
+    // the expansion point: 0, or where the starting values are given (a number)
+    var x0 = null;
+    for (var q0 = 0; q0 < ics.length; q0++) { var xv = NaN; try { xv = rnum(math.evaluate(Conv.exprOf(ics[q0].x0).s)); } catch (e4) { } if (!isFinite(xv) || (x0 !== null && Math.abs(xv - x0) > 1e-12)) return false; x0 = xv; }
+    if (x0 === null) x0 = 0;
+    var x0L = serNumL(Math.abs(x0)), varL = x0 === 0 ? "x" : "\\left(x" + (x0 > 0 ? "-" : "+") + x0L + "\\right)", ptL = x0 === 0 ? "0" : (x0 < 0 ? "-" : "") + x0L;
+    if (x0 !== 0) P = P.map(function (p) { return DE.simp(DE.sub(p, { x: "(x+(" + x0 + "))" })); });
     // polynomial coefficients in x (expressions in the letters): Taylor at 0, up to degree 8, rebuilt and compared
     var pc = P.map(function (p) {
       var out = [], d = p, f = 1;
@@ -27419,9 +27426,9 @@ function MAIN() {
     if (pc.some(function (q) { return !q; })) return false;
     if (pc.every(function (q) { return q.length === 1; })) return false;   // constant coefficients
     var test = {}; letters.forEach(function (v) { test[v] = 1.37; });
-    if (Math.abs(rnum(math.evaluate(pc[2][0], test))) < 1e-12) return false;   // singular at 0
-    if (pc[2].length === 1 && pc[1].length === 1 && pc[1][0] === "0" && pc[0].length <= 2) return false;   // Airy: the solver's Ai, Bi
-    if (ics.some(function (ic) { var v = NaN; try { v = rnum(math.evaluate(Conv.exprOf(ic.x0).s)); } catch (e) { } return v !== 0; })) return false;
+    if (sysZero(pc[2][0])) return ics.length ? false : serLettersFrob(row, mode, pc, letters);   // a singular point for every value of the letters
+    if (Math.abs(rnum(math.evaluate(pc[2][0], test))) < 1e-12) return false;
+    if (x0 === 0 && pc[2].length === 1 && pc[1].length === 1 && pc[1][0] === "0" && pc[0].length <= 2) return false;   // Airy: the solver's Ai, Bi
     // the recurrence (symbolic, for the working)
     var shifts = {};
     for (var kk = 0; kk <= 2; kk++) pc[kk].forEach(function (cf, j) { if (cf === "0") return; var s0 = kk - j, fall = "1"; for (var i = 0; i < kk; i++) fall += "*(m+(" + s0 + ")-(" + i + "))"; shifts[s0] = (shifts[s0] ? shifts[s0] + "+" : "") + "(" + cf + ")*" + fall; });
@@ -27441,7 +27448,7 @@ function MAIN() {
       return a;
     };
     var s1 = symA("1", "0"), s2 = symA("0", "1");
-    var termsL = function (a) { var out = ""; a.forEach(function (c, n) { if (c === "0") return; var cl = DE.lat(c), xp = n === 0 ? "" : n === 1 ? "x" : "x^{" + n + "}"; var single = !/[+\-]/.test(cl.replace(/^-/, "").replace(/\{[^{}]*\}/g, "")); var t = cl === "1" && n ? xp : cl === "-1" && n ? "-" + xp : (single ? cl : "\\left(" + cl + "\\right)") + xp; out += (out && !/^-/.test(t) ? "+" : "") + t; }); return (out || "0") + "+\\cdots"; };
+    var termsL = function (a) { var out = ""; a.forEach(function (c, n) { if (c === "0") return; var cl = DE.lat(c), xp = n === 0 ? "" : n === 1 ? varL : varL + "^{" + n + "}"; var single = !/[+\-]/.test(cl.replace(/^-/, "").replace(/\{[^{}]*\}/g, "")); var t = cl === "1" && n ? xp : cl === "-1" && n ? "-" + xp : (single ? cl : "\\left(" + cl + "\\right)") + xp; out += (out && !/^-/.test(t) ? "+" : "") + t; }); return (out || "0") + "+\\cdots"; };
     var L1 = termsL(s1), L2 = termsL(s2);
     var A0 = null, A1 = null; ics.forEach(function (ic) { var v = Conv.exprOf(ic.v).s; if (ic.k === 0) A0 = v; if (ic.k === 1) A1 = v; });
     var cA = A0 === null ? "C" : sysLatOf(A0), cB = A1 === null ? "D" : sysLatOf(A1);
@@ -27450,7 +27457,7 @@ function MAIN() {
     // the graph: numeric coefficients, recomputed when the letters change
     var cF = {}; sKeys.forEach(function (s0) { cF[s0] = math.compile(cS[s0]); });
     var id = SER.list.length;
-    var rec = { x0: 0, frob: false, R: Infinity, letters: letters, key: null, c1: [], c2: [], r1: 0, r2: 0, k: 0,
+    var rec = { x0: x0, frob: false, R: Infinity, letters: letters, key: null, c1: [], c2: [], r1: 0, r2: 0, k: 0,
       update: function (vals) {
         var key = vals.join(","); if (rec.key === key) return; rec.key = key;
         var sc = {}; letters.forEach(function (v, i) { sc[v] = vals[i]; });
@@ -27476,19 +27483,76 @@ function MAIN() {
     var pcn = pc.map(function (p) { return p.map(function (c) { return rnum(math.evaluate(c, sc0)); }); });
     [rec.c1, rec.c2].forEach(function (A) { for (var m = 0; m < 30 && chk; m++) { var r = 0, sc = 0; for (var k = 0; k <= 2; k++) pcn[k].forEach(function (cf, j) { var ix = m - j + k; if (ix < k || ix >= A.length) return; var fl = 1; for (var i = 0; i < k; i++) fl *= ix - i; r += cf * fl * A[ix]; sc += Math.abs(cf * fl * A[ix]); }); if (Math.abs(r) > 1e-9 * (sc + 1e-300)) chk = false; } });
     var w = [];
-    w.push({ m: "y=\\sum_{n=0}^{\\infty}a_{n}x^{n}", t: "$x = 0$ is an ordinary point ($p_2(0) = " + DE.lat(pc[2][0]) + "$, not $0$ for these letters), so try a power series" });
+    w.push({ m: "y=\\sum_{n=0}^{\\infty}a_{n}" + varL + "^{n}", t: "$x = " + ptL + "$ is an ordinary point ($p_2(" + ptL + ") = " + DE.lat(pc[2][0]) + "$, not $0$ for these letters), so try a power series" + (x0 !== 0 ? " in $t = x " + (x0 > 0 ? "-" : "+") + " " + x0L + "$ (where the conditions are given)" : "") });
     w.push({ m: "a_{m+2}=\\frac{" + (numL || "0") + "}{" + DE.lat(cS[2]) + "}", t: "substitute and collect the powers: every coefficient must be $0$" });
     w.push({ m: "y_{1}=" + L1, t: "$a_0 = 1$, $a_1 = 0$ (coefficients worked out with the letters kept)" });
     w.push({ m: "y_{2}=" + L2, t: "$a_0 = 0$, $a_1 = 1$" });
-    w.push({ t: "the series converge out to the nearest zero of $p_2$; at the current values: " + (isFinite(rec.R) ? "$|x| < " + (+rec.R.toPrecision(6)) + "$" : "every $x$") + ". The graph recomputes the coefficients whenever a letter changes" });
+    w.push({ t: "the series converge out to the nearest zero of $p_2$; at the current values: " + (isFinite(rec.R) ? "$|" + (x0 === 0 ? "x" : "x" + (x0 > 0 ? "-" : "+") + x0L) + "| < " + (+rec.R.toPrecision(6)) + "$" : "every $x$") + ". The graph recomputes the coefficients whenever a letter changes" });
     if (chk) w.push({ t: "check: at the current values, the coefficients of the first 30 powers in the equation vanish (to rounding)" });
     row.odeWork = w;
-    row.odeNote = (fr.length ? "(graphed with $" + fr.map(function (v) { return /^[A-Za-z]$/.test(v) ? v : DE.lat(v); }).join(",\\ ") + " = 1$) · " : "") + "power series about the ordinary point $x = 0$, with the letters kept in the coefficients" + (chk ? " · ✓ checked at the current values" : "");
+    row.odeNote = (fr.length ? "(graphed with $" + fr.map(function (v) { return /^[A-Za-z]$/.test(v) ? v : DE.lat(v); }).join(",\\ ") + " = 1$) · " : "") + "power series about the ordinary point $x = " + ptL + "$, with the letters kept in the coefficients" + (chk ? " · ✓ checked at the current values" : "");
+    return true;
+  }
+  // letters and a regular singular point at 0: the indicial equation with the letters kept; the series (Frobenius) for the
+  // letters' current values, recomputed whenever they change
+  function serLettersFrob(row, mode, pc, letters) {
+    var orig = row.latex, done = false;
+    SER.skip = true;
+    try { parseRow0core(row, mode, true); } catch (eP) { } finally { SER.skip = false; row.latex = orig; }
+    if (row.kind === "def" && !row.err && !/power series/.test(row.odeNote || "")) return true;   // a closed form (Bessel, Euler–Cauchy, …)
+    var Z = function (c) { return c === undefined || sysZero(c); };
+    var m = Z(pc[2][1]) ? 2 : 1;
+    if (m === 2 && (Z(pc[2][2]) || !Z(pc[1][0]))) return false;   // irregular (or worse)
+    var A = pc[2][m], B = pc[1][m - 1] || "0", C = m === 2 ? (pc[0][0] || "0") : "0";
+    var cfL = function (c, pw, lead) {   // c·r^pw as a term
+      c = DE.simp(c); if (sysZero(c)) return ""; var l = DE.lat(c), neg = /^-/.test(l) && !/[+\-]/.test(l.slice(1).replace(/\{[^{}]*\}/g, ""));
+      var core = neg ? l.slice(1) : l, comp = /[+\-]/.test(core.replace(/\{[^{}]*\}/g, ""));
+      var body = pw === 0 ? (comp ? "\\left(" + core + "\\right)" : core) : (core === "1" ? "" : comp ? "\\left(" + core + "\\right)" : core) + (pw === 1 ? "r" : "r^{2}");
+      return (neg ? "-" : lead ? "" : "+") + body;
+    };
+    var indL = (cfL(A, 2, true) + cfL("(" + B + ")-(" + A + ")", 1, false) + cfL(C, 0, false)).replace(/^\+/, "");
+    var ind = { lat: indL };
+    var disc = DE.simp("((" + A + ")-(" + B + "))^2-4*(" + A + ")*(" + C + ")");
+    var AB = DE.simp("(" + A + ")-(" + B + ")"), rP = "\\frac{" + (sysZero(AB) ? "" : DE.lat(AB)) + "\\pm\\sqrt{" + DE.lat(disc) + "}}{" + DE.lat(DE.simp("2*(" + A + ")")) + "}";
+    var id = SER.list.length, sliders = sliderNames(mode, row);
+    var rec = { x0: 0, frob: true, R: Infinity, letters: letters, key: null, c1: [], c2: [], r1: 0, r2: 0, k: 0, fail: false, info: "",
+      update: function (vals) {
+        var key = vals.join(","); if (rec.key === key) return; rec.key = key;
+        var sc = {}; letters.forEach(function (v, i) { sc[v] = vals[i]; });
+        var pcB = pc.map(function (p) { var o = p.map(function (c) { return brFromFrac(math.fraction(rnum(math.evaluate(c, sc)))); }); while (o.length > 1 && brZ(o[o.length - 1])) o.pop(); return o; });
+        var sh = { latex: "", kind: null }, id0 = SER.list.length, ok = null;
+        try { ok = serFrob(sh, pcB, BR(0), []); } catch (e) { ok = null; }
+        if (ok && sh.kind === "plot" && SER.list.length > id0) {
+          var R = SER.list[id0];
+          ["c1", "c2", "c1i", "cplx", "r1", "r2", "k", "R"].forEach(function (f) { rec[f] = R[f]; });
+          rec.fail = false; rec.info = sh.odeLatex || "";
+        } else rec.fail = true;
+        SER.list.length = id0;
+      } };
+    SER.list.push(rec);
+    var vals0 = letters.map(function (v) { if (!sliders.has(v)) return 1; var q = makeScope(mode)[v]; return typeof q === "number" ? q : 1; });
+    rec.update(vals0);
+    if (rec.fail) { SER.list.length = id; return false; }
+    var argL = letters.map(function (v) { return sliders.has(v) ? v : "1"; }).join(",");
+    row.odeLatex = "y\\left(x\\right)=C\\,y_{1}+D\\,y_{2},\\quad y_{k}=\\left|x\\right|^{r_{k}}\\sum_{n=0}^{\\infty}a_{n}^{(k)}x^{n}" + (Math.abs(rec.k || 0) > 0 ? "\\ (+\\,c\\,y_{1}\\ln\\left|x\\right|\\text{ in }y_{2})" : "");
+    row.s = "serEvalL(" + id + ",x,1,1," + argL + ")";
+    row.compiled = math.compile(row.s);
+    row.kind = "plot"; row.sub = "explicit"; row.bank = []; row.vars = new Set(["x"].concat(letters.filter(function (v) { return sliders.has(v); })));
+    row.isOdeSolved = true; row.odeOK = true; row.err = null;
+    var free = letters.filter(function (v) { return !sliders.has(v); });
+    row._odeFree = []; row._odeDefaults = {};
+    var w = [];
+    w.push({ m: "y=\\sum_{n=0}^{\\infty}a_{n}x^{n+r}", t: "$x = 0$ is a regular singular point for every value of the letters, so try a Frobenius series" });
+    w.push({ m: ind.lat + "=0", t: "the indicial equation: the lowest power of $x$ after substituting" });
+    w.push({ m: "r=" + rP, t: "its roots, with the letters kept; whether they are equal, differ by a whole number (a $\\ln$ term) or are complex depends on the letters" });
+    w.push({ m: rec.info.replace(/^y\\left\(x\\right\)=/, "y="), t: "the series at the letters' current values (recomputed exactly whenever a slider moves)" });
+    row.odeWork = w;
+    row.odeNote = "(graphed with C, D = 1" + (free.length ? ", $" + free.map(function (v) { return /^[A-Za-z]$/.test(v) ? v : DE.lat(v); }).join(",\\ ") + " = 1$" : "") + ") · Frobenius series at the regular singular point $x = 0$, indicial equation $" + ind.lat + " = 0$ with the letters kept";
     return true;
   }
   math.import({ serEvalL: function () {
     var a = Array.prototype.slice.call(arguments).map(rnum), R = SER.list[a[0]]; if (!R || !R.update) return NaN;
-    R.update(a.slice(4));
+    R.update(a.slice(4)); if (R.fail) return NaN;
     var b = serBasis(R, a[1], true); if (!b) return NaN;
     return a[2] * b[0] + a[3] * b[1];
   } }, { override: true });
@@ -27601,7 +27665,7 @@ function MAIN() {
     var D4 = brDiv(Dd.n < 0n ? BR(-Dd.n, Dd.d) : Dd, brMul(BR(4), brMul(A0r, A0r))), sqL = serSqrtL(D4), twoA = "1";   // √(|D|)/(2|A|) as one radical
     var w = [];
     w.push({ m: "y=" + varL + "^{r}\\sum_{n=0}^{\\infty}a_{n}" + varL + "^{n},\\quad a_{0}\\neq 0", t: "$x = " + (hasShift ? x0L : "0") + "$ is a regular singular point, so try a Frobenius series" });
-    w.push({ m: brLat(A0r) + "r^{2}" + (brZ(Bcr) ? "" : (Bcr.n < 0n ? "" : "+") + brLat(Bcr) + "r") + (brZ(Ccr) ? "" : (Ccr.n < 0n ? "" : "+") + brLat(Ccr)) + "=0\\ \\Rightarrow\\ r=" + (alphaL === "0" ? "" : alphaL) + "\\pm" + (D < 0 ? "i\\," : "") + sqL, t: "the indicial equation $F(r) = 0$: " + (D < 0 ? "complex roots $r = \\alpha \\pm i\\beta$" : "irrational roots (never an integer apart)") });
+    w.push({ m: brLat(A0r) + "r^{2}" + (brZ(Bcr) ? "" : (Bcr.n < 0n ? "" : "+") + brLat(Bcr) + "r") + (brZ(Ccr) ? "" : (Ccr.n < 0n ? "" : "+") + brLat(Ccr)) + "=0\\ \\Rightarrow\\ r=" + (alphaL === "0" ? "" : alphaL) + "\\pm" + (D < 0 ? (sqL === "1" ? "i" : sqL + "\\,i") : sqL), t: "the indicial equation $F(r) = 0$: " + (D < 0 ? "complex roots $r = \\alpha \\pm i\\beta$" : "irrational roots (never an integer apart)") });
     var rec, y1L, y2L, notes = [];
     if (D < 0) {
       var al = -B / (2 * A), be = Math.sqrt(-D) / (2 * Math.abs(A)), a = series([al, be]);
@@ -27651,15 +27715,26 @@ function MAIN() {
     // starting values at the singular point
     var Cv = null, Dv = null, free = ["C", "D"];
     if (ics.length) {
+      // exact limits at x₀⁺ from the series' structure: yₖ = tʳΣcₙtⁿ (+ k·y₁ ln t), t = x − x₀
+      var EPS = 1e-9;
+      var first = function (c, from) { for (var n = from || 0; n < c.length; n++) if (Math.abs(c[n]) > 1e-300) return n; return -1; };
+      var powLim = function (c, r, deriv) {   // lim tʳΣcₙtⁿ (or its derivative)
+        var m = first(c); if (m < 0) return 0;
+        if (!deriv) { var e = r + m; return e > EPS ? 0 : Math.abs(e) <= EPS ? c[m] : Infinity; }
+        for (var n = m; n < c.length; n++) {
+          if (Math.abs(c[n]) <= 1e-300 || Math.abs(r + n) <= EPS) continue;
+          var e2 = r + n - 1; return e2 > EPS ? 0 : Math.abs(e2) <= EPS ? c[n] * (r + n) : Infinity;
+        }
+        return 0;
+      };
       var lim = function (k, deriv) {   // the limit of yₖ (or yₖ′) at x₀⁺, or ±Infinity, or NaN when it oscillates
-        var vals = [1e-3, 1e-5, 1e-7, 1e-9].map(function (t) {
-          if (!deriv) { var b = serBasis(rec, rec.x0 + t, false); return b ? b[k] : NaN; }
-          var h = t * 1e-3, b1 = serBasis(rec, rec.x0 + t + h, false), b2 = serBasis(rec, rec.x0 + t - h, false); return b1 && b2 ? (b1[k] - b2[k]) / (2 * h) : NaN;
-        });
-        var d1 = Math.abs(vals[2] - vals[1]), d2 = Math.abs(vals[3] - vals[2]);
-        if (vals.every(isFinite) && d2 <= d1 * 0.5 + 1e-12 && d2 < 1e-6 * (1 + Math.abs(vals[3]))) return vals[3];
-        if (Math.abs(vals[3]) > Math.abs(vals[2]) * 2 && Math.abs(vals[3]) > 1e3) return Infinity;
-        return NaN;
+        if (rec.cplx) { var a = rec.cplx.a; return (deriv ? a > 1 + EPS : a > EPS) ? 0 : NaN; }
+        if (k === 0) return powLim(rec.c1, rec.r1, deriv);
+        var base = powLim(rec.c2, rec.r2, deriv);
+        if (!rec.k) return base;
+        var m1 = first(rec.c1), e1 = rec.r1 + m1;   // k·y₁ ln t: → 0 when e₁ > 0 (value) or e₁ > 1 (slope), else unbounded
+        var logL = (deriv ? e1 > 1 + EPS : e1 > EPS) ? 0 : Infinity;
+        return isFinite(base) && isFinite(logL) ? base + logL : Infinity;
       };
       var rows2 = [];
       for (var q = 0; q < ics.length; q++) {
@@ -27668,7 +27743,6 @@ function MAIN() {
         if (ic.k > 1) { row.kind = "err"; row.err = "A second-order equation takes y and y′ only"; return true; }
         rows2.push({ L: [lim(0, ic.k === 1), lim(1, ic.k === 1)], v: rnum(math.evaluate(Conv.exprOf(ic.v).s)), k: ic.k, vl: sysLatOf(Conv.exprOf(ic.v).s) });
       }
-      rows2.forEach(function (r0) { r0.L = r0.L.map(function (v) { return isFinite(v) && Math.abs(v) < 1e-6 ? 0 : v; }); });
       // a solution that blows up (or oscillates) there must have coefficient 0
       var use = [true, true];
       rows2.forEach(function (r0) { for (var k = 0; k < 2; k++) if (!isFinite(r0.L[k])) use[k] = false; });
@@ -27702,7 +27776,7 @@ function MAIN() {
           vv[k] = serNumL(sol[ci]) + (p0 && p0.dep ? (p0.dep.coef > 0 ? "-" : "+") + serNumL(Math.abs(p0.dep.coef)) + names[cols[p0.dep.ci]] : "");
         });
         Cv = vv[0]; Dv = vv[1];
-        w.push({ m: "C=" + Cv + ",\\quad D=" + Dv, t: expl + "; the limits of $y_1$, $y_2$ (and their derivatives) there fix the constants" + (free.length ? " — " + free.join(", ") + " stays free" : "") });
+        w.push({ m: "C=" + Cv + ",\\quad D=" + Dv, t: expl + "; the limits of $y_1$, $y_2$ (and their derivatives) there, read off from the leading powers $x^{r+n}$ of the series, fix the constants" + (free.length ? " — " + free.join(", ") + " stays free" : "") });
       } else {
         row.kind = "err"; row.err = "No solution meets these conditions at the singular point x = " + x0L + " (the solutions that stay finite there can't take these values)"; return true;
       }
