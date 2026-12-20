@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.4</span>
     </div>
   </header>
 
@@ -12029,7 +12029,13 @@ function MAIN() {
     var hint = "";
     if (mode === "cplx" && (bad === "x" || bad === "y")) hint = " \u2014 use z here";
     else if (mode === "cart" && bad === "z") hint = " \u2014 use x here";
-    else if (bad === "t") hint = " \u2014 t only lives inside points like (cos(t), sin(t))";
+    else if (bad === "t") {
+      // a function written with square brackets, p(t) = [t, t², 1], is a list — a vector takes round ones
+      var lsF = null;
+      String(row.s || "").replace(/\bap\((\w+),/g, function (m0, nm) { if (!lsF) S[mode].rows.forEach(function (r5) { if (r5 !== row && r5.kind === "def" && r5.def && r5.def.name === nm && /^\[/.test(String(r5.s || ""))) lsF = r5; }); return m0; });
+      if (lsF) return "\u201C" + lsF.def.name + "\u201D is written with square brackets, which make a list, not a vector \u2014 write " + lsF.def.name + "(" + (lsF.def.params || ["t"]).join(", ") + ") = ( \u2026 ) or \u27E8 \u2026 \u27E9 for a vector";
+      hint = " \u2014 t only lives inside points like (cos(t), sin(t))";
+    }
     else if (bad === "theta") hint = " \u2014 \u03B8 belongs in polar equations r = f(\u03B8)";
     else if (bad === "partial") return "\u2202 works as \u2202/\u2202x written in front of an expression \u2014 try \\frac{\u2202}{\u2202x}";
     else {
@@ -20517,8 +20523,22 @@ function MAIN() {
       }
       // Bernoulli: F = p(x)·y + q(x)·yⁿ
       var NS = ["2", "3", "-1", "-2", "1/2", "1/3", "4", "-3", "3/2", "5"];
+      // numbers first: F(x₀, y) = p + q·yⁿ·… must hold at a few y before any algebra is tried for this n
+      var bernOK = function (nv) {
+        for (var tr = 0; tr < 2; tr++) {
+          var e0 = envFor(F), f1, f2, f3, f4, ys = [0.7, 1.9];
+          try { var e1 = Object.assign({}, e0), e2 = Object.assign({}, e0); e1[y] = 1; e2[y] = 2; f1 = ev(F, e1); f2 = ev(F, e2); } catch (eB) { return true; }
+          if (!isFinite(f1) || !isFinite(f2)) continue;
+          var qn = (f2 - 2 * f1) / (Math.pow(2, nv) - 2), pn = f1 - qn;
+          for (var k = 0; k < 2; k++) { var e3 = Object.assign({}, e0); e3[y] = ys[k]; var f = ev(F, e3); if (!isFinite(f)) continue; var g = pn * ys[k] + qn * Math.pow(ys[k], nv); if (Math.abs(f - g) > 1e-7 * (1 + Math.abs(f))) return false; }
+          return true;
+        }
+        return true;
+      };
       for (var ni = 0; ni < NS.length; ni++) {
-        var n = NS[ni], nv = ev(n, {}), F1 = sub(F, mk(y, "1")), F2 = sub(F, mk(y, "2"));
+        var n = NS[ni], nv = ev(n, {});
+        if (!bernOK(nv)) continue;
+        var F1 = sub(F, mk(y, "1")), F2 = sub(F, mk(y, "2"));
         var qB = simp("((" + F2 + ")-2*(" + F1 + "))/(" + (Math.pow(2, nv) - 2) + ")"), pB = simp("(" + F1 + ")-(" + qB + ")");
         if (has(qB, y) || same(qB, "0")) continue;
         var pos = {}; pos[y] = 1;
@@ -21291,7 +21311,15 @@ function MAIN() {
           if (Gv !== null) w.push({ m: L(Gv) + "=\\ln\\left|" + x + "\\right|+" + C, t: "integrate: $\\int \\frac{dv}{F(1,v) - v} = \\int \\frac{d" + x + "}{" + x + "}$" });
         } else {
           var NS = ["2", "3", "-1", "-2", "1/2", "1/3", "4", "-3", "3/2", "5"], found = false;
+          var bOK = function (nv) {   // numbers first: F = p y + q yⁿ at a few y, before any algebra
+            var e0 = {}; e0[x] = 0.83;
+            var f = function (yv) { var e = Object.assign({}, e0); e[y] = yv; return DE.ev(F, e); }, f1 = f(1), f2 = f(2);
+            if (!isFinite(f1) || !isFinite(f2)) return true;
+            var qn = (f2 - 2 * f1) / (Math.pow(2, nv) - 2), pn = f1 - qn;
+            return [0.7, 1.9].every(function (yv) { var fv0 = f(yv); return !isFinite(fv0) || Math.abs(fv0 - (pn * yv + qn * Math.pow(yv, nv))) <= 1e-7 * (1 + Math.abs(fv0)); });
+          };
           for (var ni = 0; ni < NS.length && !found; ni++) {
+            if (!bOK(DE.ev(NS[ni], {}))) continue;
             var n = NS[ni], nv = DE.ev(n, {}), F1 = sub(F, mk(y, "1")), F2 = sub(F, mk(y, "2"));
             var qB = S("((" + F2 + ")-2*(" + F1 + "))/(" + (Math.pow(2, nv) - 2) + ")"), pB = S("(" + F1 + ")-(" + qB + ")");
             if (has(qB, y) || DE.same(qB, "0") || has(pB, y)) continue;
@@ -27133,6 +27161,7 @@ function MAIN() {
     var lat = "y'=" + sysLatOf(DE.simp("-(" + P + ")/(" + Q + ")")) + (sp ? sp.ics.map(function (ic) { return "," + ic.tex; }).join("") : "");
     var orig = row.latex;
     row.latex = lat;
+    row._MN = { M: P, N: Q };   // the working (made during the solve too) starts from exactness, as the person wrote it
     try { parseRow0core(row, mode, true); } finally { row.latex = orig; }
     row._MN = { M: P, N: Q };
     try { row.odeWork = null; deFirstWorkRow(row, lat); } catch (eW) { }
