@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.9</span>
     </div>
   </header>
 
@@ -39410,8 +39410,25 @@ function MAIN() {
         if (row._pdomCheck) { row._pdomCheck = false; psurfHalfRanges(row, sc); }
         var D = pv.map(function (v) { var d = (row.pdoms || {})[v] || { t0: 0, t1: 1 }; return [+d.t0, +d.t1]; });
         if (!D.every(function (d) { return isFinite(d[0]) && isFinite(d[1]) && d[1] !== d[0]; })) return;
-        var Ng = pv.length === 2 ? (lowRes ? 28 : 64) : (lowRes ? 14 : 30);
+        // the same surface as last time (only other sliders moved): keep its full-resolution triangles
+        var keyPS = row.s + "|" + JSON.stringify(D) + "|" + Array.from(row.vars || []).filter(function (v) { return pv.indexOf(v) < 0; }).map(function (v) { var q = sc[v]; return v + "=" + (typeof q === "number" ? q : isVec(q) ? q.v.join(",") : typeof q === "function" ? "f" : String(q)); }).join(";") + "|" + r;
+        if (row._psCache && row._psCache.key === keyPS && (!row._psCache.low || lowRes)) { T.isoSurf.push({ row: row, tris: row._psCache.tris }); return; }
+        var Ng = pv.length === 2 ? (lowRes ? 32 : 72) : (lowRes ? 14 : 30);
         var at = function (vals) { pv.forEach(function (v, k) { sc[v] = vals[k]; }); var q = evalAt(row, sc); q = q && q.isMatrix ? q.toArray() : q; return isVec(q) ? q.v.map(rnum) : null; };
+        var okP = function (P0) { return P0 && P0.length >= 3 && P0.every(isFinite) ? P0 : (P0 && P0.length === 2 && P0.every(isFinite) ? [P0[0], P0[1], 0] : null); };
+        // a surface defined on only part of its parameter box (√(1 − m² − n²) on m, n ∈ [−2π, 2π]): grid only the
+        // part where it exists (plus a margin), so the whole grid resolution goes to the surface
+        if (pv.length === 2) {
+          var NP = 60, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity], hitAny = false, missAny = false;
+          for (var pi = 0; pi <= NP; pi++) for (var pj = 0; pj <= NP; pj++) {
+            var pa = D[0][0] + (D[0][1] - D[0][0]) * pi / NP, pb = D[1][0] + (D[1][1] - D[1][0]) * pj / NP;
+            if (okP(at([pa, pb]))) { hitAny = true; lo[0] = Math.min(lo[0], pa); hi[0] = Math.max(hi[0], pa); lo[1] = Math.min(lo[1], pb); hi[1] = Math.max(hi[1], pb); } else missAny = true;
+          }
+          if (hitAny && missAny) for (var k6 = 0; k6 < 2; k6++) {
+            var st6 = (D[k6][1] - D[k6][0]) / NP, a6 = Math.max(Math.min(D[k6][0], D[k6][1]), lo[k6] - 1.5 * Math.abs(st6)), b6 = Math.min(Math.max(D[k6][0], D[k6][1]), hi[k6] + 1.5 * Math.abs(st6));
+            if (b6 > a6) D[k6] = D[k6][1] > D[k6][0] ? [a6, b6] : [b6, a6];
+          }
+        }
         var tris = [];
         var face = function (fix, fixVal) {   // a grid over the two free parameters (fix = the index held at fixVal, or −1)
           var fr = pv.map(function (v, k) { return k; }).filter(function (k) { return k !== fix; }), A = fr[0], B = fr[1];
@@ -39426,18 +39443,44 @@ function MAIN() {
               G[i].push(P0 && P0.length >= 3 && P0.every(isFinite) ? P0 : (P0 && P0.length === 2 && P0.every(isFinite) ? [P0[0], P0[1], 0] : null));
             }
           }
-          var nrm = function (i, j) {   // r_A × r_B by differences on the grid
+          var nrm = function (i, j) {   // r_A × r_B by differences on the grid (one-sided next to where the surface stops)
             var i0 = Math.max(0, i - 1), i1 = Math.min(Ng, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(Ng, j + 1);
-            var a0 = G[i0][j], a1 = G[i1][j], b0 = G[i][j0], b1 = G[i][j1];
-            if (!a0 || !a1 || !b0 || !b1) return [0, 0, 0];
+            var a0 = G[i0][j] || G[i][j], a1 = G[i1][j] || G[i][j], b0 = G[i][j0] || G[i][j], b1 = G[i][j1] || G[i][j];
+            if (!a0 || !a1 || !b0 || !b1 || a0 === a1 || b0 === b1) return [0, 0, 0];
             var u = [a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]], w = [b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]];
             return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
           };
           var V = function (i, j) { var P1 = G[i][j], n1 = nrm(i, j); return { x: P1[0], y: P1[1], z: P1[2], nx: n1[0], ny: n1[1], nz: n1[2] }; };
           var lim = 50 * r;
+          var parAt = function (i, j) { var vals = pv.map(function () { return 0; }); vals[A] = D[A][0] + (D[A][1] - D[A][0]) * i / Ng; vals[B] = D[B][0] + (D[B][1] - D[B][0]) * j / Ng; if (fix >= 0) vals[fix] = fixVal; return vals; };
+          var faceN = function (p, q, w) { var u = [q.x - p.x, q.y - p.y, q.z - p.z], t = [w.x - p.x, w.y - p.y, w.z - p.z]; return [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; };
+          // where the surface stops inside a cell: the edge is cut where it stops (found by halving), so the rim is
+          // smooth instead of a staircase of whole cells
+          var edgeCut = function (pIn, pOut) {
+            var a = pIn.slice(), b = pOut.slice(), best = null;
+            for (var h = 0; h < 22; h++) { var m = a.map(function (x, k) { return (x + b[k]) / 2; }), Pm = okP(at(m)); if (Pm) { a = m; best = Pm; } else b = m; }
+            return best || okP(at(a));
+          };
           for (var i2 = 0; i2 < Ng; i2++) for (var j2 = 0; j2 < Ng; j2++) {
             var c00 = G[i2][j2], c10 = G[i2 + 1][j2], c11 = G[i2 + 1][j2 + 1], c01 = G[i2][j2 + 1];
-            if (!c00 || !c10 || !c11 || !c01) continue;
+            if (!c00 || !c10 || !c11 || !c01) {
+              if (!c00 && !c10 && !c11 && !c01) continue;
+              var cyc = [[i2, j2], [i2 + 1, j2], [i2 + 1, j2 + 1], [i2, j2 + 1]], poly = [];
+              for (var e = 0; e < 4; e++) {
+                var pA = cyc[e], pB = cyc[(e + 1) % 4], gA = G[pA[0]][pA[1]], gB = G[pB[0]][pB[1]];
+                if (gA) poly.push(V(pA[0], pA[1]));
+                if (!!gA !== !!gB) {
+                  var cut = gA ? edgeCut(parAt(pA[0], pA[1]), parAt(pB[0], pB[1])) : edgeCut(parAt(pB[0], pB[1]), parAt(pA[0], pA[1]));
+                  if (cut && cut.every(function (x) { return Math.abs(x) <= lim; })) poly.push({ x: cut[0], y: cut[1], z: cut[2], nx: 0, ny: 0, nz: 0, rim: true });
+                }
+              }
+              if (poly.length < 3) continue;
+              for (var f = 1; f + 1 < poly.length; f++) {
+                var t3 = [poly[0], poly[f], poly[f + 1]], fn3 = faceN(t3[0], t3[1], t3[2]);
+                tris.push(t3.map(function (q) { return q.rim || (!q.nx && !q.ny && !q.nz) ? { x: q.x, y: q.y, z: q.z, nx: fn3[0], ny: fn3[1], nz: fn3[2] } : q; }));
+              }
+              continue;
+            }
             if ([c00, c10, c11, c01].some(function (c) { return Math.abs(c[0]) > lim || Math.abs(c[1]) > lim || Math.abs(c[2]) > lim; })) continue;
             var v00 = V(i2, j2), v10 = V(i2 + 1, j2), v11 = V(i2 + 1, j2 + 1), v01 = V(i2, j2 + 1);
             tris.push([v00, v10, v11]); tris.push([v00, v11, v01]);
@@ -39445,6 +39488,7 @@ function MAIN() {
         };
         if (pv.length === 2) face(-1, 0);
         else for (var fx = 0; fx < 3; fx++) { face(fx, D[fx][0]); face(fx, D[fx][1]); }
+        row._psCache = { key: keyPS, tris: tris, low: lowRes };
         T.isoSurf.push({ row: row, tris: tris });
       } catch (ePS) { /* skip this row rather than break the whole render */ }
     });
