@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.4</span>
     </div>
   </header>
 
@@ -21050,7 +21050,7 @@ function MAIN() {
     return String(+v.toPrecision(12));
   }
   // initial conditions y⁽ᵏ⁾(x₀) = v: Newton on the constants (one step when they enter linearly)
-  function deIC(ys, consts, x, ics, scope) {
+  function deIC(ys, consts, x, ics, scope, noSlide) {
     var n = consts.length;
     if (ics.length !== n) return { err: "this solution has " + n + " constant" + (n === 1 ? "" : "s") + " (" + consts.join(", ") + "), so it needs " + n + " condition" + (n === 1 ? "" : "s") };
     var conds = ics.map(function (q) {
@@ -21073,6 +21073,29 @@ function MAIN() {
     var r3 = res(cv);
     if (!r3.every(function (q) { return Math.abs(q) < 1e-8; })) return { err: "no constants satisfy these conditions" };
     var vals = cv.map(deFmtConst), m = {};
+    // conditions at x₀ ≠ 0 with a basis that slides (e^{rx}, x e^{rx}, e^{ax}cos bx …: constant coefficients): use b(x − x₀),
+    // so the constants come out as at 0 (no e^{−r x₀} in them)
+    if (n === 2 && vals.some(function (q) { return !/^\(?-?\d+(\/\d+)?\)?$/.test(q); }) && !noSlide && conds.every(function (c) { return c.x0 === conds[0].x0; }) && conds[0].x0 !== 0) {
+      try {
+        var x0n = conds[0].x0, x0s = Conv.exprOf(ics[0].x0).s, z0 = {}; consts.forEach(function (cn) { z0[cn] = "0"; });
+        var yp = DE.sub(ys, z0), bas = consts.map(function (cn) { var o = Object.assign({}, z0); o[cn] = "1"; return "(" + DE.sub(ys, o) + ")-(" + yp + ")"; });
+        var evx = function (q, xv) { var e = Object.assign({}, scope); e[x] = xv; return DE.ev(q, e); };
+        var slides = bas.every(function (b) {
+          var sh = function (xv) { return evx(b, xv - x0n); }, P = [0.3, 0.9, 1.6, 2.2, -0.7, -1.3];
+          // b(x − x₀) = α b₁(x) + β b₂(x)? fitted at two points, checked at the rest
+          var M = [[evx(bas[0], P[0]), evx(bas[1], P[0])], [evx(bas[0], P[1]), evx(bas[1], P[1])]], dt = M[0][0] * M[1][1] - M[0][1] * M[1][0];
+          if (!isFinite(dt) || Math.abs(dt) < 1e-12) return false;
+          var al = (sh(P[0]) * M[1][1] - sh(P[1]) * M[0][1]) / dt, be = (M[0][0] * sh(P[1]) - M[1][0] * sh(P[0])) / dt;
+          return P.slice(2).every(function (pv) { var lhs = sh(pv), rhs2 = al * evx(bas[0], pv) + be * evx(bas[1], pv); return isFinite(lhs) && Math.abs(lhs - rhs2) <= 1e-9 * (1 + Math.abs(lhs)); });
+        });
+        if (slides) {
+          var sx = {}; sx[x] = "(" + x + "-(" + x0s + "))";
+          var ys2 = "(" + yp + ")+" + consts.map(function (cn, j) { return cn + "*(" + DE.sub(bas[j], sx) + ")"; }).join("+");
+          var r2 = deIC(ys2, consts, x, ics, scope, true);
+          if (r2 && r2.y && r2.vals.every(function (q) { return !/\d\.\d{5,}/.test(q); })) return r2;
+        }
+      } catch (eS) { }
+    }
     // the constants enter linearly (they do for every linear equation): solve for them exactly (Cramer), so
     // e^{(1/6 ± √37/6)x} gets C = 1/2 + √37/74 instead of 0.5822; kept only if it matches the numbers found
     if (n <= 2 && vals.some(function (q) { return !/^\(?-?\d+(\/\d+)?\)?$/.test(q); })) {
@@ -21087,8 +21110,11 @@ function MAIN() {
         var exV = null;
         if (n === 1) exV = [CS("(" + rowsX[0].b + ")/(" + rowsX[0].a[0] + ")")];
         else {
-          var A = rowsX, det = "(" + A[0].a[0] + ")*(" + A[1].a[1] + ")-(" + A[0].a[1] + ")*(" + A[1].a[0] + ")";
-          exV = [CS("((" + A[0].b + ")*(" + A[1].a[1] + ")-(" + A[1].b + ")*(" + A[0].a[1] + "))/(" + det + ")"), CS("((" + A[0].a[0] + ")*(" + A[1].b + ")-(" + A[1].a[0] + ")*(" + A[0].b + "))/(" + det + ")")];
+          // numerators and the determinant simplified on their own first (keeps the exact arithmetic small)
+          var A = rowsX, det = CS("(" + A[0].a[0] + ")*(" + A[1].a[1] + ")-(" + A[0].a[1] + ")*(" + A[1].a[0] + ")");
+          var n1 = CS("(" + A[0].b + ")*(" + A[1].a[1] + ")-(" + A[1].b + ")*(" + A[0].a[1] + ")"), n2 = CS("(" + A[0].a[0] + ")*(" + A[1].b + ")-(" + A[1].a[0] + ")*(" + A[0].b + ")");
+          var q2 = function (nm) { try { return CS("(" + nm + ")/(" + det + ")"); } catch (eQ) { return "(" + nm + ")/(" + det + ")"; } };
+          exV = [q2(n1), q2(n2)];
         }
         var okEx = exV.every(function (q, j) { var v9 = DE.ev(q, scope || {}); return q.length < 260 && isFinite(v9) && Math.abs(v9 - cv[j]) <= 1e-9 * (1 + Math.abs(cv[j])); });
         // exact arithmetic (the numeric simplifier would fold √37 into 6.08…)
@@ -26019,7 +26045,7 @@ function MAIN() {
   function sysIntAux(p) {
     var used = JSON.stringify(p), base = !/\bI_\{/.test(used) ? "I" : !/\bJ_\{/.test(used) ? "J" : null;
     if (!base) return p;
-    var nAux = 0, eqs = p.eqs.slice(), ics = p.ics.slice(), changed = false, auxDesc = {};
+    var nAux = 0, eqs = p.eqs.slice(), ics = p.ics.slice(), changed = false, auxDesc = {}, volts = [], volt = null;
     var userFn = {}; ["cart", "threed"].forEach(function (m) { ((S[m] && S[m].rows) || []).forEach(function (r) { if (r.kind === "def" && r.def && r.def.params) userFn[r.def.name] = 1; }); });
     var grp = function (str, i) {   // {…} or one character at i → [text, next]
       if (str[i] === "{") { var dpt = 0; for (var j = i; j < str.length; j++) { if (str[j] === "{") dpt++; else if (str[j] === "}") { dpt--; if (!dpt) return [str.slice(i + 1, j), j + 1]; } } return null; }
@@ -26066,16 +26092,25 @@ function MAIN() {
           var dB = DE.simp(String(math.derivative(math.parse(B), ind)));
           var part = "\\left(" + DE.lat(Bxx) + "\\right)";
           prevB.push({ B: B, nm: nm2 });
-          if (sysZero(dB)) { eqs.push({ name: nm2, order: 1, ind: ind, rhs: part }); break; }
+          if (sysZero(dB)) { eqs.push({ name: nm2, order: 1, ind: ind, rhs: part, aux: true }); break; }
           // ∂ₓ of this kernel is a constant times one already met (e^{λ(x−s)}: itself; sin(x − s) → cos → −sin): close the loop
           var hit = null;
           for (var pb = 0; pb < prevB.length && !hit; pb++) { var lm = lamOf(dB, prevB[pb].B); if (lm !== null) hit = { lam: lm, nm: prevB[pb].nm }; }
-          if (hit) { eqs.push({ name: nm2, order: 1, ind: ind, rhs: part + "+\\left(" + DE.lat(hit.lam) + "\\right)" + hit.nm }); break; }
-          if (depth >= 4) { fail = "This kernel isn\u2019t supported: K(x, s) must lead back to itself under d/dx (e^{\u03BB(x\u2212s)}, sin, cos, sinh of x \u2212 s, polynomials in x)"; return null; }
+          if (hit) { eqs.push({ name: nm2, order: 1, ind: ind, rhs: part + "+\\left(" + DE.lat(hit.lam) + "\\right)" + hit.nm, aux: true }); break; }
+          if (depth >= 4) { volt = { body: bodyL, v: v, ind: ind, lo: loL }; break; }
           var next = sysKeyOf(base, String(++nAux));
-          eqs.push({ name: nm2, order: 1, ind: ind, rhs: part + "+" + next });
+          eqs.push({ name: nm2, order: 1, ind: ind, rhs: part + "+" + next, aux: true });
           ics.push({ name: next, order: 0, at: loL, val: "0" });
           nm2 = next; B = dB;
+        }
+        if (volt) {
+          // no closed loop under d/dx (e^{xs} …): kept as an integral, worked out numerically along the solution
+          eqs = eqs.filter(function (e) { return !(e.aux && e.name.indexOf(base + "_{") === 0 && +e.name.slice(base.length + 2, -1) >= +name.slice(base.length + 2, -1)); });
+          ics = ics.filter(function (c) { return !(c.name.indexOf(base + "_{") === 0 && +c.name.slice(base.length + 2, -1) >= +name.slice(base.length + 2, -1)); });
+          var vl = "\\Xi_{" + (volts.length + 1) + "}";
+          volts.push({ lat: vl, body: volt.body, v: volt.v, ind: volt.ind, lo: volt.lo, src: rhs.slice(i0, endI) });
+          rhs = rhs.slice(0, i0) + "\\left(" + vl + "\\right)" + rhs.slice(endI);
+          volt = null; changed = true; continue;
         }
         ics.push({ name: name, order: 0, at: loL, val: "0" });
         auxDesc[name] = rhs.slice(i0, endI);
@@ -26093,7 +26128,7 @@ function MAIN() {
       eqs[eqs.indexOf(p.eqs[q])] = e2;
     }
     if (!changed) return p;
-    return { eqs: eqs, ics: ics, aux: base, auxDesc: auxDesc };
+    return { eqs: eqs, ics: ics, aux: base, auxDesc: auxDesc, volts: volts };
   }
   function sysParseRow(latex) {
     if (!latex || latex.indexOf("=") < 0) return null;
@@ -26216,7 +26251,7 @@ function MAIN() {
     Object.keys(comp).forEach(function (k) {
       var cs = comp[k], deps = {};
       cs.forEach(function (c) { c.p.eqs.forEach(function (e) { deps[e.name] = 1; }); });
-      if (Object.keys(deps).length < 2) return;
+      if (Object.keys(deps).length < 2 && !cs.some(function (c) { return c.p.volts && c.p.volts.length; })) return;
       var used = []; cs.forEach(function (c) { c.used.forEach(function (u) { if (used.indexOf(u) < 0) used.push(u); }); });
       out.push({ rows: cs.map(function (c) { return c.row; }), parts: cs, used: used,
         key: cs.map(function (c) { return c.row.id + ":" + c.row.latex; }).concat(used.map(function (u) { return "M" + u.id + ":" + u.latex; })).join("|") });
@@ -26236,7 +26271,7 @@ function MAIN() {
     var ind = null;
     eqs.forEach(function (e) { if (e.ind) { if (ind && ind !== e.ind) ind = "?"; else ind = e.ind; } });
     if (ind === "?") return { err: "Use one variable for the derivatives (all d/dt or all d/dx)" };
-    var deps = eqs.map(function (e) { return { lat: e.name, order: e.order, rhs: e.rhs }; });
+    var deps = eqs.map(function (e) { return { lat: e.name, order: e.order, rhs: e.rhs, aux: !!e.aux }; });
     var Z = [], zLat = {};   // internal names Zq<k> (LaTeX input Z_{q<k>}) for everything that isn't a plain letter
     var newZ = function (lat) { var k = Z.length; Z.push(lat); zLat["Zq" + k] = lat; return "Zq" + k; };
     var state = [];
@@ -26313,6 +26348,18 @@ function MAIN() {
       if (tz.err) return { err: tz.err };
       try { F[stIx(di, d.order - 1)] = toMj(tz.l); } catch (eM) { return { err: (eM && eM.message) || "Couldn't read " + texPlain(d.lat) + "\u2032 = \u2026" }; }
     }
+    // Volterra terms (kernels without a closed loop): Ξₖ → voltI(id, t), the kernel compiled over the unknowns at s
+    var hasVolt = false;
+    g.parts.forEach(function (c) { (c.p.volts || []).forEach(function (vt) {
+      var zv = paramZ[vt.lat]; if (!zv) return;
+      var tzK = toZ(vt.body); if (tzK.err) return;
+      var kMj; try { kMj = toMj(tzK.l); } catch (eK) { return; }
+      var id = VOLT.list.length, lo = NaN; try { lo = rnum(math.evaluate(Conv.exprOf(vt.lo).s)); } catch (eLo) { }
+      VOLT.list.push({ K: math.compile(kMj), v: vt.v, ind: ind, lo: lo, z: state.map(function (s0) { return s0.z; }), src: vt.src });
+      var call = "voltI(" + id + "," + ind + ")";
+      for (var fi = 0; fi < F.length; fi++) F[fi] = math.parse(F[fi]).transform(function (q) { return q.type === "SymbolNode" && q.name === zv ? math.parse(call) : q; }).toString();
+      delete paramZ[vt.lat]; hasVolt = true;
+    }); });
     // the letters used
     var sliders = sliderNames(mode, null), stateZ = {}, params = {}, bad = null;
     state.forEach(function (s0) { stateZ[s0.z] = 1; });
@@ -26357,7 +26404,7 @@ function MAIN() {
       params[z] = { lat: lat, mj: z, init: true };
       return z;
     });
-    return { deps: deps, state: state, F: F, ind: ind, t0: t0, X0: X0, params: params, multi: multi ? conds : null, zLat: zLat, general: general, sliders: sliders, isMat: g.parts.some(function (c) { return c.p.mat; }) };
+    return { deps: deps, state: state, F: F, ind: ind, t0: t0, X0: X0, params: params, multi: multi ? conds : null, zLat: zLat, general: general, sliders: sliders, isMat: g.parts.some(function (c) { return c.p.mat; }), volt: hasVolt };
   }
   // Z names → LaTeX (in a LaTeX string), and the shadow solver's x, y → the system's own variable and unknown
   function sysLatFix(l, B, depLat) {
@@ -26516,7 +26563,8 @@ function MAIN() {
   // numeric pieces for drawing: compiled right sides and starting values, parameter lookup
   function sysCompile(B) {
     var cf = function (s) { var nf = null; try { nf = nativeCompile(s); } catch (e) { nf = null; } var mc = math.compile(s); return function (sc) { if (nf) { try { var v = nf(sc); if (typeof v === "number") return v; } catch (e) { } } try { return rnum(mc.evaluate(sc)); } catch (e2) { return NaN; } }; };
-    return { F: B.F.map(cf), X0: B.X0.map(cf), t0: cf(B.t0) };
+    var Fc = B.F.map(cf); if (B.volt) Fc.volt = true;
+    return { F: Fc, X0: B.X0.map(cf), t0: cf(B.t0) };
   }
   function sysEnv(R, scope) {
     var env = {}, B = R.B;
@@ -26531,9 +26579,27 @@ function MAIN() {
     return env;
   }
   // Dormand–Prince 5(4), adaptive: from (t0, X0) toward t1; stops when it leaves the box or stalls
+  var VOLT = { list: [], cur: null };
+  // ∫ from the start to t of K(t, s, unknowns at s) ds, along the solution being integrated (trapezoid over its steps)
+  math.import({ voltI: function (id, t) {
+    var V = VOLT.list[rnum(id)], C = VOLT.cur; t = rnum(t);
+    if (!V || !C) return NaN;
+    var H = C.hist; if (!H.length || Math.abs(H[0].t - V.lo) > 1e-9 * (1 + Math.abs(V.lo))) return NaN;   // the integral must start where the solution does
+    var sc = C.sc, g = function (p) { sc[V.v] = p.t; sc[V.ind] = t; for (var i = 0; i < V.z.length; i++) sc[V.z[i]] = p.X[i]; return rnum(V.K.evaluate(sc)); };
+    var pts = H; if (C.now && C.now.t !== H[H.length - 1].t) pts = H.concat([C.now]);
+    var sum = 0, prev = g(pts[0]), saveT = sc[V.ind];
+    for (var k = 1; k < pts.length; k++) { var cur = g(pts[k]); sum += (pts[k].t - pts[k - 1].t) * (prev + cur) / 2; prev = cur; }
+    sc[V.ind] = saveT;
+    return sum;
+  } }, { override: true });
   function sysRK(Fs, ind, env, t0, X0, t1, opt) {
     var n = X0.length, sc = Object.assign({}, env), out = [{ t: t0, X: X0.slice() }];
-    var f = function (t, X) { sc[ind] = t; for (var i = 0; i < n; i++) sc[opt.z[i]] = X[i]; var d = new Array(n); for (var j = 0; j < n; j++) d[j] = Fs[j](sc); return d; };
+    var VC = Fs.volt ? { hist: out, now: null, sc: Object.assign({}, env) } : null, prevV = VOLT.cur;
+    if (VC) { VOLT.cur = VC; opt = Object.assign({}, opt, { hmax: Math.min(opt.hmax, 0.01), maxSteps: Math.max(opt.maxSteps, 8000) }); }
+    var f = function (t, X) { if (VC) { VC.now = { t: t, X: X }; VOLT.cur = VC; } sc[ind] = t; for (var i = 0; i < n; i++) sc[opt.z[i]] = X[i]; var d = new Array(n); for (var j = 0; j < n; j++) d[j] = Fs[j](sc); return d; };
+    try { return sysRK0(f, n, t0, X0, t1, opt, out); } finally { VOLT.cur = prevV; }
+  }
+  function sysRK0(f, n, t0, X0, t1, opt, out) {
     var dir = t1 >= t0 ? 1 : -1, t = t0, X = X0.slice(), h = dir * Math.min(opt.hmax, Math.abs(t1 - t0) / 50 || opt.hmax), steps = 0, tol = opt.tol || 1e-7;
     var a = [[], [1 / 5], [3 / 40, 9 / 40], [44 / 45, -56 / 15, 32 / 9], [19372 / 6561, -25360 / 2187, 64448 / 6561, -212 / 729], [9017 / 3168, -355 / 33, 46732 / 5247, 49 / 176, -5103 / 18656], [35 / 384, 0, 500 / 1113, 125 / 192, -2187 / 6784, 11 / 84]];
     var cc = [0, 1 / 5, 3 / 10, 4 / 5, 8 / 9, 1, 1], b5 = [35 / 384, 0, 500 / 1113, 125 / 192, -2187 / 6784, 11 / 84, 0], b4 = [5179 / 57600, 0, 7571 / 16695, 393 / 640, -92097 / 339200, 187 / 2100, 1 / 40];
@@ -26905,8 +26971,8 @@ function MAIN() {
     if (B.err) return { err: B.err };
     var R = { B: B, C: sysCompile(B) };
     R.auto = B.F.every(function (f) { return DE.isConstIn(f, B.ind); });
-    R.phase = B.state.length === 2 && B.deps.length === 2;
-    var L = null; try { L = sysLinear(B); } catch (eL) { L = null; }
+    R.phase = B.state.length === 2 && B.deps.length === 2 && !B.deps.some(function (d) { return d.aux; });
+    var L = null; try { L = B.volt ? null : sysLinear(B); } catch (eL) { L = null; }
     R.L = L;
     var ex = null;
     if (L && L.constC) { try { ex = sysExact(B, L, mode); } catch (eX) { ex = null; } }
@@ -26930,7 +26996,7 @@ function MAIN() {
     var namesTxt = B.deps.map(function (d) { return "$" + d.lat + "$"; }).join(", ");
     if (ex) {
       R.ok = sysCheck(B, ex.comps, scope);
-      R.lat = ex.comps.map(function (cp) { return B.deps[cp.di].lat + "\\left(" + B.ind + "\\right)=" + cp.lat; }).join(",\\quad ");
+      R.lat = ex.comps.filter(function (cp) { return !B.deps[cp.di].aux; }).map(function (cp) { return B.deps[cp.di].lat + "\\left(" + B.ind + "\\right)=" + cp.lat; }).join(",\\quad ");
       // the working
       var w = [], n = B.state.length, lam = "\\lambda";
       var stN = B.state.map(function (s0) { return sysStateLat(B.deps[s0.dep].lat, s0.k); });
@@ -26978,9 +27044,11 @@ function MAIN() {
     return R;
   }
   function sysNote(R, row, scope) {
-    var eqn = ""; try { eqn = sysEqNote(R, scope); } catch (e) { eqn = ""; }
+    var hasAux = R.B && R.B.deps.some(function (d) { return d.aux; }), eqn = "";
+    if (!hasAux && !(R.B && R.B.volt)) { try { eqn = sysEqNote(R, scope); } catch (e) { eqn = ""; } }   // equilibria of the enlarged system mean little for an integral equation
     R._eqNote = eqn;
-    var view = R.phase && row.style && row.style.sysView === "t" ? "each unknown drawn against $" + R.B.ind + "$" : R.view;
+    var vis = R.B ? R.B.deps.filter(function (d) { return !d.aux; }) : [];
+    var view = R.phase && row.style && row.style.sysView === "t" ? "each unknown drawn against $" + R.B.ind + "$" : (vis.length === 1 && !R.phase ? "$" + texPlain(vis[0].lat) + "$ drawn against $" + R.B.ind + "$" : R.view);
     return R.baseNote + (eqn ? " · " + eqn : "") + " · " + view;
   }
   function sysApply(g, R, mode, cur) {
@@ -26997,7 +27065,7 @@ function MAIN() {
       }
       if (r === lead) {
         r.kind = "plot"; r.sub = "system"; r._sys = R; r.compiled = { evaluate: function () { return NaN; } }; r.bank = [];
-        r.odeLatex = R.lat || (R.B.deps.map(function (d) { return d.lat + "\\left(" + R.B.ind + "\\right)"; }).join(",\\ ") + ":\\ \\text{numerical solution}"); r.odeWork = R.work || null; r.isOdeSolved = true; r.odeOK = !!R.ok;
+        r.odeLatex = R.lat || (R.B.deps.filter(function (d) { return !d.aux; }).map(function (d) { return d.lat + "\\left(" + R.B.ind + "\\right)"; }).join(",\\ ") + ":\\ \\text{numerical solution}"); r.odeWork = R.work || null; r.isOdeSolved = true; r.odeOK = !!R.ok;
         var vs = Object.keys(R.B.params).map(function (z) { return R.B.params[z].mj; });
         g.used.forEach(function (u) { if (u.ldef && u.ldef.name) vs.push(u.ldef.name); });
         r.vars = new Set(vs);
@@ -27005,6 +27073,8 @@ function MAIN() {
         r.odeNote = sysNote(R, r, makeScope(mode));
         var auxD = []; g.parts.forEach(function (c) { if (c.p && c.p.auxDesc) Object.keys(c.p.auxDesc).forEach(function (k) { auxD.push("$" + k + " = " + c.p.auxDesc[k] + "$"); }); });
         if (auxD.length) r.odeNote = "the integral" + (auxD.length > 1 ? "s are" : " is") + " a new unknown, differentiated: " + auxD.join(", ") + " · " + r.odeNote;
+        var vD = []; g.parts.forEach(function (c) { (c.p && c.p.volts || []).forEach(function (vt) { vD.push("$" + vt.src + "$"); }); });
+        if (vD.length) r.odeNote = vD.join(", ") + ": its kernel doesn\u2019t come back to itself under $\\frac{d}{d" + R.B.ind + "}$, so no differential equation replaces it; it is worked out numerically along the solution (trapezoid rule over the solver\u2019s steps, at most 0.01 apart) · " + r.odeNote.replace(/^nonlinear: /, "");
       } else {
         r.kind = "odeinfo"; r.vars = new Set();
         var mine = [];
@@ -37082,6 +37152,7 @@ function MAIN() {
       }
       var pal = ["#c74440", "#2d70b3", "#388c46", "#6042a6", "#fa7e19", "#000000"].filter(function (c) { return c.toLowerCase() !== String(row.color).toLowerCase(); });
       B.deps.forEach(function (d, di) {
+        if (d.aux) return;   // an integral turned into an unknown: part of the working, not drawn
         strokeStyleFor(row, 0);
         var col = di === 0 ? row.color : pal[(di - 1) % pal.length];
         ctx.strokeStyle = col;
@@ -37092,6 +37163,7 @@ function MAIN() {
       });
       ctx.globalAlpha = 1;
       B.deps.forEach(function (d, di) {
+        if (d.aux) return;
         var col = di === 0 ? row.color : pal[(di - 1) % pal.length];
         ctx.beginPath(); ctx.arc(sx(t0), sy(X0[d.si]), 4, 0, 6.283185307179586); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = TH().ring; ctx.setLineDash([]); ctx.stroke();
       });
