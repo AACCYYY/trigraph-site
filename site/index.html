@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.2</span>
     </div>
   </header>
 
@@ -6018,6 +6018,11 @@ function MAIN() {
         if (e >= 0) { for (k = 0; k < e; k++) r2 = fMul(r2, base); }
         else { for (k = 0; k < -e; k++) r2 = fMul(r2, base); r2 = fDiv(FR(1, 1), r2); }
         return nNum(r2);
+      }
+      // (√q)^(2k) = q^k for a number q ≥ 0
+      if (a5.t === "fn" && a5.n === "sqrt" && b5.t === "num" && b5.v.d === 1 && b5.v.n % 2 === 0 && b5.v.n > 0) {
+        var inS = casSimp(a5.a);
+        if (inS.t === "num" && inS.v.n >= 0) return casSimp({ t: "pow", a: inS, b: nInt(b5.v.n / 2) });
       }
       return { t: "pow", a: a5, b: b5 };
     }
@@ -13531,10 +13536,10 @@ function MAIN() {
         return;
       }
     }
-    if (mode === "cart") {   // a system of ODEs (x′ = …, y′ = … on one line or several)
+    if (mode === "cart" || mode === "threed") {   // a system of ODEs (x′ = …, y′ = … on one line or several); in 3D: its trajectory
       var sysDone = false;
       try { sysDone = sysHook(row, mode); } catch (eSy) { sysDone = false; }
-      if (sysDone) { syncRowUI(row, mode); if (prevProvide) revalidateMode(mode, row, null); S.cart.dirty = true; return; }
+      if (sysDone) { syncRowUI(row, mode); if (prevProvide) revalidateMode(mode, row, null); S.cart.dirty = true; if (mode === "threed") { S.threed.dirtyData = true; S.threed.dirtyDraw = true; } return; }
     }
     if (mode === "cart") {   // M dx + N dy = 0
       var mnDone = false;
@@ -19885,6 +19890,7 @@ function MAIN() {
     function simp(s) {
       deWork((s && s.length) || 0);
       if (s.length > 700) return s;
+      s = s.replace(/sqrt\((\d+(?:\.\d+)?)\)\s*\^\s*2(?![\d.])/g, "($1)");   // (√3)² = 3
       // a rational expression (no functions): math.rationalize expands and collects (x² − 2(x²/2 − x) → 2x)
       if (!/[a-zA-Z]\(/.test(s) && (s.match(/\b[a-zA-Z_]\w*\b/g) || []).filter(function (v, i, A) { return A.indexOf(v) === i; }).length <= 3) { try { var rz = str(M.rationalize(s)); if (rz.length < s.length && !/\d\.\d{6,}/.test(rz)) s = rz; } catch (eRz) { } }
       // (math.simplify folds √2 into 1.414…: a simplification that brings in a long decimal is refused)
@@ -25919,6 +25925,11 @@ function MAIN() {
       if (c.p.eqs.length) return;   // a line of conditions joins the system its unknowns belong to
       c.p.ics.forEach(function (e) { var j = only(e.name); if (j >= 0) { var ra = find(j); par[find(i)] = ra; } });
     });
+    // 3D tab: separate lines (x′ = …, y′ = …, z′ = …) make one curve in space, up to three unknowns
+    if (mode === "threed") cand.forEach(function (c, i) { cand.forEach(function (c2, j) {
+      if (j <= i || find(i) === find(j) || !c.p.eqs.length || !c2.p.eqs.length) return;
+      if (Object.keys(dset[find(i)]).length + Object.keys(dset[find(j)]).length <= 3) uni(j, i);
+    }); });
     var comp = {};
     cand.forEach(function (c, i) { var k = find(i); (comp[k] = comp[k] || []).push(c); });
     var out = [];
@@ -26200,7 +26211,7 @@ function MAIN() {
       var icsL = []; for (var k6 = 0; k6 < n; k6++) icsL.push(y + sysPrimes(k6) + "\\left(" + t0lat + "\\right)=" + sysLatOf(Xd[k6][si]));
       var lat = lhs + "=" + rhs + "," + icsL.join(",");
       var sh = { id: "sys" + (++SYS.n), latex: lat, type: "expr", style: {}, on: true };
-      try { parseRow(sh, mode, true); } catch (eSh) { }
+      try { parseRow(sh, "cart", true); } catch (eSh) { }   // the scalar equation y(x), whichever tab the system is on
       if (!(sh.kind === "def" && sh.odeLatex && !sh.err && sh.s)) { allOK = false; comps.push(null); return; }
       if (sh._odeTmpL) sh._odeTmpL.forEach(function (q) { if (tmpL.indexOf(q) < 0) tmpL.push(q); });
       (sh._odeFree || []).forEach(function (q) { if (freeL.indexOf(q) < 0) freeL.push(q); });
@@ -26427,6 +26438,7 @@ function MAIN() {
       var letters = Object.keys(B.params).some(function (z) { return !B.params[z].init; });
       if (!eqTxt) return n === 2 ? "" + cl.text + (letters ? " (at the current values)" : "") : "";
       if (!auto) return n === 2 ? "without the forcing: " + cl.text + (letters ? " (at the current values)" : "") : "";
+      if (!/^equilibrium/.test(eqTxt)) return eqTxt + "; linearized: " + cl.text + (letters ? " (at the current values)" : "");
       return eqTxt + (n === 2 ? ": " + cl.text + " ($\\operatorname{tr}A=" + sysFmt(cl.tr) + "$, $\\det A=" + sysFmt(cl.det) + "$)" : " is " + cl.text) + (letters ? " (at the current values)" : "");
     }
     if (n === 2 && R.auto) {
@@ -26720,19 +26732,107 @@ function MAIN() {
   }
   // a row that is (or was) part of a system: parse it as part of its system
   function sysHook(row, mode) {
-    if (mode !== "cart" || SYS.busy === row) return false;
+    if ((mode !== "cart" && mode !== "threed") || SYS.busy === row) return false;
     var p = sysParseRow(row.latex);
     if (!p && !row._sysKey) return false;
     var gs = sysGroups(mode), g = gs.filter(function (q) { return q.rows.indexOf(row) >= 0; })[0];
     var oldKey = row._sysKey;
-    if (!g) { if (oldKey) { row._sysKey = null; row._sys = null; sysRefreshSoon(mode); } return p ? sysSingle(row, mode, p) : false; }
+    if (!g) { if (oldKey) { row._sysKey = null; row._sys = null; sysRefreshSoon(mode); } return p && mode === "cart" ? sysSingle(row, mode, p) : false; }
     var ck = g.key + "#" + Array.from(sliderNames(mode, null)).sort().join(",");
     var R = SYS.cache[ck];
     if (!R) { try { R = sysSolve(g, mode); } catch (eS) { R = { err: "Couldn't solve this system: " + ((eS && eS.message) || eS) }; } SYS.cache[ck] = R; var ks = Object.keys(SYS.cache); if (ks.length > 40) delete SYS.cache[ks[0]]; }
     sysApply(g, R, mode, row);
+    if (mode === "threed") sys3Curve(g, R, mode);
     if (oldKey && oldKey !== g.key) sysRefreshSoon(mode);
     return true;
   }
+  // 3D tab: the system's solution as a space curve — (u, v, w)(t) for three unknowns, (u(t), v(t), t) for two —
+  // a curve in t like any (f(t), g(t), h(t)) row, so its t range, colour and hover work as usual
+  var SYS3 = [];
+  function sys3Curve(g, R, mode) {
+    var lead = g.rows[0];
+    if (R.err) return;
+    var B = R.B, nd = B.deps.length;
+    if (nd < 2 || nd > 3) { lead.kind = "err"; lead.err = "The 3D tab draws systems of two or three unknowns (as a curve in space); this one has " + nd + " — use the 2D tab"; lead._sys = null; return; }
+    var idx = B.deps.map(function (d, di) { var k = -1; B.state.forEach(function (s0, si) { if (s0.dep === di && s0.k === 0 && k < 0) k = si; }); return k; });
+    if (idx.some(function (k) { return k < 0; })) return;
+    var sl = Object.keys(B.params).filter(function (z) { return B.sliders.has(B.params[z].mj); }).map(function (z) { return B.params[z].mj; });
+    sl = sl.filter(function (v, i) { return sl.indexOf(v) === i; });
+    var base = makeScope(mode), fnScope = {}; Object.keys(base).forEach(function (k) { if (typeof base[k] === "function") fnScope[k] = base[k]; });
+    var T = { R: R, idx: idx, sl: sl, fn: fnScope, key: null, fwd: null, back: null, t0: 0, ok: true };
+    var id = SYS3.length; SYS3.push(T);
+    var env0 = sys3Env(T, sl.map(function (v) { var q = base[v]; return typeof q === "number" ? q : 1; }));
+    var t0 = env0 ? env0.t0 : 0;
+    var arg = sl.length ? "," + sl.join(",") : "";
+    var comp = function (k) { return "sysTr(" + id + "," + k + ",t" + arg + ")"; };
+    lead.s = "vec3(" + comp(0) + "," + comp(1) + "," + (nd === 3 ? comp(2) : "t") + ")";
+    lead.compiled = math.compile(lead.s);
+    lead.kind = "plot"; lead.sub = "vec"; lead.vecDep = true; lead.vars = new Set(["t"].concat(sl));
+    var span = nd === 3 ? 30 : 10;
+    if (!lead.pdomain || lead._sys3Auto) { lead.pdomain = { t0: t0, t1: t0 + span }; lead._sys3Auto = true; }
+    var names = B.deps.map(function (d) { return d.lat; });
+    lead.odeNote = (lead.odeNote ? lead.odeNote.replace(/ · (phase plane|each unknown drawn)[^·]*$/, "").replace(/, with a few other trajectories for the phase portrait/, "").replace(/ · [^·]*nullclines?[^·]*/g, "") + " · " : "") + "drawn as the curve $\\left(" + (nd === 3 ? names.join(",") : names.join(",") + "," + B.ind) + "\\right)$ for $" + B.ind + "$ in the range under the row";
+    // enough samples for a long trajectory (Hermite interpolation between the solver's steps makes each cheap)
+    lead.nSamp = Math.max(400, Math.min(8000, Math.round(200 * Math.abs(lead.pdomain.t1 - lead.pdomain.t0))));
+    // the first time: zoom so the whole curve is in the box
+    var fitKey = g.key;
+    if (lead._sys3Fit !== fitKey) {
+      lead._sys3Fit = fitKey;
+      var sc = makeScope(mode), mx = 0;
+      for (var q = 0; q <= 400; q++) {
+        sc.t = lead.pdomain.t0 + (q / 400) * (lead.pdomain.t1 - lead.pdomain.t0);
+        var v = null; try { v = lead.compiled.evaluate(sc); } catch (eV) { v = null; }
+        if (v && v.v) v.v.forEach(function (c) { c = rnum(c); if (isFinite(c) && Math.abs(c) < 1e6) mx = Math.max(mx, Math.abs(c)); });
+      }
+      if (mx > 0 && (mx > S.threed.r || mx < S.threed.r / 4)) {
+        var nice = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 40, 50, 60].filter(function (v2) { return v2 >= mx * 1.02; })[0] || 60;
+        S.threed.r = nice; S.threed.panX = 0; S.threed.panY = 0;
+        try { var dLb = document.querySelector("#tdDomain b"); if (dLb) dLb.textContent = "\u00B1" + nice; } catch (eL) { }
+      }
+    }
+    S.threed.dirtyData = true; S.threed.dirtyDraw = true;
+    try { syncRowUI(lead, mode); } catch (eSU) { }
+  }
+  // the solution for the letters' values: integrated from the start once, then extended as far as asked (both ways)
+  function sys3Env(T, vals) {
+    var key = vals.join(","); if (T.key === key && T.env) return T.env;
+    var R = T.R, sc = Object.assign({}, T.fn); T.sl.forEach(function (v, i) { sc[v] = vals[i]; });
+    var env = sysEnv(R, sc), X0 = R.C.X0.map(function (f) { return f(env); }), t0 = R.C.t0(env);
+    if (R.shoot) X0 = sysShoot(R, env);
+    T.key = key; T.env = null;
+    if (!X0 || !isFinite(t0) || !X0.every(isFinite)) return null;
+    T.env = { env: env, t0: t0, fwd: [{ t: t0, X: X0.slice() }], back: [{ t: t0, X: X0.slice() }], doneF: false, doneB: false };
+    return T.env;
+  }
+  function sys3At(T, E, t, k) {
+    var fwd = t >= E.t0, arr = fwd ? E.fwd : E.back, R = T.R;
+    var far = function () { return arr[arr.length - 1].t; };
+    while ((fwd ? far() < t : far() > t) && !(fwd ? E.doneF : E.doneB) && arr.length < 2e5) {
+      var last = arr[arr.length - 1], goal = last.t + (fwd ? 10 : -10);
+      var seg = sysRK(R.C.F, R.B.ind, E.env, last.t, last.X, goal, { z: R.B.state.map(function (s0) { return s0.z; }), hmax: 0.02, maxSteps: 20000, tol: 1e-10, bound: 1e8 });
+      if (seg.length < 2 || Math.abs(seg[seg.length - 1].t - goal) > 1e-9) { if (fwd) E.doneF = true; else E.doneB = true; }
+      for (var i = 1; i < seg.length; i++) arr.push(seg[i]);
+      if (seg.length < 2) break;
+    }
+    // binary search, then cubic Hermite with the slopes from the equations
+    var lo = 0, hi = arr.length - 1;
+    if (fwd ? t > arr[hi].t : t < arr[hi].t) return NaN;
+    while (hi - lo > 1) { var m = (lo + hi) >> 1; if (fwd ? arr[m].t <= t : arr[m].t >= t) lo = m; else hi = m; }
+    var a = arr[lo], b = arr[Math.min(hi, arr.length - 1)], si = T.idx[k];
+    if (a === b || a.t === b.t) return a.X[si];
+    if (!a.d) a.d = sys3F(T, E, a); if (!b.d) b.d = sys3F(T, E, b);
+    var h = b.t - a.t, s = (t - a.t) / h, s2 = s * s, s3 = s2 * s;
+    return (2 * s3 - 3 * s2 + 1) * a.X[si] + (s3 - 2 * s2 + s) * h * a.d[si] + (-2 * s3 + 3 * s2) * b.X[si] + (s3 - s2) * h * b.d[si];
+  }
+  function sys3F(T, E, p) {
+    var B = T.R.B, sc = Object.assign({}, E.env); sc[B.ind] = p.t; B.state.forEach(function (s0, i) { sc[s0.z] = p.X[i]; });
+    return T.R.C.F.map(function (f) { return rnum(f(sc)); });
+  }
+  math.import({ sysTr: function () {
+    var a = Array.prototype.slice.call(arguments).map(rnum), T = SYS3[a[0]]; if (!T) return NaN;
+    var E = sys3Env(T, a.slice(3)); if (!E) return NaN;
+    return sys3At(T, E, a[2], a[1]);
+  } }, { override: true });
   // one equation for an unknown other than y (z′ = z, x′ = −x, θ″ = −θ): solved as y(x) by the scalar solver, shown in its own names
   function sysSingle(row, mode, p) {
     if (p.eqs.length !== 1 || p.eqs[0].ind === "x") return false;
@@ -26781,7 +26881,7 @@ function MAIN() {
   function sysRefreshSoon(mode) { clearTimeout(SYS.refreshT); SYS.refreshT = setTimeout(function () { sysRefresh(mode); }, 0); }
   // rows whose system changed (a line deleted, edited away, a matrix edited): parsed again
   function sysRefresh(mode) {
-    if (mode !== "cart" || SYS.inRefresh) return;
+    if ((mode !== "cart" && mode !== "threed") || SYS.inRefresh) return;
     var rows = S[mode].rows, any = rows.some(function (r) { return r._sysKey; });
     if (!any) return;
     SYS.inRefresh = true;
@@ -32558,6 +32658,7 @@ function MAIN() {
       if (isFinite(v0)) { row.pdomain.t0 = v0; row.pdomain.s0 = a.value; }
       if (isFinite(v1)) { row.pdomain.t1 = v1; row.pdomain.s1 = b.value; }
       if (row.pdomain.t1 === row.pdomain.t0) row.pdomain.t1 = row.pdomain.t0 + 1;
+      if (row._sys3Auto) { row._sys3Auto = false; row.nSamp = Math.max(400, Math.min(8000, Math.round(200 * Math.abs(row.pdomain.t1 - row.pdomain.t0)))); }
       markDirty(mode, false);
       if (commit) pushUndo();
     }
@@ -39889,8 +39990,9 @@ function MAIN() {
       var pts = [], curves = null;
       if (row.vecDep) {
         var t0 = row.pdomain.t0, t1 = row.pdomain.t1;
-        for (var k9 = 0; k9 <= 140; k9++) {
-          sc3.t = t0 + (k9 / 140) * (t1 - t0);
+        var nS = row.nSamp || 140;
+        for (var k9 = 0; k9 <= nS; k9++) {
+          sc3.t = t0 + (k9 / nS) * (t1 - t0);
           var v = evalAt(row, sc3);
           var vl = Array.isArray(v) ? flat1(v, []) : v && v.isMatrix ? flat1(v.toArray(), []) : null;
           if (vl) {   // a list in it (n = [0, 1, …]): one arrow / curve per entry
@@ -40758,13 +40860,15 @@ function MAIN() {
     });
 
     var dEl = document.getElementById("tdDomain");
+    var TD_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20, 30, 40, 50, 60];
     dEl.querySelector(".dminus").addEventListener("click", function () {
-      S.threed.r = clamp(S.threed.r - 1, 1, 12);
+      var lower = TD_STEPS.filter(function (q) { return q < S.threed.r - 1e-9; });
+      S.threed.r = lower.length ? lower[lower.length - 1] : 1;
       dEl.querySelector("b").textContent = "\u00B1" + S.threed.r;
       S.threed.dirtyData = true;
     });
     dEl.querySelector(".dplus").addEventListener("click", function () {
-      S.threed.r = clamp(S.threed.r + 1, 1, 12);
+      S.threed.r = TD_STEPS.filter(function (q) { return q > S.threed.r + 1e-9; })[0] || 60;
       dEl.querySelector("b").textContent = "\u00B1" + S.threed.r;
       S.threed.dirtyData = true;
     });
@@ -41484,6 +41588,7 @@ function MAIN() {
       { n: "Coupled springs", d: "second-order system, each unknown against t", m: "cart", r: ["x''=-2x+y,y''=x-2y,x\\left(0\\right)=1,x'\\left(0\\right)=0,y\\left(0\\right)=0,y'\\left(0\\right)=0"] },
       { n: "Heat equation", d: "Fourier sine series on a rod with cold ends", m: "threed", r: ["u_{t}=u_{xx},u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0,u\\left(x,0\\right)=x\\left(\\pi-x\\right)"] },
       { n: "Wave equation", d: "a vibrating string with fixed ends", m: "threed", r: ["u_{tt}=u_{xx},u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0,u\\left(x,0\\right)=\\sin\\left(x\\right),u_{t}\\left(x,0\\right)=0"] },
+      { n: "Lorenz attractor", d: "a system of three unknowns, drawn as a curve in space", m: "threed", r: ["x'=10\\left(y-x\\right),x\\left(0\\right)=1", "y'=x\\left(28-z\\right)-y,y\\left(0\\right)=1", "z'=xy-\\frac{8}{3}z,z\\left(0\\right)=1"] },
       { n: "Laplace equation", d: "steady temperature in a square, one warm side", m: "threed", r: ["u_{xx}+u_{yy}=0,u\\left(0,y\\right)=0,u\\left(1,y\\right)=0,u\\left(x,0\\right)=0,u\\left(x,1\\right)=x\\left(1-x\\right)"] }
     ]},
     { cat: "3D and complex", items: [
