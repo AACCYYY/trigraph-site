@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.3</span>
     </div>
   </header>
 
@@ -13858,6 +13858,8 @@ function MAIN() {
         }
       }
       else if (res.kind === "odesolve") {
+        if (res.bank && /\bnsum\(/.test(res.s || "")) { var exS = expandNsum(res.s, res.bank); if (exS) res.s = exS; }
+        if (res.bank && /\bnint\(/.test(res.s || "")) { var exI = constNint(res.s, res.bank); if (exI) res.s = exI; }
         row.odeDep = res.dep; row.odeIndep = res.indep;
         var constName = row.odeConst || pickOdeConst(mode, row, res.dep, res.indep);
         var astR = null;
@@ -20804,6 +20806,7 @@ function MAIN() {
       var r = ratStr(v); if (r === null) return null;
       var fr = M.fraction(v), n = Number(fr.n), d = Number(fr.d), sn = Math.round(Math.sqrt(n)), sd = Math.round(Math.sqrt(d));
       if (sn * sn === n && sd * sd === d) return sd === 1 ? String(sn) : "(" + sn + "/" + sd + ")";
+      if (sd * sd === d && d > 1) return "(sqrt(" + n + ")/" + sd + ")";   // √(37/36) = √37/6
       return "sqrt(" + r + ")";
     }
     function guessY1(p, q, x) {
@@ -21006,9 +21009,44 @@ function MAIN() {
     return l.replace(/(^|[^a-zA-Z\\_^])([a-zA-Z])(?=\\left\()/g, function (m, pre, L) { return fns[L] || L === dep ? m : pre + L + "\\cdot "; });
   }
   function deLooksODE(l) { return /\\frac\{d|'|\\prime/.test(l || ""); }
+  // a number the solver found numerically, recognised as (p/q)·√k (k square-free ≤ 50, q ≤ 200), so 0.7071… shows as √2/2
+  function deSurd(v) {
+    if (!isFinite(v) || v === 0) return null;
+    var av = Math.abs(v), sg = v < 0 ? "-" : "";
+    for (var k = 2; k <= 50; k++) {
+      if ([4, 8, 9, 12, 16, 18, 20, 24, 25, 27, 28, 32, 36, 40, 44, 45, 48, 49, 50].indexOf(k) >= 0) continue;
+      var r = av / Math.sqrt(k);
+      for (var q = 1; q <= 200; q++) { var p = Math.round(r * q); if (p > 0 && p <= 10000 && Math.abs(p / q - r) <= 1e-11 * (1 + r)) { var g = (function gcd(a, b) { return b ? gcd(b, a % b) : a; })(p, q); p /= g; q /= g; return sg + (p === 1 ? "" : p + "*") + "sqrt(" + k + ")" + (q === 1 ? "" : "/" + q); } }
+    }
+    return null;
+  }
+  // (p + m√k)/q, q ≤ 24, k square-free ≤ 400: the roots of a quadratic with whole/fractional coefficients
+  function deSurd2(v) {
+    if (!isFinite(v)) return null;
+    var sqf = function (k) { for (var d = 2; d * d <= k; d++) if (k % (d * d) === 0) return false; return true; };
+    for (var q = 1; q <= 120; q++) {
+      var x = v * q;
+      for (var k = 2; k <= (q <= 24 ? 400 : 120); k++) {
+        if (!sqf(k)) continue;
+        var rk = Math.sqrt(k);
+        for (var m = -24; m <= 24; m++) {
+          if (!m) continue;
+          var p = Math.round(x - m * rk);
+          if (Math.abs(x - p - m * rk) <= 1e-9 * (1 + Math.abs(x))) {
+            var g = (function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); return b ? gcd(b, a % b) : a; })((function gcd2(a, b) { a = Math.abs(a); b = Math.abs(b); return b ? gcd2(b, a % b) : a; })(p, m), q);
+            p /= g; var mm = m / g, qq = q / g;
+            var num = (p ? p + (mm > 0 ? "+" : "-") : (mm < 0 ? "-" : "")) + (Math.abs(mm) === 1 ? "" : Math.abs(mm) + "*") + "sqrt(" + k + ")";
+            return qq === 1 ? num : "(" + num + ")/" + qq;
+          }
+        }
+      }
+    }
+    return null;
+  }
   function deFmtConst(v) {
     if (!isFinite(v)) return null;
     try { var fr = math.fraction(v); if (Math.abs(Number(fr.n) / Number(fr.d) * fr.s - v) <= 1e-10 * (1 + Math.abs(v)) && Number(fr.d) <= 1000) return (fr.s < 0 ? "-" : "") + (Number(fr.d) === 1 ? String(fr.n) : "(" + fr.n + "/" + fr.d + ")"); } catch (e) { }
+    var su = deSurd(v); if (su) return "(" + su + ")";
     return String(+v.toPrecision(12));
   }
   // initial conditions y⁽ᵏ⁾(x₀) = v: Newton on the constants (one step when they enter linearly)
@@ -21035,8 +21073,39 @@ function MAIN() {
     var r3 = res(cv);
     if (!r3.every(function (q) { return Math.abs(q) < 1e-8; })) return { err: "no constants satisfy these conditions" };
     var vals = cv.map(deFmtConst), m = {};
+    // the constants enter linearly (they do for every linear equation): solve for them exactly (Cramer), so
+    // e^{(1/6 ± √37/6)x} gets C = 1/2 + √37/74 instead of 0.5822; kept only if it matches the numbers found
+    if (n <= 2 && vals.some(function (q) { return !/^\(?-?\d+(\/\d+)?\)?$/.test(q); })) {
+      try {
+        var CS = function (q) { var o9 = astToJs(casSimp(casParse(q))); if (!o9) throw 0; return o9; };
+        var zero = {}; consts.forEach(function (cn) { zero[cn] = "0"; });
+        var rowsX = ics.map(function (q, i) {
+          var xs = Conv.exprOf(q.x0).s, vs = Conv.exprOf(q.v).s, si = {}; si[x] = "(" + xs + ")";
+          var e = DE.sub(conds[i].d, si), e0 = CS(DE.sub(e, zero));
+          return { a: consts.map(function (cn) { var o = Object.assign({}, zero); o[cn] = "1"; return CS("(" + DE.sub(e, o) + ")-(" + e0 + ")"); }), b: CS("(" + vs + ")-(" + e0 + ")") };
+        });
+        var exV = null;
+        if (n === 1) exV = [CS("(" + rowsX[0].b + ")/(" + rowsX[0].a[0] + ")")];
+        else {
+          var A = rowsX, det = "(" + A[0].a[0] + ")*(" + A[1].a[1] + ")-(" + A[0].a[1] + ")*(" + A[1].a[0] + ")";
+          exV = [CS("((" + A[0].b + ")*(" + A[1].a[1] + ")-(" + A[1].b + ")*(" + A[0].a[1] + "))/(" + det + ")"), CS("((" + A[0].a[0] + ")*(" + A[1].b + ")-(" + A[1].a[0] + ")*(" + A[0].b + "))/(" + det + ")")];
+        }
+        var okEx = exV.every(function (q, j) { var v9 = DE.ev(q, scope || {}); return q.length < 260 && isFinite(v9) && Math.abs(v9 - cv[j]) <= 1e-9 * (1 + Math.abs(cv[j])); });
+        // exact arithmetic (the numeric simplifier would fold √37 into 6.08…)
+        var casOf = function (q) { try { var a9 = casSimp(casParse(q)); var j9 = astToJs(a9); return j9 && j9.length < 260 ? j9 : null; } catch (eC) { return null; } };
+        var exC = exV.map(casOf);
+        if (exC.every(Boolean) && exC.every(function (q, j) { var v9 = DE.ev(q, scope || {}); return isFinite(v9) && Math.abs(v9 - cv[j]) <= 1e-9 * (1 + Math.abs(cv[j])); })) exV = exC;
+        if (okEx) vals = exV.map(function (q) { return "(" + q + ")"; });
+      } catch (eX) {
+        // too big to do exactly: recognise each constant as (p + m√k)/q instead, when every one is
+        var su = cv.map(function (v) { return deSurd(v) || deSurd2(v); });
+        if (su.every(Boolean)) vals = su.map(function (q) { return "(" + q + ")"; });
+      }
+    }
     consts.forEach(function (cn, j) { m[cn] = vals[j]; });
-    return { y: DE.simp(DE.sub(ys, m)), vals: consts.map(function (cn, j) { return cn + " = " + vals[j]; }) };
+    var yIC = DE.sub(ys, m), yS = null;
+    if (vals.some(function (q) { return /sqrt|pi|e\b/.test(q); })) { try { yS = astToJs(casTidyDist(casSimp(casParse(yIC)))); } catch (eY) { yS = null; } }
+    return { y: yS || DE.simp(yIC), vals: consts.map(function (cn, j) { return cn + " = " + (/^\(.*\)$/.test(vals[j]) && !/^\(?-?\d+(\/\d+)?\)?$/.test(vals[j]) ? texPlain(DE.lat(vals[j])) || vals[j] : vals[j]); }) };
   }
   // values to graph the free constants with: 1, unless the solution is then undefined on the whole view (y = ln(−1/(eˣ + C)) needs C < 0)
   function deDefaultsText(names, d) {
@@ -21767,7 +21836,7 @@ function MAIN() {
     var cl = [];
     R.forEach(function (z) { var g = cl.filter(function (c) { return Math.hypot(c.z.re - z.re, c.z.im - z.im) < 1e-5; })[0]; if (g) { g.m++; g.s.re += z.re; g.s.im += z.im; } else cl.push({ z: z, m: 1, s: C(z.re, z.im) }); });
     cl.forEach(function (c) { c.z = C(c.s.re / c.m, c.s.im / c.m); if (Math.abs(c.z.im) < 1e-9) c.z.im = 0; });
-    var fmt = function (v) { var r = +v.toPrecision(12); return String(Math.abs(r) < 1e-13 ? 0 : r); };
+    var fmt = function (v) { var r = +v.toPrecision(12); if (Math.abs(r) < 1e-13) return "0"; if (Math.abs(r - Math.round(r)) < 1e-12) return String(Math.round(r)); var su = deSurd(v) || deSurd2(v); return su ? "(" + su + ")" : String(r); };
     var used = 0, parts = [];
     cl.forEach(function (c) {
       if (c.z.im < 0) return;
@@ -25908,6 +25977,124 @@ function MAIN() {
     if (!m || !sysOKName(m[1]) || /^[tx]$/.test(m[5]) || /\\left\(|,/.test(m[5])) return null;
     return { name: sysKeyOf(m[1], m[2] || m[3]), order: m[4].length, at: m[5] };
   }
+  // an integral of the unknowns up to the variable, ∫ₐˣ K(x, s)·y(s) ds, inside a differential equation: a new unknown
+  // I(x) for it, with I(a) = 0 and I′ = K(x, x)·y(x) + ∫ₐˣ ∂ₓK·y ds — the last part is λI when ∂ₓK = λK (e^{λ(x−s)}),
+  // nothing when K doesn't involve x, and another such unknown otherwise (K a polynomial in x: (x − s)y(s) …)
+  // Σ_{k=a}^{b} with whole-number limits (at most 200 terms), written out term by term, so the solvers see a plain
+  // expression; nested sums inside a term are written out too. null when a limit isn't a whole number.
+  // ∫ₐᵇ f(s) ds with number limits and only s inside: its value (Gauss–Kronrod-like adaptive Simpson), written exactly
+  // when it is a fraction or (p/q)√k
+  function constNint(str, bank) {
+    var guard = 0;
+    while (/\bnint\(/.test(str) && guard++ < 20) {
+      var m = /nint\((\d+),"(\w+)",\(([^()]*)\),\(([^()]*)\)\)/.exec(str); if (!m) return null;
+      var a, b; try { a = rnum(math.evaluate(m[3])); b = rnum(math.evaluate(m[4])); } catch (e) { return null; }
+      var body = bank[+m[1]]; if (body == null || !isFinite(a) || !isFinite(b)) return null;
+      var vs = []; try { math.parse(body).traverse(function (q) { if (q.type === "SymbolNode") vs.push(q.name); }); } catch (e1) { return null; }
+      if (vs.some(function (q) { return q !== m[2] && q !== "pi" && q !== "e"; })) return null;
+      var f = math.compile(body), F = function (x) { var sc = {}; sc[m[2]] = x; return rnum(f.evaluate(sc)); };
+      var simp = function (l, r, fl, fm, fr, w, d) { var mm = (l + r) / 2, lm = (l + mm) / 2, rm = (mm + r) / 2, flm = F(lm), frm = F(rm), L = (mm - l) / 6 * (fl + 4 * flm + fm), R = (r - mm) / 6 * (fm + 4 * frm + fr); if (d > 40 || Math.abs(L + R - w) < 1e-13 * (1 + Math.abs(L + R))) return L + R + (L + R - w) / 15; return simp(l, mm, fl, flm, fm, L, d + 1) + simp(mm, r, fm, frm, fr, R, d + 1); };
+      var fa = F(a), fb = F(b), fmid = F((a + b) / 2), val = simp(a, b, fa, fmid, fb, (b - a) / 6 * (fa + 4 * fmid + fb), 0);
+      if (!isFinite(val)) return null;
+      str = str.slice(0, m.index) + "(" + (deFmtConst(val) || String(val)) + ")" + str.slice(m.index + m[0].length);
+    }
+    return /\bnint\(/.test(str) ? null : str;
+  }
+  function expandNsum(str, bank) {
+    var ok = true, guard = 0;
+    while (ok && /\bnsum\(/.test(str) && guard++ < 20) {
+      var m = /nsum\((\d+),"(\w+)",\(([^()]*)\),\(([^()]*)\)\)/.exec(str);
+      if (!m) return null;
+      var a, b; try { a = rnum(math.evaluate(m[3])); b = rnum(math.evaluate(m[4])); } catch (e) { return null; }
+      if (!Number.isInteger(a) || !Number.isInteger(b) || b - a > 199) return null;
+      var body = bank[+m[1]]; if (body == null) return null;
+      var terms = [];
+      for (var k = a; k <= b; k++) {
+        try { terms.push("(" + math.parse(body).transform(function (q) { return q.type === "SymbolNode" && q.name === m[2] ? new math.ParenthesisNode(new math.ConstantNode(k)) : q; }).toString() + ")"); } catch (e2) { return null; }
+      }
+      str = str.slice(0, m.index) + "(" + (terms.length ? terms.join("+") : "0") + ")" + str.slice(m.index + m[0].length);
+    }
+    return /\bnsum\(/.test(str) ? null : str;
+  }
+  function sysIntAux(p) {
+    var used = JSON.stringify(p), base = !/\bI_\{/.test(used) ? "I" : !/\bJ_\{/.test(used) ? "J" : null;
+    if (!base) return p;
+    var nAux = 0, eqs = p.eqs.slice(), ics = p.ics.slice(), changed = false, auxDesc = {};
+    var userFn = {}; ["cart", "threed"].forEach(function (m) { ((S[m] && S[m].rows) || []).forEach(function (r) { if (r.kind === "def" && r.def && r.def.params) userFn[r.def.name] = 1; }); });
+    var grp = function (str, i) {   // {…} or one character at i → [text, next]
+      if (str[i] === "{") { var dpt = 0; for (var j = i; j < str.length; j++) { if (str[j] === "{") dpt++; else if (str[j] === "}") { dpt--; if (!dpt) return [str.slice(i + 1, j), j + 1]; } } return null; }
+      if (str[i] === "\\") { var m = /^\\[A-Za-z]+/.exec(str.slice(i)); return m ? [m[0], i + m[0].length] : null; }
+      return [str[i], i + 1];
+    };
+    var fail = null;
+    var rewrite = function (rhs, eqInd) {
+      var guard = 0, from = 0;
+      while (rhs.indexOf("\\int_", from) >= 0 && guard++ < 6) {
+        var i0 = rhs.indexOf("\\int_", from), lo = grp(rhs, i0 + 5); if (!lo || rhs[lo[1]] !== "^") return null;
+        var hi = grp(rhs, lo[1] + 1); if (!hi) return null;
+        var ind = hi[0].replace(/^\{|\}$/g, "");
+        var fixedLims = !/^[tx]$/.test(ind);
+        if (!fixedLims && eqInd && eqInd !== ind) { fail = "Use one variable: this equation is in " + eqInd + " but the integral runs to " + ind; return null; }
+        // the body runs to d<letter> at depth 0
+        var dpt = 0, j = hi[1], v = null, endB = -1, endI = -1;
+        for (; j < rhs.length; j++) {
+          var ch = rhs[j];
+          if (rhs.startsWith("\\left", j) && !/[A-Za-z]/.test(rhs[j + 5] || "")) { dpt++; j += 4; continue; }
+          if (rhs.startsWith("\\right", j) && !/[A-Za-z]/.test(rhs[j + 6] || "")) { dpt--; j += 5; continue; }
+          if (ch === "\\") { var cm = /^\\[A-Za-z]+/.exec(rhs.slice(j)); if (cm) { if (cm[0] === "\\mathrm" && rhs.startsWith("\\mathrm{d}", j) && dpt === 0 && /^[A-Za-z]/.test(rhs[j + 10] || "")) { v = rhs[j + 10]; endB = j; endI = j + 11; break; } j += cm[0].length - 1; continue; } }
+          if (ch === "{") dpt++; else if (ch === "}") dpt--;
+          if (dpt === 0 && ch === "d" && /[a-z]/.test(rhs[j + 1] || "") && !/[A-Za-z]/.test(rhs[j + 2] || "") && !/[A-Za-z]/.test(rhs[j - 1] || "")) { v = rhs[j + 1]; endB = j; endI = j + 2; break; }
+        }
+        if (!v || v === ind) { fail = "Write the integral with its own variable, \u222b\u2090\u02E3 \u2026 ds"; return null; }
+        var bodyL = rhs.slice(hi[1], endB);
+        // ∫₀¹ s² ds, with none of the unknowns inside: an ordinary number, left as it is
+        var unkIn = false;
+        bodyL.replace(new RegExp("(\\\\[A-Za-z]+)|([A-Za-z](?:_\\{[A-Za-z0-9]+\\})?)\\\\left\\(" + v + "\\\\right\\)", "g"), function (m0, cmd, nm) { if (!cmd && !userFn[nm.replace(/_.*/, "")]) unkIn = true; return m0; });
+        if (fixedLims && !unkIn) { from = endI; continue; }
+        if (fixedLims) { fail = "Here the integral runs to " + texPlain(hi[0]) + ": with both limits fixed it is one unknown number, \u222b y(s) ds = c, and the equation becomes a condition on c \u2014 that isn\u2019t supported. An integral up to the variable (\u222b\u2090\u02E3 \u2026 ds) is"; return null; }
+        // y(s) → y (the unknown at the integration variable), every other s stays the integration variable
+        bodyL = bodyL.replace(new RegExp("(\\\\[A-Za-z]+)|([A-Za-z](?:_\\{[A-Za-z0-9]+\\})?)\\\\left\\(" + v + "\\\\right\\)", "g"), function (m0, cmd, nm) { if (cmd) return cmd; if (userFn[nm.replace(/_.*/, "")]) return m0; return nm; });
+        var bodyMj; try { var cv = Conv.exprOf(bodyL); if (cv.bank && cv.bank.length) return null; bodyMj = cv.s; } catch (eB) { return null; }
+        var loL = lo[0], name = sysKeyOf(base, String(++nAux)), B = bodyMj, nm2 = name, prevB = [], unk = eqs.map(function (e) { try { return Conv.exprOf(e.name).s; } catch (eU) { return e.name; } });
+        var lamOf = function (num, den) {   // num / den when it is a constant (no variable, no unknown), else null
+          var lam = DE.simp("(" + num + ")/(" + den + ")"), vs = [];
+          try { math.parse(lam).traverse(function (q) { if (q.type === "SymbolNode") vs.push(q.name); }); } catch (eL) { return null; }
+          return /undefined|NaN|Infinity/.test(lam) || vs.some(function (q) { return q === ind || q === v || unk.indexOf(q) >= 0; }) ? null : lam;
+        };
+        for (var depth = 0; ; depth++) {
+          var Bxx = DE.simp(DE.sub(B, (function () { var o = {}; o[v] = ind; return o; })()));
+          var dB = DE.simp(String(math.derivative(math.parse(B), ind)));
+          var part = "\\left(" + DE.lat(Bxx) + "\\right)";
+          prevB.push({ B: B, nm: nm2 });
+          if (sysZero(dB)) { eqs.push({ name: nm2, order: 1, ind: ind, rhs: part }); break; }
+          // ∂ₓ of this kernel is a constant times one already met (e^{λ(x−s)}: itself; sin(x − s) → cos → −sin): close the loop
+          var hit = null;
+          for (var pb = 0; pb < prevB.length && !hit; pb++) { var lm = lamOf(dB, prevB[pb].B); if (lm !== null) hit = { lam: lm, nm: prevB[pb].nm }; }
+          if (hit) { eqs.push({ name: nm2, order: 1, ind: ind, rhs: part + "+\\left(" + DE.lat(hit.lam) + "\\right)" + hit.nm }); break; }
+          if (depth >= 4) { fail = "This kernel isn\u2019t supported: K(x, s) must lead back to itself under d/dx (e^{\u03BB(x\u2212s)}, sin, cos, sinh of x \u2212 s, polynomials in x)"; return null; }
+          var next = sysKeyOf(base, String(++nAux));
+          eqs.push({ name: nm2, order: 1, ind: ind, rhs: part + "+" + next });
+          ics.push({ name: next, order: 0, at: loL, val: "0" });
+          nm2 = next; B = dB;
+        }
+        ics.push({ name: name, order: 0, at: loL, val: "0" });
+        auxDesc[name] = rhs.slice(i0, endI);
+        rhs = rhs.slice(0, i0) + "\\left(" + name + "\\right)" + rhs.slice(endI);
+        changed = true;
+      }
+      return rhs;
+    };
+    for (var q = 0; q < p.eqs.length; q++) {
+      if (p.eqs[q].rhs.indexOf("\\int_") < 0) continue;
+      var nr = rewrite(p.eqs[q].rhs, p.eqs[q].ind);
+      if (nr === null) { if (fail) return { eqs: p.eqs, ics: p.ics, err: fail }; return p; }
+      var e2 = Object.assign({}, p.eqs[q], { rhs: nr });
+      if (!e2.ind) { var mI = /\\int_(?:\{[^}]*\}|.)\^(?:\{([tx])\}|([tx]))/.exec(p.eqs[q].rhs); if (mI) e2.ind = mI[1] || mI[2]; }
+      eqs[eqs.indexOf(p.eqs[q])] = e2;
+    }
+    if (!changed) return p;
+    return { eqs: eqs, ics: ics, aux: base, auxDesc: auxDesc };
+  }
   function sysParseRow(latex) {
     if (!latex || latex.indexOf("=") < 0) return null;
     if (SYS.pc.hasOwnProperty(latex)) return SYS.pc[latex];
@@ -25916,16 +26103,27 @@ function MAIN() {
       var parts = splitTopLatex(sysCanon(latex)), eqs = [], ics = [], ok = parts.length > 0;
       parts.forEach(function (p) {
         if (!ok) return;
-        var i = p.indexOf("="); if (i < 0 || p.indexOf("=", i + 1) >= 0 || /\\le(?![a-z])|\\ge(?![a-z])|\\leq|\\geq|<|>/.test(p)) { ok = false; return; }
+        // the = signs outside braces (Σ_{k=0} has one inside)
+        var eqAt = [], bd = 0; for (var c0 = 0; c0 < p.length; c0++) { if (p[c0] === "{") bd++; else if (p[c0] === "}") bd--; else if (p[c0] === "=" && bd === 0) eqAt.push(c0); }
+        var i = eqAt.length === 1 ? eqAt[0] : -1; if (i < 0 || /\\le(?![a-z])|\\ge(?![a-z])|\\leq|\\geq|<|>/.test(p)) { ok = false; return; }
         var L = p.slice(0, i), Rt = p.slice(i + 1);
         if (!Rt) { ok = false; return; }
         var d = sysLhs(L);
         if (d) { eqs.push({ name: d.name, order: d.order, ind: d.ind, rhs: Rt }); return; }
+        // y′ + ∫ₐˣ y ds = 1: the derivative first, the rest moved across
+        if (/\\int_|\\sum_/.test(p)) {
+          var mv = /^([A-Za-z](?:_\{[A-Za-z0-9]+\})?)('+)([+\-][\s\S]*)$/.exec(L);
+          if (mv && sysOKName(mv[1].replace(/_.*/, "")) && mv[3].indexOf(mv[1] + "'") < 0) {
+            var dm = sysLhs(mv[1] + mv[2]);
+            if (dm) { eqs.push({ name: dm.name, order: dm.order, ind: dm.ind, rhs: Rt + "-\\left(0" + mv[3] + "\\right)" }); return; }
+          }
+        }
         var c = sysIC(L);
         if (c) { ics.push({ name: c.name, order: c.order, at: c.at, val: Rt }); return; }
         ok = false;
       });
       if (ok && (eqs.length || ics.length)) out = { eqs: eqs, ics: ics };
+      if (out && eqs.length) out = sysIntAux(out);
     } catch (e) { out = null; }
     SYS.pc[latex] = out;
     return out;
@@ -26030,8 +26228,9 @@ function MAIN() {
   function sysStateLat(d, k) { return d + sysPrimes(k); }
   // build the system: state, right sides (mathjs), parameters, conditions
   function sysBuild(g, mode) {
-    var eqs = [], ics = [];
-    g.parts.forEach(function (c) { eqs = eqs.concat(c.p.eqs); ics = ics.concat(c.p.ics); });
+    var eqs = [], ics = [], pErr = null;
+    g.parts.forEach(function (c) { eqs = eqs.concat(c.p.eqs); ics = ics.concat(c.p.ics); if (c.p.err) pErr = c.p.err; });
+    if (pErr) return { err: pErr };
     var seen = {};
     for (var i = 0; i < eqs.length; i++) { if (seen[eqs[i].name]) return { err: "The equation for " + texPlain(eqs[i].name) + "\u2032 is given twice" }; seen[eqs[i].name] = 1; }
     var ind = null;
@@ -26090,7 +26289,12 @@ function MAIN() {
     (S[mode].rows || []).forEach(function (r) { if (r.kind === "def" && r.def && r.def.name && r.def.params && r.def.params.length && !r.isOdeSolved) defFns[r.def.name] = 1; });
     var toMj = function (l) {
       var c = Conv.exprOf(l);
-      if (c.bank && c.bank.length) throw new Error("Sums, integrals and similar aren\u2019t supported inside a system");
+      if (c.bank && c.bank.length) {
+        var ex = /\bnsum\(/.test(c.s) ? expandNsum(c.s, c.bank) : c.s;
+        if (ex && /\bnint\(/.test(ex)) ex = constNint(ex, c.bank);
+        if (ex && !/\b(nsum|nint|nprod|nlim|nderiv)\(/.test(ex)) c = { s: ex, bank: [] };
+        else throw new Error(/\bnint\(/.test(c.s) ? "An integral inside a system must run up to the variable: \u222b\u2090\u1D57 \u2026 ds" : "Sums need whole-number limits inside a system; other operators (limits, products, \u2026) aren\u2019t supported there");
+      }
       var n = math.parse(c.s).transform(function (q) {
         if (q.type === "FunctionNode" && q.fn && q.fn.name === "ap" && q.args.length === 2) {
           var f0 = q.args[0]; while (f0.type === "ParenthesisNode") f0 = f0.content;
@@ -26300,7 +26504,7 @@ function MAIN() {
       var rh = sh.odeLatex.replace(/^\s*y\\left\(x\\right\)\s*=/, "");
       var toInd = {}; toInd.x = B.ind;
       var raw = null; try { raw = Conv.exprOf(rh.replace(/Zq(\d+)/g, "Z_{q$1}")).s; } catch (eRw) { raw = null; }
-      if (raw) { try { var td = sysTidy(raw, "x"); if (td !== raw && DE.same(td, raw)) { var tl = String(DE.lat(DE.simp(td))); var tl2 = String(DE.lat(td)); if (tl2.length < tl.length) tl = tl2; tl = tl.replace(/Zq(\d+)/g, "Z_{q$1}"); if (tl.length < rh.length * 0.85) rh = tl; } } catch (eTd) { } }
+      if (raw) { try { var td = sysTidy(raw, "x"); if (td !== raw && DE.same(td, raw)) { var tl = String(DE.lat(DE.simp(td))); var tl2 = String(DE.lat(td)); if (tl2.length < tl.length) tl = tl2; tl = tl.replace(/Zq(\d+)/g, "Z_{q$1}"); if (tl.length < rh.length * 0.85 && !(/\d\.\d{5,}/.test(tl) && !/\d\.\d{5,}/.test(rh))) rh = tl; } } catch (eTd) { } }
       var latOK = true;
       if (raw) { try { var m1 = {}, sl1 = mode === "cart" ? B.sliders : sliderNames("cart", null); math.parse(raw).traverse(function (nd, pth, par) { if (nd.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === nd) && nd.name !== "x" && !/^(pi|e|tau|phi)$/.test(nd.name) && !sl1.has(nd.name)) m1[nd.name] = "1"; }); latOK = DE.same(DE.sub(raw, m1), sh.s); } catch (eLo) { latOK = true; } }
       if (!latOK) allOK = false;
@@ -26799,6 +27003,8 @@ function MAIN() {
         r.vars = new Set(vs);
         r._odeFree = R.free.slice(); r._odeDefaults = {}; R.free.forEach(function (q) { r._odeDefaults[q] = "1"; });
         r.odeNote = sysNote(R, r, makeScope(mode));
+        var auxD = []; g.parts.forEach(function (c) { if (c.p && c.p.auxDesc) Object.keys(c.p.auxDesc).forEach(function (k) { auxD.push("$" + k + " = " + c.p.auxDesc[k] + "$"); }); });
+        if (auxD.length) r.odeNote = "the integral" + (auxD.length > 1 ? "s are" : " is") + " a new unknown, differentiated: " + auxD.join(", ") + " · " + r.odeNote;
       } else {
         r.kind = "odeinfo"; r.vars = new Set();
         var mine = [];
@@ -26817,6 +27023,7 @@ function MAIN() {
     if ((mode !== "cart" && mode !== "threed") || SYS.busy === row) return false;
     var p = sysParseRow(row.latex);
     if (!p && !row._sysKey) return false;
+    if (p && p.err) { row.kind = "err"; row.err = p.err; row.vars = new Set(); return true; }
     // restoring a saved graph or an example: solve each system once, after all its lines are in (not once per line)
     if (UNDO.restoring && p && !SYS.flushing) {
       (SYS.deferred = SYS.deferred || []).push({ row: row, mode: mode });
@@ -41830,6 +42037,7 @@ function MAIN() {
       { n: "Coupled springs", d: "second-order system, each unknown against t", m: "cart", r: ["x''=-2x+y,y''=x-2y,x\\left(0\\right)=1,x'\\left(0\\right)=0,y\\left(0\\right)=0,y'\\left(0\\right)=0"] },
       { n: "Heat equation", d: "Fourier sine series on a rod with cold ends", m: "threed", r: ["u_{t}=u_{xx},u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0,u\\left(x,0\\right)=x\\left(\\pi-x\\right)"] },
       { n: "Wave equation", d: "a vibrating string with fixed ends", m: "threed", r: ["u_{tt}=u_{xx},u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0,u\\left(x,0\\right)=\\sin\\left(x\\right),u_{t}\\left(x,0\\right)=0"] },
+      { n: "Integro-differential equation", d: "y′ + ∫₀ˣ y ds = 1: the integral becomes a new unknown", m: "cart", r: ["y'+\\int_{0}^{x}y\\left(s\\right)ds=1,y\\left(0\\right)=0"] },
       { n: "Lorenz attractor", d: "a system of three unknowns, drawn as a curve in space", m: "threed", r: ["x'=10\\left(y-x\\right),x\\left(0\\right)=1", "y'=x\\left(28-z\\right)-y,y\\left(0\\right)=1", "z'=xy-\\frac{8}{3}z,z\\left(0\\right)=1"] },
       { n: "Laplace equation", d: "steady temperature in a square, one warm side", m: "threed", r: ["u_{xx}+u_{yy}=0,u\\left(0,y\\right)=0,u\\left(1,y\\right)=0,u\\left(x,0\\right)=0,u\\left(x,1\\right)=x\\left(1-x\\right)"] }
     ]},
