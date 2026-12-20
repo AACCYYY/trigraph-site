@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.3</span>
     </div>
   </header>
 
@@ -13065,6 +13065,10 @@ function MAIN() {
     if (nn % 2 === 0) return { s: q + "^(" + (nn / 2) + ")" };
     return { v: L.v.map(function (c) { return "(" + c + ")*" + q + "^(" + ((nn - 1) / 2) + ")"; }) };
   }
+  // cos(t)·t shows as t cos(t): a single-letter factor goes in front of the function (cos(t)t reads like cos(t·t))
+  function latFnFirst(l) {
+    return String(l).replace(/(^|[+\-=(,{ ]|\\left\(|\\cdot)((?:-)?)(\\(?:sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|ln|log|exp|arctan|arcsin|arccos)\\left\([^\\]*?\\right\))([a-z])(?![a-zA-Z_{^(\\])/g, "$1$2$4$3");
+  }
   function vecSym(src, mode, row) {
     var defsV = {}; (S[mode].rows || []).forEach(function (r2) { if (r2 !== row && r2.kind === "def" && r2.def && r2.def.params && r2.s && !r2.err) defsV[r2.def.name] = r2; });
     var unP = function (n) { while (n && n.isParenthesisNode) n = n.content; return n; };
@@ -13314,6 +13318,10 @@ function MAIN() {
           }
         } catch (eX) { exT = null; }
         if (exT !== null && /\b(prd|pdv|nderiv|nint)\(/.test(exT)) exT = null;
+        if (exT === null) {   // d/dt (r(t)·g(t)), d/dt |r(t)|: the inside worked out, then differentiated
+          var mDT = /^nderiv\((\d+),"([a-z])"\)$/.exec(row.s || "");
+          if (mDT && row.bank && row.bank[+mDT[1]]) { try { var gD = vecSym(row.bank[+mDT[1]], mode, row); if (gD && gD.s && !/\b(prd|pdv|ap|nint)\(/.test(gD.s)) exT = DE.simp(String(DE.derivSp(gD.s, mDT[2]))); } catch (eDT) { } }
+        }
         try { var vsT = vecSym(row.s, mode, row); if (vsT && vsT.s && !/\b(prd|pdv|ap|nint)\(/.test(vsT.s) && (exT === null || vsT.s.length < exT.length)) exT = vsT.s; } catch (eVS) { }   // r·r′, |r′|, r·(1, 0, 0) …
         if (exT === null) {   // r(t)^0.5: a vector only has whole powers (v² = v·v = |v|², v³ = |v|² v, v⁻¹ = v/|v|²)
           var mPw = /\bapw\(([A-Za-z]\w*),\(t\),\(([^()]*)\)\)/.exec(row.s);
@@ -13338,7 +13346,7 @@ function MAIN() {
         } catch (eIN) { }
         if (!row.err) {
         row.kind = "odeinfo"; row.sub = null; row.compiled = null; row.odeOK = true;
-        row.odeLatex = exT ? "=" + DE.lat(exT) : intLat;
+        row.odeLatex = exT ? "=" + latFnFirst(DE.lat(exT)) : intLat;
         row.odeNote = "a function of t (t isn't given a value here) · add a slider for t to evaluate it, or put a number in, like |r(2)|";
         row._odeFree = ["t"]; row._odeDefaults = { t: "1" };
         }
@@ -13354,6 +13362,20 @@ function MAIN() {
         if (gV && gV.v) { var cI = gV.v.map(one); if (cI.every(function (q) { return q !== null; })) { row.odeLatex = "=\\left(" + cI.map(function (q) { return DE.lat(q); }).join(",\\ ") + "\\right)"; row.odeNote = "exact, component by component"; syncRowUI(row, mode); } }
         else if (gV && gV.s) { var cS = one(gV.s); if (cS !== null && !/\d\.\d{6,}/.test(cS)) { row.odeLatex = "=" + DE.lat(cS); row.odeNote = "exact"; syncRowUI(row, mode); } }
       }
+      var mDV = !row.err && row.kind === "plot" && (row.sub === "vec" || row.sub === "value") && !row.odeLatex && row.s ? /^nderiv\((\d+),"([a-z])"\)$/.exec(row.s) : null;
+      if (mDV && row.bank && row.bank[+mDV[1]] && (mode === "cart" || mode === "threed")) {   // d/dt (r × g), d/dt (r + g): component by component
+        var gDV = vecSym(row.bank[+mDV[1]], mode, row), dOne = function (q) { var d = DE.simp(String(DE.derivSp(q, mDV[2]))); return /\b(prd|pdv|ap|nint)\(/.test(d) ? null : d; };
+        if (gDV && gDV.v) { var cD = gDV.v.map(dOne); if (cD.every(function (q) { return q !== null; })) { row.odeLatex = "=\\left(" + cD.map(function (q) { return latFnFirst(DE.lat(q)); }).join(",\\ ") + "\\right)"; row.odeNote = "exact, component by component"; syncRowUI(row, mode); } }
+        else if (gDV && gDV.s) {
+          var dS = dOne(gDV.s);
+          if (dS !== null && row.sub === "value") {   // at the sliders' values (t = 1: d/dt (r·g) is a number there)
+            var scV = makeScope(mode), mV = {}; sliderNames(mode, row).forEach(function (v) { if (typeof scV[v] === "number") mV[v] = "(" + scV[v] + ")"; });
+            dS = DE.simp(DE.sub(dS, mV));
+            if (/\d\.\d{6,}/.test(dS) || /^-?\d+(\.\d+)?$/.test(dS)) dS = null;
+          }
+          if (dS !== null) { row.odeLatex = "=" + DE.lat(dS); row.odeNote = "exact"; syncRowUI(row, mode); }
+        }
+      }
       if (!row.err && row.kind === "plot" && row.sub === "value" && !row.odeLatex && row.s && /\b(ap|apw|prd|pdv|vtimes|vcross|cross)\(/.test(row.s) && (mode === "cart" || mode === "threed")) {
         var vsS = vecSym(row.s, mode, row);   // |r(1)|, r(1)·r′(1) …: the exact number
         if (vsS && vsS.s && !/\d\.\d{6,}/.test(vsS.s) && vsS.s.length < 200) { var ls = DE.lat(vsS.s); if (!/^-?\d+(\.\d+)?$/.test(ls)) { row.odeLatex = "=" + ls; row.odeNote = "exact"; syncRowUI(row, mode); } }
@@ -13361,7 +13383,7 @@ function MAIN() {
       if (!row.err && row.kind === "plot" && row.sub === "vec" && !row.odeLatex && row.s && /\b(ap|apw|prd|pdv|vtimes|vcross|cross)\(/.test(row.s) && !/^ap\(\w+,\(\w+\)\)$/.test(row.s) && (mode === "cart" || mode === "threed")) {   // (not r(t) itself: that's just the curve)
         var vsV = vecSym(row.s, mode, row);
         if (vsV && vsV.v) {
-          var latV = "\\left(" + vsV.v.map(function (c) { return DE.lat(c); }).join(",\\ ") + "\\right)";
+          var latV = "\\left(" + vsV.v.map(function (c) { return latFnFirst(DE.lat(c)); }).join(",\\ ") + "\\right)";
           if (latV.length < 900 && !/pdv|prd|ap\b/.test(latV)) { row.odeLatex = "=" + latV; row.odeNote = row.odeNote || "exact"; syncRowUI(row, mode); }
         }
       }
@@ -19887,9 +19909,17 @@ function MAIN() {
     // stops a runaway search, which then goes to the numeric solver
     var DE_DL = 0, DE_WORK = 0;
     function deWork(n) { if (DE_DL && (DE_WORK += n) > 20000) throw new Error("DE budget"); }
+    var SIMP_C = new Map();
     function simp(s) {
       deWork((s && s.length) || 0);
       if (s.length > 700) return s;
+      var hit = SIMP_C.get(s); if (hit !== undefined) return hit;
+      var out = simp0(s);
+      if (SIMP_C.size > 6000) SIMP_C.clear();
+      SIMP_C.set(s, out);
+      return out;
+    }
+    function simp0(s) {
       s = s.replace(/sqrt\((\d+(?:\.\d+)?)\)\s*\^\s*2(?![\d.])/g, "($1)");   // (√3)² = 3
       // a rational expression (no functions): math.rationalize expands and collects (x² − 2(x²/2 − x) → 2x)
       if (!/[a-zA-Z]\(/.test(s) && (s.match(/\b[a-zA-Z_]\w*\b/g) || []).filter(function (v, i, A) { return A.indexOf(v) === i; }).length <= 3) { try { var rz = str(M.rationalize(s)); if (rz.length < s.length && !/\d\.\d{6,}/.test(rz)) s = rz; } catch (eRz) { } }
@@ -26220,9 +26250,9 @@ function MAIN() {
       var raw = null; try { raw = Conv.exprOf(rh.replace(/Zq(\d+)/g, "Z_{q$1}")).s; } catch (eRw) { raw = null; }
       if (raw) { try { var td = sysTidy(raw, "x"); if (td !== raw && DE.same(td, raw)) { var tl = String(DE.lat(DE.simp(td))); var tl2 = String(DE.lat(td)); if (tl2.length < tl.length) tl = tl2; tl = tl.replace(/Zq(\d+)/g, "Z_{q$1}"); if (tl.length < rh.length * 0.85) rh = tl; } } catch (eTd) { } }
       var latOK = true;
-      if (raw) { try { var m1 = {}, sl1 = B.sliders; math.parse(raw).traverse(function (nd, pth, par) { if (nd.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === nd) && nd.name !== "x" && !/^(pi|e|tau|phi)$/.test(nd.name) && !sl1.has(nd.name)) m1[nd.name] = "1"; }); latOK = DE.same(DE.sub(raw, m1), sh.s); } catch (eLo) { latOK = true; } }
+      if (raw) { try { var m1 = {}, sl1 = mode === "cart" ? B.sliders : sliderNames("cart", null); math.parse(raw).traverse(function (nd, pth, par) { if (nd.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === nd) && nd.name !== "x" && !/^(pi|e|tau|phi)$/.test(nd.name) && !sl1.has(nd.name)) m1[nd.name] = "1"; }); latOK = DE.same(DE.sub(raw, m1), sh.s); } catch (eLo) { latOK = true; } }
       if (!latOK) allOK = false;
-      comps.push({ di: di, raw: raw, latOK: latOK, scalar: lat, lat: sysLatFix(rh, B, d.lat), s: B.ind === "x" ? sh.s : DE.sub(sh.s, toInd), work: sh.odeWork, note: sh.odeNote });
+      comps.push({ di: di, raw: raw, latOK: latOK, scalar: lat, lat: sysLatFix(rh, B, d.lat), s: mode !== "cart" && raw ? (B.ind === "x" ? raw : DE.sub(raw, toInd)) : B.ind === "x" ? sh.s : DE.sub(sh.s, toInd), work: sh.odeWork, note: sh.odeNote });
     });
     if (!allOK) return null;
     return { c: c, comps: comps, tmpL: tmpL, freeL: freeL, forced: forced };
@@ -26735,6 +26765,12 @@ function MAIN() {
     if ((mode !== "cart" && mode !== "threed") || SYS.busy === row) return false;
     var p = sysParseRow(row.latex);
     if (!p && !row._sysKey) return false;
+    // restoring a saved graph or an example: solve each system once, after all its lines are in (not once per line)
+    if (UNDO.restoring && p && !SYS.flushing) {
+      (SYS.deferred = SYS.deferred || []).push({ row: row, mode: mode });
+      row.kind = "odeinfo"; row.odeText = "solving…"; row.vars = new Set(); row.err = null;
+      return true;
+    }
     var gs = sysGroups(mode), g = gs.filter(function (q) { return q.rows.indexOf(row) >= 0; })[0];
     var oldKey = row._sysKey;
     if (!g) { if (oldKey) { row._sysKey = null; row._sys = null; sysRefreshSoon(mode); } return p && mode === "cart" ? sysSingle(row, mode, p) : false; }
@@ -26776,6 +26812,7 @@ function MAIN() {
     lead.nSamp = Math.max(400, Math.min(8000, Math.round(200 * Math.abs(lead.pdomain.t1 - lead.pdomain.t0))));
     // the first time: zoom so the whole curve is in the box
     var fitKey = g.key;
+    if (lead._sys3Fit !== fitKey && SYS.keepZoom) lead._sys3Fit = fitKey;
     if (lead._sys3Fit !== fitKey) {
       lead._sys3Fit = fitKey;
       var sc = makeScope(mode), mx = 0;
@@ -31593,6 +31630,7 @@ function MAIN() {
           }
         });
         renumber(m);
+        if (m === "threed" && mm.td) SYS.keepZoom = true;   // a saved view: the system curve doesn't re-zoom it
         if (m === "cart" && mm.view) Object.assign(S.cart.view, mm.view);
         if (m === "cplx" && mm.view) Object.assign(S.cplx.view, mm.view);
         if (m === "threed" && mm.td) {
@@ -31607,7 +31645,16 @@ function MAIN() {
       S.cplx.gridDirty = true;
       S.threed.dirtyData = true; S.threed.dirtyDraw = true;
       applySettingsUI();
-    } finally { UNDO.restoring = false; }
+    } finally {
+      UNDO.restoring = false;
+      // the systems held back while the lines came in: solved now, each once
+      if (SYS.deferred && SYS.deferred.length) {
+        var dl = SYS.deferred; SYS.deferred = [];
+        dl.forEach(function (q) { if (S[q.mode].rows.indexOf(q.row) >= 0 && q.row.odeText === "solving…") { try { parseRow(q.row, q.mode, true); syncRowUI(q.row, q.mode); } catch (eD) { } } });
+        S.cart.dirty = true; S.threed.dirtyData = true; S.threed.dirtyDraw = true;
+      }
+      SYS.keepZoom = false;
+    }
   }
   function doUndo() {
     if (UNDO.stack.length < 2) return;
