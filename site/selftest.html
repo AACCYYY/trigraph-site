@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.8</span>
     </div>
   </header>
 
@@ -13413,7 +13413,7 @@ function MAIN() {
       if (mXL) {
         var isLine = function (nm) { return S[mode].rows.some(function (r5) { return r5.kind === "def" && r5.def && r5.def.name === nm && r5.def.params && r5.def.params.length === 1 && new RegExp("\\+\\s*\\(?" + r5.def.params[0] + "\\b").test(String(r5.s || "").replace(/\s+/g, "")); }); };
         if (isLine(mXL[1]) && isLine(mXL[3])) {
-          row.odeNote = (row.odeNote ? row.odeNote + " · " : "") + "this crosses the points $" + mXL[1] + "(" + mXL[2] + ")$ and $" + mXL[3] + "(" + mXL[4] + ")$ (at $" + mXL[2] + " = 0$ both are the same point, so it starts at the origin); for the lines\u2019 directions use $\\operatorname{cross}(" + mXL[1] + "\u2032(" + mXL[2] + "), " + mXL[3] + "\u2032(" + mXL[4] + "))$";
+          row.odeNote = (row.odeNote ? row.odeNote + " · " : "") + "this crosses the points $" + mXL[1] + "(" + mXL[2] + ")$ and $" + mXL[3] + "(" + mXL[4] + ")$, not the lines\u2019 directions; for the directions use $\\operatorname{cross}(" + mXL[1] + "\u2032(" + mXL[2] + "), " + mXL[3] + "\u2032(" + mXL[4] + "))$";
           syncRowUI(row, mode);
         }
       }
