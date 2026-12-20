@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.1</span>
     </div>
   </header>
 
@@ -39419,7 +39419,7 @@ function MAIN() {
         // a surface defined on only part of its parameter box (√(1 − m² − n²) on m, n ∈ [−2π, 2π]): grid only the
         // part where it exists (plus a margin), so the whole grid resolution goes to the surface
         if (pv.length === 2) {
-          var NP = 60, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity], hitAny = false, missAny = false, PV = [], nValid = 0, D0 = D.map(function (d) { return d.slice(); });
+          var NP = lowRes ? 60 : 120, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity], hitAny = false, missAny = false, PV = [], nValid = 0, D0 = D.map(function (d) { return d.slice(); });
           for (var pi = 0; pi <= NP; pi++) { PV.push([]); for (var pj = 0; pj <= NP; pj++) {
             var pa = D[0][0] + (D[0][1] - D[0][0]) * pi / NP, pb = D[1][0] + (D[1][1] - D[1][0]) * pj / NP, okv = !!okP(at([pa, pb]));
             PV[pi].push(okv);
@@ -39532,7 +39532,60 @@ function MAIN() {
           }
         }
         else if (pv.length === 2) face(-1, 0);
-        else for (var fx = 0; fx < 3; fx++) { face(fx, D[fx][0]); face(fx, D[fx][1]); }
+        else {
+          for (var fx = 0; fx < 3; fx++) { face(fx, D[fx][0]); face(fx, D[fx][1]); }
+          // a solid that exists on only part of its parameter box (a ball written with √(1 − u² − v²) …): its other walls
+          // lie inside the box, where the formula stops — found by marching tetrahedra over where it exists, each wall
+          // point placed by halving along the grid edge
+          var N3 = lowRes ? 10 : 24, ok3 = [], anyIn = false, anyOut = false, p3 = function (i, j, k) { return [D[0][0] + (D[0][1] - D[0][0]) * i / N3, D[1][0] + (D[1][1] - D[1][0]) * j / N3, D[2][0] + (D[2][1] - D[2][0]) * k / N3]; };
+          for (var i3 = 0; i3 <= N3; i3++) { ok3.push([]); for (var j3 = 0; j3 <= N3; j3++) { ok3[i3].push([]); for (var k3 = 0; k3 <= N3; k3++) { var P3 = okP(at(p3(i3, j3, k3))); ok3[i3][j3].push(P3); if (P3) anyIn = true; else anyOut = true; } } }
+          if (anyIn && anyOut) {
+            var cutC = {}, lim3 = 50 * r;
+            var cut3 = function (a, b) {   // a: inside, b: outside (grid index triples)
+              var key = a.join(",") + "|" + b.join(","); if (cutC[key] !== undefined) return cutC[key];
+              var pa = p3(a[0], a[1], a[2]), pb = p3(b[0], b[1], b[2]), best = null;
+              for (var h3 = 0; h3 < 20; h3++) { var m3 = pa.map(function (x, k) { return (x + pb[k]) / 2; }), Pm3 = okP(at(m3)); if (Pm3) { pa = m3; best = Pm3; } else pb = m3; }
+              best = best || ok3[a[0]][a[1]][a[2]];
+              cutC[key] = best && best.every(function (x) { return Math.abs(x) <= lim3; }) ? { x: best[0], y: best[1], z: best[2], nx: 0, ny: 0, nz: 0, P: best, ip: ok3[a[0]][a[1]][a[2]] } : null;
+              return cutC[key];
+            };
+            var TETS = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]];
+            var CO = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+            var wallV = [];
+            var triOut = function (A3, B3, C3, inPts) {   // one wall triangle, turned away from the solid; its normal is added to its corners' (shared), so the wall shades smoothly
+              var a = A3.P, b = B3.P, c = C3.P;
+              var u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+              // outward at each corner: from the grid point inside the solid toward where the formula stops
+              var dot = 0;
+              [A3, B3, C3].forEach(function (q) { if (q.ip) dot -= (q.P[0] - q.ip[0]) * n[0] + (q.P[1] - q.ip[1]) * n[1] + (q.P[2] - q.ip[2]) * n[2]; });
+              if (dot > 0) n = n.map(function (x) { return -x; });
+              [A3, B3, C3].forEach(function (q) { q.nx += n[0]; q.ny += n[1]; q.nz += n[2]; });
+              var tw = dot > 0 ? [A3, C3, B3] : [A3, B3, C3]; tris.push(tw); wallV.push(tw);
+            };
+            for (var i4 = 0; i4 < N3; i4++) for (var j4 = 0; j4 < N3; j4++) for (var k4 = 0; k4 < N3; k4++) {
+              var cs = CO.map(function (o) { return [i4 + o[0], j4 + o[1], k4 + o[2]]; }), cv = cs.map(function (c) { return ok3[c[0]][c[1]][c[2]]; });
+              var nIn = cv.filter(Boolean).length; if (nIn === 0 || nIn === 8) continue;
+              TETS.forEach(function (tt) {
+                var ins = tt.filter(function (q) { return cv[q]; }), outs = tt.filter(function (q) { return !cv[q]; });
+                if (!ins.length || !outs.length) return;
+                var inPts = ins.map(function (q) { return cv[q]; }), pts = [];
+                ins.forEach(function (a) { outs.forEach(function (b) { pts.push(cut3(cs[a], cs[b])); }); });
+                if (pts.some(function (q) { return !q; })) return;
+                if (pts.length === 3) triOut(pts[0], pts[1], pts[2], inPts);
+                else if (pts.length === 4) {   // 2 in, 2 out: the quad (in0-out0, in0-out1, in1-out1, in1-out0)
+                  triOut(pts[0], pts[1], pts[3], inPts); triOut(pts[0], pts[3], pts[2], inPts);
+                }
+              });
+            }
+            // slivers whose own facing was misjudged: turn each to agree with the smooth normal at its corners
+            wallV.forEach(function (tw) {
+              var a = tw[0], b = tw[1], c = tw[2], u = [b.x - a.x, b.y - a.y, b.z - a.z], w = [c.x - a.x, c.y - a.y, c.z - a.z];
+              var n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+              var sx = a.nx + b.nx + c.nx, sy = a.ny + b.ny + c.ny, sz = a.nz + b.nz + c.nz;
+              if (n[0] * sx + n[1] * sy + n[2] * sz < 0) { var t = tw[1]; tw[1] = tw[2]; tw[2] = t; }
+            });
+          }
+        }
         row._psCache = { key: keyPS, tris: tris, low: lowRes };
         T.isoSurf.push({ row: row, tris: tris });
       } catch (ePS) { /* skip this row rather than break the whole render */ }
