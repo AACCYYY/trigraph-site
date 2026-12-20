@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.0</span>
     </div>
   </header>
 
@@ -39419,16 +39419,26 @@ function MAIN() {
         // a surface defined on only part of its parameter box (√(1 − m² − n²) on m, n ∈ [−2π, 2π]): grid only the
         // part where it exists (plus a margin), so the whole grid resolution goes to the surface
         if (pv.length === 2) {
-          var NP = 60, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity], hitAny = false, missAny = false;
-          for (var pi = 0; pi <= NP; pi++) for (var pj = 0; pj <= NP; pj++) {
-            var pa = D[0][0] + (D[0][1] - D[0][0]) * pi / NP, pb = D[1][0] + (D[1][1] - D[1][0]) * pj / NP;
-            if (okP(at([pa, pb]))) { hitAny = true; lo[0] = Math.min(lo[0], pa); hi[0] = Math.max(hi[0], pa); lo[1] = Math.min(lo[1], pb); hi[1] = Math.max(hi[1], pb); } else missAny = true;
+          var NP = 60, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity], hitAny = false, missAny = false, PV = [], nValid = 0, D0 = D.map(function (d) { return d.slice(); });
+          for (var pi = 0; pi <= NP; pi++) { PV.push([]); for (var pj = 0; pj <= NP; pj++) {
+            var pa = D[0][0] + (D[0][1] - D[0][0]) * pi / NP, pb = D[1][0] + (D[1][1] - D[1][0]) * pj / NP, okv = !!okP(at([pa, pb]));
+            PV[pi].push(okv);
+            if (okv) { nValid++; hitAny = true; lo[0] = Math.min(lo[0], pa); hi[0] = Math.max(hi[0], pa); lo[1] = Math.min(lo[1], pb); hi[1] = Math.max(hi[1], pb); } else missAny = true;
+          } }
+          // separate pieces (or a thin shape) fill little of their box: give the grid only to the probe cells that touch
+          // the surface, each split finely, instead of to the box around all of them
+          var boxPts = 0;
+          if (hitAny && missAny) for (var bi = 0; bi <= NP; bi++) for (var bj = 0; bj <= NP; bj++) {
+            var ba = D[0][0] + (D[0][1] - D[0][0]) * bi / NP, bb = D[1][0] + (D[1][1] - D[1][0]) * bj / NP;
+            if (ba >= Math.min(lo[0], hi[0]) - 1e-12 && ba <= Math.max(lo[0], hi[0]) + 1e-12 && bb >= Math.min(lo[1], hi[1]) - 1e-12 && bb <= Math.max(lo[1], hi[1]) + 1e-12) boxPts++;
           }
-          if (hitAny && missAny) for (var k6 = 0; k6 < 2; k6++) {
+          var useBlocks = hitAny && missAny && boxPts > 0 && nValid / boxPts < 0.45;
+          if (hitAny && missAny && !useBlocks) for (var k6 = 0; k6 < 2; k6++) {
             var st6 = (D[k6][1] - D[k6][0]) / NP, a6 = Math.max(Math.min(D[k6][0], D[k6][1]), lo[k6] - 1.5 * Math.abs(st6)), b6 = Math.min(Math.max(D[k6][0], D[k6][1]), hi[k6] + 1.5 * Math.abs(st6));
             if (b6 > a6) D[k6] = D[k6][1] > D[k6][0] ? [a6, b6] : [b6, a6];
           }
         }
+        if (typeof useBlocks === "undefined" || pv.length !== 2) useBlocks = false;
         var tris = [];
         var face = function (fix, fixVal) {   // a grid over the two free parameters (fix = the index held at fixVal, or −1)
           var fr = pv.map(function (v, k) { return k; }).filter(function (k) { return k !== fix; }), A = fr[0], B = fr[1];
@@ -39450,16 +39460,31 @@ function MAIN() {
             var u = [a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]], w = [b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]];
             return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
           };
-          var V = function (i, j) { var P1 = G[i][j], n1 = nrm(i, j); return { x: P1[0], y: P1[1], z: P1[2], nx: n1[0], ny: n1[1], nz: n1[2] }; };
+          var nearGap = function (i, j) { for (var di = -3; di <= 3; di++) for (var dj = -3; dj <= 3; dj++) { var ii = i + di, jj = j + dj; if (ii >= 0 && ii <= Ng && jj >= 0 && jj <= Ng && !G[ii][jj]) return true; } return false; };
+          var V = function (i, j) {
+            var P1 = G[i][j], n1 = nrm(i, j);
+            if (nearGap(i, j)) { var nF = nrmP(parAt(i, j)); if (nF) { var L1 = Math.hypot(n1[0], n1[1], n1[2]) || 1; n1 = nF.map(function (x) { return x * L1; }); } }
+            return { x: P1[0], y: P1[1], z: P1[2], nx: n1[0], ny: n1[1], nz: n1[2] };
+          };
           var lim = 50 * r;
           var parAt = function (i, j) { var vals = pv.map(function () { return 0; }); vals[A] = D[A][0] + (D[A][1] - D[A][0]) * i / Ng; vals[B] = D[B][0] + (D[B][1] - D[B][0]) * j / Ng; if (fix >= 0) vals[fix] = fixVal; return vals; };
+          // the normal r_A × r_B at a parameter point by tiny differences (one-sided where the surface stops): right
+          // even where the surface turns vertical at its rim
+          var nrmP = function (vals, hf) {
+            var hA = Math.abs(D[A][1] - D[A][0]) / Ng * (hf || 1e-3), hB = Math.abs(D[B][1] - D[B][0]) / Ng * (hf || 1e-3), P0 = okP(at(vals));
+            if (!P0) return null;
+            var dir = function (k, h) { var p = vals.slice(), m = vals.slice(); p[k] += h; m[k] -= h; var Pp = okP(at(p)), Pm = okP(at(m)); if (Pp && Pm) return Pp.map(function (x, c) { return (x - Pm[c]) / (2 * h); }); if (Pp) return Pp.map(function (x, c) { return (x - P0[c]) / h; }); if (Pm) return P0.map(function (x, c) { return (x - Pm[c]) / h; }); return null; };
+            var u = dir(A, hA), w = dir(B, hB); if (!u || !w) return null;
+            var n0 = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], L = Math.hypot(n0[0], n0[1], n0[2]);
+            return L > 0 && isFinite(L) ? n0.map(function (x) { return x / L; }) : null;
+          };
           var faceN = function (p, q, w) { var u = [q.x - p.x, q.y - p.y, q.z - p.z], t = [w.x - p.x, w.y - p.y, w.z - p.z]; return [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; };
           // where the surface stops inside a cell: the edge is cut where it stops (found by halving), so the rim is
           // smooth instead of a staircase of whole cells
           var edgeCut = function (pIn, pOut) {
             var a = pIn.slice(), b = pOut.slice(), best = null;
             for (var h = 0; h < 22; h++) { var m = a.map(function (x, k) { return (x + b[k]) / 2; }), Pm = okP(at(m)); if (Pm) { a = m; best = Pm; } else b = m; }
-            return best || okP(at(a));
+            var res = best || okP(at(a)); if (res) { res.par = a; res.inw = pIn.map(function (x, k) { return x - pOut[k]; }); } return res;
           };
           for (var i2 = 0; i2 < Ng; i2++) for (var j2 = 0; j2 < Ng; j2++) {
             var c00 = G[i2][j2], c10 = G[i2 + 1][j2], c11 = G[i2 + 1][j2 + 1], c01 = G[i2][j2 + 1];
@@ -39471,7 +39496,12 @@ function MAIN() {
                 if (gA) poly.push(V(pA[0], pA[1]));
                 if (!!gA !== !!gB) {
                   var cut = gA ? edgeCut(parAt(pA[0], pA[1]), parAt(pB[0], pB[1])) : edgeCut(parAt(pB[0], pB[1]), parAt(pA[0], pA[1]));
-                  if (cut && cut.every(function (x) { return Math.abs(x) <= lim; })) poly.push({ x: cut[0], y: cut[1], z: cut[2], nx: 0, ny: 0, nz: 0, rim: true });
+                  if (cut && cut.every(function (x) { return Math.abs(x) <= lim; })) {
+                    // the rim's normal: from a point a hair inside (1e-4 of a cell), differences a quarter of that — the
+                    // surface can turn vertical there (√ of something reaching 0), where wider differences tilt it
+                    var nC = null;
+                    for (var dd = 1e-4; dd <= 1e-2 && !nC; dd *= 10) { var qIn = cut.par.map(function (x, k) { return x + cut.inw[k] * dd; }); nC = nrmP(qIn, dd / 4); }
+                    nC = nC || nrmP(cut.par) || [0, 0, 0]; poly.push({ x: cut[0], y: cut[1], z: cut[2], nx: nC[0], ny: nC[1], nz: nC[2], rim: !(nC[0] || nC[1] || nC[2]) }); }
                 }
               }
               if (poly.length < 3) continue;
@@ -39486,7 +39516,22 @@ function MAIN() {
             tris.push([v00, v10, v11]); tris.push([v00, v11, v01]);
           }
         };
-        if (pv.length === 2) face(-1, 0);
+        if (pv.length === 2 && useBlocks) {
+          var mk = [], M = 0;
+          for (var ci = 0; ci < NP; ci++) { mk.push([]); for (var cj = 0; cj < NP; cj++) mk[ci].push(false); }
+          for (var ci2 = 0; ci2 < NP; ci2++) for (var cj2 = 0; cj2 < NP; cj2++) {
+            if (!(PV[ci2][cj2] || PV[ci2 + 1][cj2] || PV[ci2][cj2 + 1] || PV[ci2 + 1][cj2 + 1])) continue;
+            for (var di = -1; di <= 1; di++) for (var dj = -1; dj <= 1; dj++) { var xi = ci2 + di, xj = cj2 + dj; if (xi >= 0 && xi < NP && xj >= 0 && xj < NP) mk[xi][xj] = true; }
+          }
+          for (var ci3 = 0; ci3 < NP; ci3++) for (var cj3 = 0; cj3 < NP; cj3++) if (mk[ci3][cj3]) M++;
+          var kSub = Math.max(2, Math.min(14, Math.round(Math.sqrt((lowRes ? 1100 : 5600) / Math.max(1, M)))));
+          for (var ci4 = 0; ci4 < NP; ci4++) for (var cj4 = 0; cj4 < NP; cj4++) {
+            if (!mk[ci4][cj4]) continue;
+            D = [[D0[0][0] + (D0[0][1] - D0[0][0]) * ci4 / NP, D0[0][0] + (D0[0][1] - D0[0][0]) * (ci4 + 1) / NP], [D0[1][0] + (D0[1][1] - D0[1][0]) * cj4 / NP, D0[1][0] + (D0[1][1] - D0[1][0]) * (cj4 + 1) / NP]];
+            Ng = kSub; face(-1, 0);
+          }
+        }
+        else if (pv.length === 2) face(-1, 0);
         else for (var fx = 0; fx < 3; fx++) { face(fx, D[fx][0]); face(fx, D[fx][1]); }
         row._psCache = { key: keyPS, tris: tris, low: lowRes };
         T.isoSurf.push({ row: row, tris: tris });
