@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.6</span>
     </div>
   </header>
 
@@ -13083,13 +13083,14 @@ function MAIN() {
     var vecOf = function (name) { if (!vecV[name] || vecDepth > 6) return null; vecDepth++; try { var r1 = V(math.parse(vecV[name])); return r1.v ? r1 : null; } finally { vecDepth--; } };
     var unP = function (n) { while (n && n.isParenthesisNode) n = n.content; return n; };
     var S2 = function (n) { return n.toString(); };
-    var memoB = {}, depthB = 0;
+    var memoB = {}, depthB = 0, bankSt = [row];   // whose bank an nderiv(k, "u") inside refers to
     function bodyOf(name) {   // { params, comps } or { params, sc }: the function's formula worked out (q = r + r′ inlines r too)
       var d0 = defsV[name]; if (!d0) return null;
       if (memoB[name]) return memoB[name];
       if (++depthB > 8) throw 0;
+      bankSt.push(d0);
       try { var r0 = V(math.parse(d0.s)); memoB[name] = r0.v ? { params: d0.def.params, comps: r0.v } : { params: d0.def.params, sc: r0.s }; }
-      finally { depthB--; }
+      finally { depthB--; bankSt.pop(); }
       return memoB[name];
     }
     function subst(expr, params, args) { var m = {}; params.forEach(function (p, k) { m[p] = "(" + args[k] + ")"; }); return DE.sub(expr, m); }
@@ -13130,6 +13131,12 @@ function MAIN() {
           return { v: [m(1, 2) + "-" + m(2, 1), m(2, 0) + "-" + m(0, 2), m(0, 1) + "-" + m(1, 0)] };
         }
         if ((fn === "dot" || fn === "vdot") && A.length === 2) { var p2 = V(A[0]), q2 = V(A[1]); if (!p2.v || !q2.v) throw 0; return { s: p2.v.map(function (c, i) { return "(" + c + ")*(" + q2.v[i] + ")"; }).join("+") }; }
+        if (fn === "nderiv" && A.length === 2) {   // ∂/∂u (u, v, f(u, v)): the inside worked out, then differentiated component by component
+          var kB = Math.round(Number(S2(unP(A[0])))), vB = S2(unP(A[1])).replace(/["']/g, ""), bRow = bankSt[bankSt.length - 1];
+          if (!bRow || !bRow.bank || bRow.bank[kB] == null || !/^[A-Za-z]\w*$/.test(vB)) throw 0;
+          var inner = V(math.parse(bRow.bank[kB])), dB = function (c) { var d = String(DE.derivSp(c, vB)); if (/\b(nderiv|nint|prd|pdv)\(/.test(d)) throw 0; return "(" + d + ")"; };
+          return inner.v ? { v: inner.v.map(dB) } : { s: dB(inner.s) };
+        }
         if (fn === "nint" || fn === "nsum" || fn === "nderiv") throw 0;
         var as = A.map(function (a) { var r = V(a); if (r.v) throw 0; return r.s; });
         return { s: fn + "(" + as.join(",") + ")" };
