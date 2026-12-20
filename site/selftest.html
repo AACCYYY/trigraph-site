@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 10.5</span>
     </div>
   </header>
 
@@ -13077,6 +13077,10 @@ function MAIN() {
   }
   function vecSym(src, mode, row) {
     var defsV = {}; (S[mode].rows || []).forEach(function (r2) { if (r2 !== row && r2.kind === "def" && r2.def && r2.def.params && r2.s && !r2.err) defsV[r2.def.name] = r2; });
+    // p = (1, 2, 3): a named vector (no parameters) — p and p(t) both stand for it
+    var vecV = {}; (S[mode].rows || []).forEach(function (r2) { if (r2 !== row && r2.kind === "listdef" && r2.ldef && r2.vsrc && !r2.err && /^\s*\(*\s*(ptv\()?vec[23]\(/.test(r2.vsrc)) vecV[r2.ldef.name] = r2.vsrc; });
+    var vecDepth = 0;
+    var vecOf = function (name) { if (!vecV[name] || vecDepth > 6) return null; vecDepth++; try { var r1 = V(math.parse(vecV[name])); return r1.v ? r1 : null; } finally { vecDepth--; } };
     var unP = function (n) { while (n && n.isParenthesisNode) n = n.content; return n; };
     var S2 = function (n) { return n.toString(); };
     var memoB = {}, depthB = 0;
@@ -13098,6 +13102,7 @@ function MAIN() {
         if (/^vec[23]$/.test(fn)) { var cs = A.map(function (a) { var r = V(a); if (r.v) throw 0; return r.s; }); return { v: cs }; }
         if (fn === "ap" || fn === "prd" || fn === "pdv") {
           var f0 = unP(A[0]), B = f0 && f0.isSymbolNode ? bodyOf(f0.name) : null;
+          if (!B && fn === "ap" && f0 && f0.isSymbolNode) { var cv = vecOf(f0.name); if (cv) return cv; }
           if (!B) throw 0;
           var k = 0, spec = null, args;
           if (fn === "ap") args = A.slice(1);
@@ -13153,6 +13158,7 @@ function MAIN() {
         if (n.op === "^" && L.v && !R.v) return vPowS(L, R.s);
         throw 0;
       }
+      if (n.isSymbolNode) { var cv2 = vecOf(n.name); if (cv2) return cv2; }
       if (n.isSymbolNode || n.isConstantNode) return { s: S2(n) };
       throw 0;
     }
@@ -13382,11 +13388,11 @@ function MAIN() {
           if (dS !== null) { row.odeLatex = "=" + DE.lat(dS); row.odeNote = "exact"; syncRowUI(row, mode); }
         }
       }
-      if (!row.err && row.kind === "plot" && row.sub === "value" && !row.odeLatex && row.s && /\b(ap|apw|prd|pdv|vtimes|vcross|cross)\(/.test(row.s) && (mode === "cart" || mode === "threed")) {
+      if (!row.err && row.kind === "plot" && row.sub === "value" && !row.odeLatex && row.s && /\b(ap|apw|prd|pdv|vtimes|vcross|cross|ptv)\(/.test(row.s) && (mode === "cart" || mode === "threed")) {
         var vsS = vecSym(row.s, mode, row);   // |r(1)|, r(1)·r′(1) …: the exact number
         if (vsS && vsS.s && !/\d\.\d{6,}/.test(vsS.s) && vsS.s.length < 200) { var ls = DE.lat(vsS.s); if (!/^-?\d+(\.\d+)?$/.test(ls)) { row.odeLatex = "=" + ls; row.odeNote = "exact"; syncRowUI(row, mode); } }
       }
-      if (!row.err && row.kind === "plot" && row.sub === "vec" && !row.odeLatex && row.s && /\b(ap|apw|prd|pdv|vtimes|vcross|cross)\(/.test(row.s) && !/^ap\(\w+,\(\w+\)\)$/.test(row.s) && (mode === "cart" || mode === "threed")) {   // (not r(t) itself: that's just the curve)
+      if (!row.err && row.kind === "plot" && row.sub === "vec" && !row.odeLatex && row.s && (/\b(ap|apw|prd|pdv|vtimes|vcross|cross)\(/.test(row.s) || (row.s.match(/\bptv\(/g) || []).length >= 2) && !/^ap\(\w+,\(\w+\)\)$/.test(row.s) && (mode === "cart" || mode === "threed")) {   // (not r(t) itself: that's just the curve)
         var vsV = vecSym(row.s, mode, row);
         if (vsV && vsV.v) {
           var latV = "\\left(" + vsV.v.map(function (c) { return latFnFirst(DE.lat(c)); }).join(",\\ ") + "\\right)";
