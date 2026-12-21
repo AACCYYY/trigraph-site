@@ -1107,7 +1107,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.5</span>
     </div>
   </header>
 
@@ -11871,6 +11871,13 @@ function MAIN() {
     if (!isVecS) {   // f(t, n) with f(t, n) = (…, …, …): a vector too
       var mDef = /^\(*ap\((\w+),/.exec(String(res.s || ""));
       if (mDef) (S[mode].rows || []).forEach(function (r2) { if (r2 !== row && r2.kind === "def" && r2.def && r2.def.name === mDef[1] && (/vec[23]\(/.test(r2.s || "") || defGivesVec(r2, mode))) isVecS = true; });
+    }
+    if (!isVecS && /\bap\(|\*/.test(String(res.s || ""))) {   // R·B(m, n) + T: a matrix times a point, plus a point — a point too (found by trying it)
+      try {
+        var scP = makeScope(mode), cP = math.compile(String(res.s)), hit = 0;
+        [0.31, 0.57].forEach(function (pv) { var sc9 = Object.assign({}, scP); res.vars.forEach(function (v9) { if (typeof sc9[v9] !== "number" && typeof sc9[v9] !== "function" && !(sc9[v9] && (sc9[v9].v || sc9[v9].isMatrix))) sc9[v9] = pv; }); var q9 = cP.evaluate(sc9); if (q9 && q9.isMatrix) q9 = { v: q9.toArray().flat ? q9.toArray().flat() : q9.toArray() }; if (q9 && q9.v && (q9.v.length === 3 || q9.v.length === 2)) hit++; });
+        if (hit === 2) isVecS = true;
+      } catch (eP9) { }
     }
     var tPar = isVecS && res.vars.has("t") && !sliderNames(mode, row).has("t");
     if (isVecS && hasXY) return;
