@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.0</span>
     </div>
   </header>
 
@@ -2704,20 +2704,24 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
   Pp.pieceValue = function () {
     // consumed "{" open; entries: cond ':' value, ',' ..., optional bare else value
     if (this.eat("close", "}")) return "1"; // "{}" — treat as 1
-    var conds = [], vals = [], elseVal = null;
+    var conds = [], vals = [], elseVal = null, bare = [];
+    var isCond = function (q) { return /[<>=]|and|isint\(|isnat\(|isreal\(|iscomplex\(/.test(q); };
     for (;;) {
       var c = this.chainExpr(["}", "comma", "colon"]);
       if (this.eat("colon")) {
         var v = this.chainExpr(["}", "comma"]);
         conds.push(c); vals.push(v);
       } else {
-        if (elseVal !== null) throw err("Only one \u201Celse\u201D value is allowed in { }");
-        elseVal = c;
+        bare.push(c);
+        // {0 ≤ v ≤ 1, u² ≤ v}: several bare conditions, no values, all must hold (as Desmos)
+        if (elseVal !== null && !(isCond(elseVal) && isCond(c))) throw err("Only one \u201Celse\u201D value is allowed in { }");
+        elseVal = elseVal === null ? c : "(" + elseVal + ") and (" + c + ")";
       }
       if (this.eat("comma")) continue;
       break;
     }
     this.expect("close", "}", "}");
+    if (conds.length && bare.length > 1) throw err("Only one \u201Celse\u201D value is allowed in { }");
     if (conds.length === 0) {
       // bare {cond} restriction — elseVal actually holds the condition
       if (!/[<>=]|and|isint\(|isnat\(|isreal\(|iscomplex\(/.test(elseVal))
@@ -32787,12 +32791,101 @@ function MAIN() {
       if (d.t1 === d.t0) d.t1 = d.t0 + 1e-9;
     };
     rows.forEach(function (r) {
+      if (r._rgSig != null && r.kind === "plot") { var sg = rgSig(r, mode); if (sg !== r._rgSig) { r._rgSig = sg; try { restrToDomain(r, mode); } catch (eRg) { } } }
       if (r.pdoms) Object.keys(r.pdoms).forEach(function (k) { upd(r.pdoms[k]); });
       if (r.pdomain) upd(r.pdomain);
     });
   }
   // a condition on a parameter, (u cos v, u sin v, v){0 ≤ v ≤ c}, sets that parameter's range (shown in the boxes) unless the
   // boxes were typed into; removing the condition gives the boxes back their own range
+  function rgSig(row, mode) { var sc = makeScope(mode); return deepVars(row, mode).map(function (v) { return typeof sc[v] === "number" ? v + "=" + sc[v] : ""; }).join(","); }
+  // the extent of {conditions true} in each free parameter: [shown lower, shown upper, lower, upper]
+  function regionBox(row, mode, params, freeP, conds, lo, hi) {
+    var sc = makeScope(mode), cf;
+    try { cf = math.compile(conds.map(function (c) { return "(" + c + ")"; }).join(" and ")); } catch (e) { return null; }
+    var fixed = {};
+    params.forEach(function (p) {
+      if (freeP.indexOf(p) >= 0) return;
+      var d = row._pvars ? row.pdoms[p] : row.pdomain;
+      var a0 = lo[p] != null ? evalBound(lo[p], mode) : d.t0, b0 = hi[p] != null ? evalBound(hi[p], mode) : d.t1;
+      fixed[p] = [a0, b0];
+    });
+    var ok = function (pt) { var s2 = Object.assign({}, sc, pt); try { var v = cf.evaluate(s2); return v === true || v === 1; } catch (e) { return false; } };
+    var k = freeP.length, kf = Object.keys(fixed), N = k === 1 ? 401 : k === 2 ? 81 : 25, NF = kf.length ? 9 : 1;
+    var out = {}, R = 10;
+    for (var pass = 0; pass < 3; pass++) {
+      var mn = {}, mx = {}, arg = {}, hit = false, edge = {};
+      freeP.forEach(function (p) { mn[p] = Infinity; mx[p] = -Infinity; });
+      var idx = new Array(k).fill(0), total = Math.pow(N, k) * Math.pow(NF, kf.length);
+      for (var c = 0; c < total; c++) {
+        var r0 = c, pt = {};
+        for (var i = 0; i < k; i++) { var ii = r0 % N; r0 = (r0 - ii) / N; pt[freeP[i]] = -R + 2 * R * ii / (N - 1); idx[i] = ii; }
+        for (var j = 0; j < kf.length; j++) { var jj = r0 % NF; r0 = (r0 - jj) / NF; var fx = fixed[kf[j]]; pt[kf[j]] = NF === 1 ? fx[0] : fx[0] + (fx[1] - fx[0]) * jj / (NF - 1); }
+        if (!ok(pt)) continue;
+        hit = true;
+        for (var i2 = 0; i2 < k; i2++) {
+          var p = freeP[i2], v = pt[p];
+          if (v < mn[p]) { mn[p] = v; arg[p + "-"] = Object.assign({}, pt); }
+          if (v > mx[p]) { mx[p] = v; arg[p + "+"] = Object.assign({}, pt); }
+          if (idx[i2] === 0 || idx[i2] === N - 1) edge[p] = true;
+        }
+      }
+      if (!hit) { if (R >= 1000) return null; R *= 10; continue; }
+      var allIn = freeP.every(function (p) { return !edge[p]; });
+      if (!allIn && R < 1000) { R *= 10; continue; }
+      var h = 2 * R / (N - 1);
+      freeP.forEach(function (p) {
+        if (edge[p]) return;   // unbounded (or wider than ±1000) in p
+        var ends = [];
+        [-1, 1].forEach(function (sg) {
+          // along p to the edge (doubling, then bisection), then coordinate ascent: move one other parameter by ±st and
+          // go to the edge again; keep the move when the edge lies further out, else halve st
+          var push = function (z) {
+            var o2 = z[p], d0 = h / 4, out2 = null;
+            for (var e = 0; e < 60; e++) { var y = Object.assign({}, z); y[p] = o2 + sg * d0; if (ok(y)) { o2 = y[p]; d0 *= 2; } else { out2 = y[p]; break; } }
+            if (out2 === null) return z;
+            var inn = o2;
+            for (var e2 = 0; e2 < 60; e2++) { var md = (inn + out2) / 2, y2 = Object.assign({}, z); y2[p] = md; if (ok(y2)) inn = md; else out2 = md; }
+            var r2 = Object.assign({}, z); r2[p] = inn; return r2;
+          };
+          var x = push(Object.assign({}, arg[p + (sg < 0 ? "-" : "+")])), st = h, others = freeP.concat(kf).filter(function (q) { return q !== p; });
+          for (var it = 0; it < 400 && st > 1e-11 * (1 + Math.abs(x[p])) && others.length; it++) {
+            var moved = false;
+            others.forEach(function (q) {
+              [-1, 1].forEach(function (s2) {
+                if (moved) return;
+                var z = Object.assign({}, x); z[q] += s2 * st;
+                if (fixed[q] && (z[q] < Math.min(fixed[q][0], fixed[q][1]) || z[q] > Math.max(fixed[q][0], fixed[q][1]))) return;
+                if (!ok(z)) return;
+                z = push(z);
+                if (sg * (z[p] - x[p]) > 1e-15) { x = z; moved = true; }
+              });
+            });
+            if (!moved) st /= 2;
+          }
+          ends.push(x[p]);
+        });
+        out[p] = ends;
+      });
+      break;
+    }
+    var res = {}, any = false;
+    Object.keys(out).forEach(function (p) {
+      var a = out[p][0], b = out[p][1];
+      var nice = function (v, dir) {   // a whole number, a fraction, a multiple of π or a square root when it is one; else 6 digits, rounded outward
+        var rt = function (u, md) { for (var d = 1; d <= md; d++) { var n0 = Math.round(u * d); if (Math.abs(n0 / d - u) <= 1e-7 * (1 + Math.abs(u))) return [n0, d]; } return null; };
+        var q = rt(v, 24); if (q) return [q[1] === 1 ? String(q[0]) : q[0] + "/" + q[1], q[0] / q[1]];
+        q = rt(v / Math.PI, 12); if (q) return [(q[0] === 1 ? "" : q[0] === -1 ? "-" : String(q[0])) + "π" + (q[1] === 1 ? "" : "/" + q[1]), q[0] * Math.PI / q[1]];
+        q = rt(v * v, 24); if (q && q[0] > 0) { var sv = Math.sign(v) * Math.sqrt(q[0] / q[1]); return [(v < 0 ? "-" : "") + "√(" + (q[1] === 1 ? q[0] : q[0] + "/" + q[1]) + ")", sv]; }
+        var m = Math.pow(10, 5 - Math.floor(Math.log10(Math.abs(v) || 1))), w = (dir < 0 ? Math.floor(v * m) : Math.ceil(v * m)) / m;
+        return [String(+w.toPrecision(7)), w];
+      };
+      var A = nice(a, -1), B = nice(b, 1);
+      if (!(B[1] > A[1])) return;
+      res[p] = [prettyBound(A[0]), prettyBound(B[0]), A[1], B[1]]; any = true;
+    });
+    return any ? res : null;
+  }
   function restrToDomain(row, mode) {
     var params = row._pvars ? row._pvars.slice() : row.pdomain && row.kind === "plot" ? ["t"] : [];
     if (!params.length || !row.s || !/\?/.test(row.s)) { clearRestrDom(row); return; }
@@ -32800,8 +32893,10 @@ function MAIN() {
     try { nd = math.parse(row.s); } catch (e) { return; }
     var isP = function (q) { while (q && q.isParenthesisNode) q = q.content; return q && q.isSymbolNode && params.indexOf(q.name) >= 0 ? q.name : null; };
     var free = function (q) { var ok = true; q.traverse(function (z) { if (z.isSymbolNode && params.indexOf(z.name) >= 0) ok = false; }); return ok; };
+    var conds = [];
     nd.traverse(function (q) {
       if (!q.isConditionalNode) return;
+      conds.push(q.condition.toString());
       q.condition.traverse(function (c) {
         if (!c.isOperatorNode || !/^(<=|<|>=|>)$/.test(c.op) || c.args.length !== 2) return;
         var A = c.args[0], B = c.args[1], pA = isP(A), pB = isP(B);
@@ -32813,7 +32908,7 @@ function MAIN() {
     params.forEach(function (p) {
       var d = row._pvars ? row.pdoms && row.pdoms[p] : row.pdomain;
       if (!d) return;
-      if (lo[p] == null || hi[p] == null) { if (d.fromR) unR(d); return; }
+      if (lo[p] == null || hi[p] == null) { if (d.fromR === 1) unR(d); return; }
       if ((d.s0 != null || d.s1 != null) && !d.fromR) return;   // the boxes were typed into: they win
       var tidy = function (t) { return prettyBound(t.replace(/\s+/g, "").replace(/^\((.*)\)$/, "$1").replace(/\*/g, "")); };
       var s0 = tidy(lo[p]), s1 = tidy(hi[p]);
@@ -32821,7 +32916,21 @@ function MAIN() {
       if (!d.fromR) d.saved = { a: d.a, b: d.b, t0: d.t0, t1: d.t1, auto: d.auto };
       d.s0 = s0; d.s1 = s1; d.fromR = 1; delete d.auto; any = true;
     });
-    if (any) { liveBounds(mode); if (row.sliderInner) row.sliderInner._built = null; }
+    // a condition that is not plain bounds (u² + v² ≤ 1): the boxes get the region's extent in each parameter, found by sampling
+    // and then pushing each extreme point outward; a region still reaching ±1000 counts as unbounded there and keeps its box
+    var freeP = params.filter(function (p) { var d = row._pvars ? row.pdoms && row.pdoms[p] : row.pdomain; return d && (lo[p] == null || hi[p] == null) && (d.fromR === 2 || (d.s0 == null && d.s1 == null)); });
+    if (conds.length && freeP.length) {
+      var box = regionBox(row, mode, params, freeP, conds, lo, hi);
+      freeP.forEach(function (p) {
+        var d = row._pvars ? row.pdoms[p] : row.pdomain, bx = box && box[p];
+        if (!bx) { if (d.fromR === 2) unR(d); return; }
+        if (d.fromR === 2 && d.s0 === bx[0] && d.s1 === bx[1]) return;
+        if (!d.fromR) d.saved = { a: d.a, b: d.b, t0: d.t0, t1: d.t1, auto: d.auto };
+        d.s0 = bx[0]; d.s1 = bx[1]; d.t0 = bx[2]; d.t1 = bx[3]; d.fromR = 2; delete d.auto; any = true;
+      });
+    } else params.forEach(function (p) { var d = row._pvars ? row.pdoms && row.pdoms[p] : row.pdomain; if (d && d.fromR === 2) unR(d); });
+    row._rgSig = conds.length && freeP.length ? rgSig(row, mode) : null;
+    if (any) { liveBounds(mode); if (row.sliderInner) { row.sliderInner._built = null; try { syncRowUI(row, mode); } catch (eSU) { } } }
     function unR(d) { var sv = d.saved || {}; delete d.s0; delete d.s1; delete d.fromR; delete d.saved; ["a", "b", "t0", "t1", "auto"].forEach(function (k) { if (sv[k] !== undefined) d[k] = sv[k]; }); if (row.sliderInner) row.sliderInner._built = null; }
     function clearRestrDom(r) { (r._pvars ? Object.keys(r.pdoms || {}).map(function (k) { return r.pdoms[k]; }) : [r.pdomain]).forEach(function (d) { if (d && d.fromR) unR(d); }); }
   }
@@ -43903,7 +44012,7 @@ function MAIN() {
       } finally { S.cart.rows.splice(S.cart.rows.indexOf(fakeT), 1); }
     });
     chk("mathquill", function () { return !!(window.MathQuill && MathQuill.getInterface); });
-    window.__S = S; window.__addRow = addRow; window.__ev = evalAt; window.__ms = makeScope;
+    window.__S = S; window.__addRow = addRow; window.__ev = evalAt; window.__ms = makeScope; window.__dv = deepVars; window.__lb = liveBounds;
     window.TRIGRAPH_SELFTEST = { ok: fails.length === 0, fails: fails, full: !!full, skipped: skipped };
     return window.TRIGRAPH_SELFTEST;
     if (fails.length) {
@@ -44141,6 +44250,16 @@ setTimeout(function(){var R=__S.cart.rows,lg=[];for(var i=n0;i<R.length;i++){var
 var ok2=R[n0].sub==="system"&&/\\cos/.test(R[n0].odeLatex)&&R[n0+1].sub==="system"&&R[n0+2].sub==="system"&&R[n0+3].kind==="odeinfo"&&R[n0+4].kind==="odeinfo"&&R[n0+5].sub==="system"&&R[n0+6]&&/✓ checked/.test(R[n0+6].odeNote)&&/✓ checked/.test(R[n0].odeNote)&&/✓ checked/.test(R[n0+2].odeNote);
 var expect="m(t) = (2/5 n0 + 2/5)e^{4t} + (3/5 - 2/5 n0)e^{-t}; Laplace line y(2.5) = "+(function(){try{return R[n0+6].compiled.evaluate({x:2.5}).toFixed(4)}catch(e){return "?"}})()+" expect 0.5002";
 var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;bottom:60px;z-index:99999;background:#0ff;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SYSTEMS "+(ok2?"ALL ✓":"FAIL")+"\n"+lg.join("\n")+"\nexpect line "+(n0+3)+": "+expect;document.body.appendChild(d);},2500);},5200);
+
+setTimeout(function(){var L3=["B\\left(u,v\\right)=\\left(u\\cos v,u\\sin v,cv\\right)","c=4","B\\left(u,v\\right)","\\left(u\\cos v,u\\sin v,v\\right)\\left\\{0\\le v\\le c\\right\\}","\\left(u,v,uv\\right)\\left\\{u^{2}+v^{2}\\le c\\right\\}"];var n3=__S.threed.rows.length;L3.forEach(function(L){__addRow("threed",L,true,false);});
+setTimeout(function(){var R=__S.threed.rows,lg=[],ok=true;function ck(name,c){lg.push((c?"✓ ":"✗ ")+name);if(!c)ok=false;}
+ck("B(u,v) depends on c through B",__dv(R[n3+2],"threed").indexOf("c")>=0);
+ck("{0≤v≤c} sets v's range to [0, c]",R[n3+3].pdoms.v.s1==="c"&&R[n3+3].pdoms.v.t1===4);
+ck("{u²+v²≤c} sets u's range to [−2, 2]",Math.abs(R[n3+4].pdoms.u.t1-2)<1e-9&&Math.abs(R[n3+4].pdoms.u.t0+2)<1e-9);
+R[n3+1].slider.val=3;__lb("threed");
+ck("c → 3: v's range [0, 3]",R[n3+3].pdoms.v.t1===3);
+ck("c → 3: u's range ±√3",Math.abs(R[n3+4].pdoms.u.t1-Math.sqrt(3))<1e-9&&R[n3+4].pdoms.u.s1==="√(3)");
+var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SLIDERS/RANGES "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},2500);},9000);
 }catch(e){document.title="ERR "+e.message;}},7500);});
 </script></body>
 </html>
