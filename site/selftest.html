@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.8</span>
     </div>
   </header>
 
@@ -4090,6 +4090,19 @@ function MAIN() {
   function scheduleProgressive() { progPending = true; }
   // cheap signature of the numeric part of a scope (slider values, regression params, table
   // columns), so cached samples are invalidated when anything they could depend on changes
+  // every name a row depends on, through the functions and values it uses (B(u, v) = (…, c·v) ⇒ the row "B(u, v)" depends on c)
+  function deepVars(row, mode) {
+    var out = new Set(), todo = Array.from(row.vars || []), rows = (S[mode] && S[mode].rows) || [];
+    while (todo.length) {
+      var n = todo.pop(); if (out.has(n)) continue; out.add(n);
+      rows.forEach(function (r) {
+        if (r === row) return;
+        var nm = (r.def && r.def.name) || (r.ldef && r.ldef.name);
+        if (nm === n && r.vars) r.vars.forEach(function (v) { if (!out.has(v) && !(r.def && (r.def.params || []).indexOf(v) >= 0)) todo.push(v); });
+      });
+    }
+    return Array.from(out);
+  }
   function scopeSig(sc) {
     var out = [DEFS_VER, S.settings && S.settings.deg ? "deg" : "rad"];
     for (var k in sc) {
@@ -35490,7 +35503,7 @@ function MAIN() {
       rows.forEach(function (r) {
         if (!(r.kind === "odeinfo" || r.kind === "err") || !/^\s*\\operatorname\{solve\}/.test(r.latex || "") || !r.vars) return;
         scS = scS || makeScope("cart");
-        var sig = Array.from(r.vars).map(function (v) { return typeof scS[v] === "number" ? scS[v] : ""; }).join(",");
+        var sig = deepVars(r, mode).map(function (v) { return typeof scS[v] === "number" ? scS[v] : ""; }).join(",");
         if (r._solveSig !== undefined && r._solveSig !== sig) { r._solveSig = sig; parseRow(r, mode, true); }
         else r._solveSig = sig;
       });
@@ -40191,7 +40204,7 @@ function MAIN() {
         var D = pv.map(function (v) { var d = (row.pdoms || {})[v] || { t0: 0, t1: 1 }; return [+d.t0, +d.t1]; });
         if (!D.every(function (d) { return isFinite(d[0]) && isFinite(d[1]) && d[1] !== d[0]; })) return;
         // the same surface as last time (only other sliders moved): keep its full-resolution triangles
-        var keyPS = row.s + "|" + JSON.stringify(D) + "|" + Array.from(row.vars || []).filter(function (v) { return pv.indexOf(v) < 0; }).map(function (v) { var q = sc[v]; return v + "=" + (typeof q === "number" ? q : isVec(q) ? q.v.join(",") : typeof q === "function" ? "f" : String(q)); }).join(";") + "|" + r;
+        var keyPS = row.s + "|" + JSON.stringify(D) + "|" + deepVars(row, "threed").filter(function (v) { return pv.indexOf(v) < 0; }).map(function (v) { var q = sc[v]; return v + "=" + (typeof q === "number" ? q : isVec(q) ? q.v.join(",") : typeof q === "function" ? "f" : String(q)); }).join(";") + "|" + r;
         if (row._psCache && row._psCache.key === keyPS && (!row._psCache.low || lowRes)) { T.isoSurf.push({ row: row, tris: row._psCache.tris }); return; }
         var Ng = pv.length === 2 ? (lowRes ? 32 : 72) : (lowRes ? 14 : 44);
         var at = function (vals) { pv.forEach(function (v, k) { sc[v] = vals[k]; }); var q = evalAt(row, sc); q = q && q.isMatrix ? q.toArray() : q; return isVec(q) ? q.v.map(rnum) : null; };
