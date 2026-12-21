@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 11.9</span>
     </div>
   </header>
 
@@ -13913,6 +13913,7 @@ function MAIN() {
         }
       }
     } catch (eXL) { }
+    if (row.kind === "plot" && (row._pvars || row.pdomain)) { try { restrToDomain(row, mode); } catch (eRD) { } }
     if (mode === "cart" && row.kind === "plot" && row.s && /\bnfourier\(/.test(row.s)) { try { fourierInfo(row, mode); } catch (eFo) { } }
     if (row._aliasNote && !row.err) { row.odeNote = row._aliasNote + (row.odeNote || ""); syncRowUI(row, mode); }
     // (b, c, g(b, c)) with g already a point (x, y, z): a vector inside a vector — say so instead of showing "—"
@@ -32358,7 +32359,7 @@ function MAIN() {
         if (r.type === "image" && r.img) o.img = Object.assign({}, r.img);
         if (r.type === "table" && r.table)
           o.table = r.table.cols.map(function (c) { var oc = { name: c.name, vals: c.vals.slice() }; if (c.src && c.src.some(function (s) { return s; })) oc.src = c.src.slice(); if (c.style) oc.style = c.style; if (c.formula) oc.formula = c.formula; return oc; });
-        if (r.pdomain) o.pdomain = { t0: r.pdomain.t0, t1: r.pdomain.t1, s0: r.pdomain.s0, s1: r.pdomain.s1 };
+        if (r.pdomain) o.pdomain = { t0: r.pdomain.t0, t1: r.pdomain.t1, s0: r.pdomain.s0, s1: r.pdomain.s1, fromR: r.pdomain.fromR };
         if (r.hideAns != null) o.ha = r.hideAns ? 1 : 0;
         if (r.axisVars === false) o.axv = 0;
         if (r.axisPick) o.axp = r.axisPick;
@@ -32445,7 +32446,7 @@ function MAIN() {
           if (o.rn) { r.randNonce = o.rn; parseRow(r, m, true); }
 
           if (o.pdomain) {
-            r.pdomain = { t0: o.pdomain.t0, t1: o.pdomain.t1, s0: o.pdomain.s0, s1: o.pdomain.s1 };
+            r.pdomain = { t0: o.pdomain.t0, t1: o.pdomain.t1, s0: o.pdomain.s0, s1: o.pdomain.s1, fromR: o.pdomain.fromR };
             // the bounds UI was already built from the default domain during addRow: rebuild it
             if (r.sliderInner && r.sliderInner._built === "param") { r.sliderInner._built = null; syncRowUI(r, m); }
           }
@@ -32768,6 +32769,61 @@ function MAIN() {
   function prettyBound(s) {
     return String(s).replace(/(^|[^a-zA-Z])pi(?![a-zA-Z])/g, "$1\u03C0").replace(/(^|[^a-zA-Z])tau(?![a-zA-Z])/g, "$1\u03C4")
       .replace(/(^|[^a-zA-Z])sqrt(?![a-zA-Z])/g, "$1\u221A").replace(/^-/, "\u2212");
+  }
+  // range boxes with a slider letter in them (0 ≤ v ≤ c) follow the slider: their ends are worked out again each frame
+  function boundHasLetter(str) { return /[a-zA-Z]/.test(String(str == null ? "" : str).replace(/\\?(pi|tau|phi|sqrt|e)(?![a-zA-Z])/g, "")); }
+  function liveBounds(mode) {
+    var rows = (S[mode] && S[mode].rows) || [], sc = null;
+    var ev = function (str) {
+      sc = sc || makeScope(mode);
+      var src = String(str).trim().replace(/\\(pi|tau|phi|sqrt)/g, "$1").replace(/\u03C0/g, "pi").replace(/\u03C4/g, "tau").replace(/\u03C6/g, "phi")
+        .replace(/\u221A\s*\(?([0-9.]+)\)?/g, "sqrt($1)").replace(/\u2212/g, "-").replace(/(\d)\s*(pi|tau|e\b|[a-zA-Z(])/g, "$1*$2");
+      try { var v = rnum(math.evaluate(src, sc)); return isFinite(v) ? v : NaN; } catch (e) { return NaN; }
+    };
+    var upd = function (d) {
+      if (!d) return;
+      if (d.s0 != null && boundHasLetter(d.s0)) { var v0 = ev(d.s0); if (isFinite(v0)) d.t0 = v0; }
+      if (d.s1 != null && boundHasLetter(d.s1)) { var v1 = ev(d.s1); if (isFinite(v1)) d.t1 = v1; }
+      if (d.t1 === d.t0) d.t1 = d.t0 + 1e-9;
+    };
+    rows.forEach(function (r) {
+      if (r.pdoms) Object.keys(r.pdoms).forEach(function (k) { upd(r.pdoms[k]); });
+      if (r.pdomain) upd(r.pdomain);
+    });
+  }
+  // a condition on a parameter, (u cos v, u sin v, v){0 ≤ v ≤ c}, sets that parameter's range (shown in the boxes) unless the
+  // boxes were typed into; removing the condition gives the boxes back their own range
+  function restrToDomain(row, mode) {
+    var params = row._pvars ? row._pvars.slice() : row.pdomain && row.kind === "plot" ? ["t"] : [];
+    if (!params.length || !row.s || !/\?/.test(row.s)) { clearRestrDom(row); return; }
+    var lo = {}, hi = {}, nd;
+    try { nd = math.parse(row.s); } catch (e) { return; }
+    var isP = function (q) { while (q && q.isParenthesisNode) q = q.content; return q && q.isSymbolNode && params.indexOf(q.name) >= 0 ? q.name : null; };
+    var free = function (q) { var ok = true; q.traverse(function (z) { if (z.isSymbolNode && params.indexOf(z.name) >= 0) ok = false; }); return ok; };
+    nd.traverse(function (q) {
+      if (!q.isConditionalNode) return;
+      q.condition.traverse(function (c) {
+        if (!c.isOperatorNode || !/^(<=|<|>=|>)$/.test(c.op) || c.args.length !== 2) return;
+        var A = c.args[0], B = c.args[1], pA = isP(A), pB = isP(B);
+        if (pB && !pA && free(A)) { if (c.op === "<=" || c.op === "<") lo[pB] = A.toString(); else hi[pB] = A.toString(); }
+        else if (pA && !pB && free(B)) { if (c.op === "<=" || c.op === "<") hi[pA] = B.toString(); else lo[pA] = B.toString(); }
+      });
+    });
+    var any = false;
+    params.forEach(function (p) {
+      var d = row._pvars ? row.pdoms && row.pdoms[p] : row.pdomain;
+      if (!d) return;
+      if (lo[p] == null || hi[p] == null) { if (d.fromR) unR(d); return; }
+      if ((d.s0 != null || d.s1 != null) && !d.fromR) return;   // the boxes were typed into: they win
+      var tidy = function (t) { return prettyBound(t.replace(/\s+/g, "").replace(/^\((.*)\)$/, "$1").replace(/\*/g, "")); };
+      var s0 = tidy(lo[p]), s1 = tidy(hi[p]);
+      if (d.fromR && d.s0 === s0 && d.s1 === s1) return;
+      if (!d.fromR) d.saved = { a: d.a, b: d.b, t0: d.t0, t1: d.t1, auto: d.auto };
+      d.s0 = s0; d.s1 = s1; d.fromR = 1; delete d.auto; any = true;
+    });
+    if (any) { liveBounds(mode); if (row.sliderInner) row.sliderInner._built = null; }
+    function unR(d) { var sv = d.saved || {}; delete d.s0; delete d.s1; delete d.fromR; delete d.saved; ["a", "b", "t0", "t1", "auto"].forEach(function (k) { if (sv[k] !== undefined) d[k] = sv[k]; }); if (row.sliderInner) row.sliderInner._built = null; }
+    function clearRestrDom(r) { (r._pvars ? Object.keys(r.pdoms || {}).map(function (k) { return r.pdoms[k]; }) : [r.pdomain]).forEach(function (d) { if (d && d.fromR) unR(d); }); }
   }
   function evalBound(str, mode) {
     var src = String(str).trim().replace(/\\(pi|tau|phi|sqrt)/g, "$1").replace(/\u03C0/g, "pi").replace(/\u03C4/g, "tau")
@@ -36541,6 +36597,7 @@ function MAIN() {
   function renderCart() {
     var p = P.cart, v = S.cart.view, W = p.W, H = p.H, ctx = p.ctx;
     if (!W) return;
+    try { liveBounds("cart"); } catch (eLB) { }
     autoHideHelpers("cart");
     try { syncColorVars("cart"); } catch (eCv) { }
     var ppux = v.ppux || v.ppu, ppuy = v.ppuy || ppux;
@@ -39515,6 +39572,7 @@ function MAIN() {
     if (wr.tripped && rowB) markSlow(rowB, true, "Too slow to draw every grid curve \u2014 some are missing.");
   }
   function renderCplxCurvesCore(fast) {
+    try { liveBounds("cplx"); } catch (eLB) { }
     var C = S.cplx, p = P.cplx;
     if (!p.Wi) return;
     var v = { cx: C.view.cx, cy: C.view.cy, ppu: C.view.ppu };
@@ -40504,6 +40562,7 @@ function MAIN() {
   function renderTd() {
     var T = S.threed, p = P.threed, ctx = p.ctx, W = p.W, H = p.H;
     if (!W) return;
+    try { liveBounds("threed"); } catch (eLB) { }
     var g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, TH().td1); g.addColorStop(1, TH().td2);
     ctx.clearRect(0, 0, W, H);
