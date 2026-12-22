@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.5</span>
     </div>
   </header>
 
@@ -30409,7 +30409,15 @@ function MAIN() {
     var FULL = { lo: -Infinity, hi: Infinity };
     var fix = function (a, b) { if (isNaN(a)) a = -Infinity; if (isNaN(b)) b = Infinity; return { lo: Math.min(a, b), hi: Math.max(a, b) }; };
     var mono = function (I, g) { return fix(g(I.lo), g(I.hi)); };
-    var rec = function (n) {
+    // every node's interval widened outward by a few units in the last place: floating-point rounding (and library
+    // functions such as sin, exp that are not exactly rounded) can then never make the result too narrow
+    var ulpOut = function (I) {
+      if (!I || I.empty) return I;
+      var w = function (x) { return 4 * Math.abs(x) * 2.220446049250313e-16 + 5e-324; };
+      return { lo: isFinite(I.lo) ? I.lo - w(I.lo) : I.lo, hi: isFinite(I.hi) ? I.hi + w(I.hi) : I.hi };
+    };
+    var rec = function (n) { var nn = n; while (nn.type === "ParenthesisNode") nn = nn.content; var r0 = rec0(n); return nn.type === "ConstantNode" && Number.isInteger(Number(nn.value)) && Math.abs(Number(nn.value)) < 9e15 ? r0 : ulpOut(r0); };
+    var rec0 = function (n) {
       while (n.type === "ParenthesisNode") n = n.content;
       if (n.type === "ConstantNode") { var c = Number(n.value); if (!isFinite(c)) throw 0; return { lo: c, hi: c }; }
       if (n.type === "SymbolNode") {
@@ -33118,6 +33126,7 @@ function MAIN() {
       var out = []; for (var i3 = 0; i3 < n; i3++) if (Math.abs(zi[i3]) < 1e-7 * (1 + Math.abs(zr[i3]))) out.push(zr[i3]);
       return out;
     };
+    var ROOTS = {};
     var polyVal = function (c, x) { var v = 0; for (var k = c.length - 1; k >= 0; k--) v = v * x + c[k]; return v; };
     var polyRange = function (c, I) {
       var n = c.length - 1, lo = Infinity, hi = -Infinity, put = function (v) { if (v < lo) lo = v; if (v > hi) hi = v; };
@@ -33126,8 +33135,40 @@ function MAIN() {
         else { var ld = c[n], s2 = n % 2 && x < 0 ? -1 : 1; put(n === 0 ? c[0] : s2 * ld > 0 ? Infinity : -Infinity); }
       });
       var dc = []; for (var k = 1; k <= n; k++) dc.push(k * c[k]);
-      polyRoots(dc).forEach(function (r) { if (r > I.lo && r < I.hi) put(polyVal(c, r)); });
-      return { lo: lo - 1e-11 * (1 + Math.abs(lo)), hi: hi + 1e-11 * (1 + Math.abs(hi)) };   // each end outward
+      // f by interval Horner on a small interval J (each step widened for rounding)
+      // (each end widened by the rounding error of its own product and sum: 4u·(|product| + |coefficient|))
+      var hornI = function (cc, J) { var v = { lo: 0, hi: 0 }, U4 = 8.9e-16; for (var k2 = cc.length - 1; k2 >= 0; k2--) { var p = [v.lo * J.lo, v.lo * J.hi, v.hi * J.lo, v.hi * J.hi], pl = Math.min.apply(null, p), ph = Math.max.apply(null, p); v = { lo: pl + cc[k2] - U4 * (Math.abs(pl) + Math.abs(cc[k2])) - 1e-300, hi: ph + cc[k2] + U4 * (Math.abs(ph) + Math.abs(cc[k2])) + 1e-300 }; } return v; };
+      var ck = dc.join(","), all0 = ROOTS[ck]; if (!all0) { all0 = ROOTS[ck] = polyRoots(dc); }   // the zeros of f' do not depend on I: once per polynomial
+      var crit = all0.filter(function (r) { return r >= I.lo - 1e-12 * (1 + Math.abs(I.lo)) && r <= I.hi + 1e-12 * (1 + Math.abs(I.hi)); });   // an end of I counts (u² on [−c, 0])
+      // I cut into small intervals around the computed zeros of f' (f there by interval Horner) and the pieces between,
+      // where f' is checked to have one sign (split until it does), so f's values there lie between its ends:
+      // a zero of f' that the root finder got slightly wrong, or missed, cannot make the range too narrow
+      var fin = isFinite(I.lo) && isFinite(I.hi), sound = true;
+      var eps = 1e-9 * (1 + crit.reduce(function (a2, r) { return Math.max(a2, Math.abs(r)); }, 0));
+      // around a computed zero r of f': mean-value form f(J) ⊆ f(r) + f'(J)·(J − r), tight because f' is small there
+      var mvf = function (J, r) { var Fr = hornI(c, { lo: r, hi: r }), Dj = hornI(dc, J), d1 = J.lo - r, d2 = J.hi - r, pp = [Dj.lo * d1, Dj.lo * d2, Dj.hi * d1, Dj.hi * d2]; return { lo: Fr.lo + Math.min.apply(null, pp), hi: Fr.hi + Math.max.apply(null, pp) }; };
+      // an infinite I: [A0, B0] is a finite part of I holding every computed zero of f' (all n − 1 zeros are computed, so
+      // beyond it f is monotone and its limit, already put, bounds it)
+      var cmin = crit.length ? Math.min.apply(null, crit) - 1 : null, cmax = crit.length ? Math.max.apply(null, crit) + 1 : null;
+      var A0 = isFinite(I.lo) ? I.lo : isFinite(I.hi) ? Math.min(I.hi, cmin === null ? I.hi : cmin) : (cmin === null ? 0 : cmin);
+      var B0 = isFinite(I.hi) ? I.hi : isFinite(I.lo) ? Math.max(I.lo, cmax === null ? I.lo : cmax) : (cmax === null ? 0 : cmax);
+      var pts = [A0, B0]; crit.forEach(function (r) { pts.push(Math.max(A0, r - eps), Math.min(B0, r + eps)); });
+      pts.sort(function (a2, b2) { return a2 - b2; });
+      for (var q = 0; q + 1 < pts.length && sound; q++) {
+        var a3 = pts[q], b3 = pts[q + 1]; if (!(b3 > a3)) continue;
+        var rIn = null; crit.forEach(function (r) { if (a3 >= r - eps - 1e-300 && b3 <= r + eps + 1e-300) rIn = r; });
+        if (rIn !== null) { var F = mvf({ lo: a3, hi: b3 }, rIn); put(F.lo); put(F.hi); continue; }
+        var stack = [[a3, b3]], guard = 0;
+        while (stack.length) {
+          var seg = stack.pop(), D2 = hornI(dc, { lo: seg[0], hi: seg[1] });
+          if (D2.lo > 0 || D2.hi < 0) { var Fa = hornI(c, { lo: seg[0], hi: seg[0] }), Fb = hornI(c, { lo: seg[1], hi: seg[1] }); put(Fa.lo); put(Fa.hi); put(Fb.lo); put(Fb.hi); continue; }
+          if (++guard > 200) { sound = false; break; }
+          var mm = (seg[0] + seg[1]) / 2; stack.push([seg[0], mm], [mm, seg[1]]);
+        }
+      }
+      if (!sound) { if (!fin) return { lo: -Infinity, hi: Infinity }; var F2 = hornI(c, I); lo = Math.min(lo, F2.lo); hi = Math.max(hi, F2.hi); }
+      // beyond A0, B0 (infinite I): no zero of f' there was found; the ends' limits (already put) and f at A0, B0 bound it
+      return { lo: lo - 1e-12 * (1 + Math.abs(lo)), hi: hi + 1e-12 * (1 + Math.abs(hi)) };
     };
     var sepRange = function (cmp, B) {
       var info = SEP && SEP.get(cmp);
@@ -33207,10 +33248,17 @@ function MAIN() {
       }
       return true;
     };
+    // how wide a side is, relative to its size; an infinite side that can still be cut at ±BIG counts as widest, one that
+    // cannot (already beyond ±BIG) as not splittable
+    var widthOf = function (I) {
+      if (isFinite(I.lo) && isFinite(I.hi)) return (I.hi - I.lo) / (1 + Math.min(Math.abs(I.lo), Math.abs(I.hi)));
+      if (I.lo === -Infinity && I.hi === Infinity) return 1e300;
+      return (I.lo === -Infinity ? I.hi > -BIG : I.lo < BIG) ? 1e300 : -1;
+    };
     var bb = function (p, sg, Lin) {
       if (!cnode) return null;
       var start = {};
-      freeP.forEach(function (q) { start[q] = { lo: -BIG, hi: BIG }; });
+      freeP.forEach(function (q) { start[q] = q === p ? { lo: -BIG, hi: BIG } : { lo: -Infinity, hi: Infinity }; });   // p is bounded by the tail proof below; the others are not limited at all
       kf.forEach(function (q) { var f2 = fixed[q]; start[q] = { lo: Math.min(f2[0], f2[1]), hi: Math.max(f2[0], f2[1]) }; });
       // past BIG in p (this side), the other parameters anything: if the condition is not provably false out there, the
       // region may reach arbitrarily far in p. Polynomial parts are also tried in Horner form in p, which keeps
@@ -33219,7 +33267,7 @@ function MAIN() {
       tail[p] = sg < 0 ? { lo: -Infinity, hi: -BIG } : { lo: BIG, hi: Infinity };
       if (!proveEmpty(tail)) return { unb: true };
       var key = function (B) { return sg > 0 ? B[p].hi : -B[p].lo; };
-      var Q = [{ B: start, k: key(start), t: cond3(cnode, start) }], L = Lin, evals = 0;
+      var Q = [{ B: start, k: key(start), t: cond3(cnode, start) }], L = Lin, evals = 0, Lpt = null;
       var better = function (x) { return sg > 0 ? x > L || L == null : x < L || L == null; };
       while (Q.length && evals < 6000) {
         var bi = 0; for (var i3 = 1; i3 < Q.length; i3++) if (Q[i3].k > Q[bi].k) bi = i3;
@@ -33232,22 +33280,30 @@ function MAIN() {
         // other parameters is what keeps them undecided)
         var wq = null, ww = -1, Ip = top.B[p], stall = top.st || 0;
         if (stall < 3 && (Ip.hi - Ip.lo) > 1e-9 * (1 + Math.min(Math.abs(Ip.lo), Math.abs(Ip.hi)))) { wq = p; ww = 1; }
-        else Object.keys(top.B).forEach(function (q) { if (stall >= 3 && q === p && Object.keys(top.B).length > 1) return; var I = top.B[q], w = (I.hi - I.lo) / (1 + Math.min(Math.abs(I.lo), Math.abs(I.hi))); if (w > ww) { ww = w; wq = q; } });
-        if (!(ww > 1e-15) && stall >= 3) { stall = 0; Object.keys(top.B).forEach(function (q) { var I = top.B[q], w = (I.hi - I.lo) / (1 + Math.min(Math.abs(I.lo), Math.abs(I.hi))); if (w > ww) { ww = w; wq = q; } }); }
-        if (!(ww > 1e-15)) { var mid0 = {}; Object.keys(top.B).forEach(function (q) { mid0[q] = (top.B[q].lo + top.B[q].hi) / 2; }); if (ok(mid0) && better(mid0[p])) L = mid0[p]; continue; }
+        else Object.keys(top.B).forEach(function (q) { if (stall >= 3 && q === p && Object.keys(top.B).length > 1) return; var I = top.B[q], w = widthOf(I); if (w > ww) { ww = w; wq = q; } });
+        if (!(ww > 1e-15) && stall >= 3) { stall = 0; Object.keys(top.B).forEach(function (q) { var I = top.B[q], w = widthOf(I); if (w > ww) { ww = w; wq = q; } }); }
+        if (!(ww > 1e-15)) {
+          if (!Object.keys(top.B).every(function (q) { return isFinite(top.B[q].lo) && isFinite(top.B[q].hi); })) { Q.push(top); break; }   // undecided out past ±BIG in another parameter: keep it, the bound stays honest
+          var mid0 = {}; Object.keys(top.B).forEach(function (q) { mid0[q] = (top.B[q].lo + top.B[q].hi) / 2; }); if (ok(mid0) && better(mid0[p])) L = mid0[p]; continue; }
         var I0 = top.B[wq], m = I0.lo < 0 && I0.hi > 0 && (I0.hi - I0.lo) > 2 ? 0 : (I0.lo + I0.hi) / 2, kids = [];
-        [{ lo: I0.lo, hi: m }, { lo: m, hi: I0.hi }].forEach(function (J) {
+        var halves = [{ lo: I0.lo, hi: m }, { lo: m, hi: I0.hi }];
+        if (I0.lo === -Infinity && I0.hi === Infinity) halves = [{ lo: -Infinity, hi: -BIG }, { lo: -BIG, hi: BIG }, { lo: BIG, hi: Infinity }];
+        else if (I0.lo === -Infinity) halves = [{ lo: -Infinity, hi: -BIG }, { lo: -BIG, hi: I0.hi }];
+        else if (I0.hi === Infinity) halves = [{ lo: I0.lo, hi: BIG }, { lo: BIG, hi: Infinity }];
+        halves.forEach(function (J) {
           var B2 = Object.assign({}, top.B); B2[wq] = J; evals++;
           var t2 = cond3(cnode, B2);
           if (t2 === 0.5 && HV && HV.slice(1).some(function (cn) { return cond3(cn, B2) === 0; })) t2 = 0;
           if (t2 === 0) return;
-          if (t2 === 1) { var e3 = sg > 0 ? B2[p].hi : B2[p].lo; if (better(e3)) L = e3; }
-          else { var c3 = {}; Object.keys(B2).forEach(function (q) { c3[q] = (B2[q].lo + B2[q].hi) / 2; }); if (ok(c3) && better(c3[p])) L = c3[p]; }
+          if (t2 === 1) { var e3 = sg > 0 ? B2[p].hi : B2[p].lo; if (better(e3)) { L = e3; Lpt = null; } }
+          else { var c3 = {}; Object.keys(B2).forEach(function (q) { var I4 = B2[q]; c3[q] = isFinite(I4.lo) && isFinite(I4.hi) ? (I4.lo + I4.hi) / 2 : isFinite(I4.lo) ? I4.lo : isFinite(I4.hi) ? I4.hi : 0; }); if (ok(c3) && better(c3[p])) { L = c3[p]; Lpt = c3; } }
           var it2 = { B: B2, k: key(B2), t: t2, st: 0 }; kids.push(it2); Q.push(it2);
         });
         if (wq === p) kids.forEach(function (q) { q.st = kids.length === 2 && kids.every(function (z) { return z.t === 0.5; }) ? stall + 1 : 0; });
       }
       if (!Q.length) return L == null ? { empty: true } : { U: L, L: L };
+      // the best point found in the search pushed to the edge along p (bisection): closes the gap when no sample hit the region
+      if (Lpt) { var x5 = Object.assign({}, Lpt), lo5 = x5[p], out5 = null, st5 = 1e-6 * (1 + Math.abs(lo5)); for (var e5 = 0; e5 < 80; e5++) { var y5 = Object.assign({}, x5); y5[p] = lo5 + sg * st5; if (ok(y5)) { lo5 = y5[p]; st5 *= 2; } else { out5 = y5[p]; break; } } if (out5 !== null) { for (var e6 = 0; e6 < 60; e6++) { var m5 = (lo5 + out5) / 2, y6 = Object.assign({}, x5); y6[p] = m5; if (ok(y6)) lo5 = m5; else out5 = m5; } } if (better(lo5)) L = lo5; }
       var Um = -Infinity; Q.forEach(function (q) { Um = Math.max(Um, q.k); });
       return { U: sg * Um, L: L, loose: true };
     };
@@ -33270,6 +33326,7 @@ function MAIN() {
       var nice = function (v, dir) {   // a whole number, a fraction, a multiple of π or a square root when it is one; else 6 digits, rounded outward
         var rt = function (u, md) { for (var d = 1; d <= md; d++) { var n0 = Math.round(u * d); if (Math.abs(n0 / d - u) <= 1e-7 * (1 + Math.abs(u))) return [n0, d]; } return null; };
         var q = rt(v, 24); if (q) return [q[1] === 1 ? String(q[0]) : q[0] + "/" + q[1], q[0] / q[1]];
+        for (var dd = 100; dd <= 1e6; dd *= 10) { var n9 = Math.round(v * dd); if (Math.abs(n9 / dd - v) <= 1e-9 * (1 + Math.abs(v)) && Math.abs(v) * dd >= 1) return [String(n9 / dd), n9 / dd]; }   // a short decimal (0.01)
         q = rt(v / Math.PI, 12); if (q) return [(q[0] === 1 ? "" : q[0] === -1 ? "-" : String(q[0])) + "π" + (q[1] === 1 ? "" : "/" + q[1]), q[0] * Math.PI / q[1]];
         q = rt(v * v, 24); if (q && q[0] > 0) { var sv = Math.sign(v) * Math.sqrt(q[0] / q[1]); return [(v < 0 ? "-" : "") + "√(" + (q[1] === 1 ? q[0] : q[0] + "/" + q[1]) + ")", sv]; }
         var m = Math.pow(10, 5 - Math.floor(Math.log10(Math.abs(v) || 1))), w = (dir < 0 ? Math.floor(v * m) : Math.ceil(v * m)) / m;
