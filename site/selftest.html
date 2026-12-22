@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.3</span>
     </div>
   </header>
 
@@ -12166,6 +12166,17 @@ function MAIN() {
       return t0 && ts.every(function (q) { return q && q.length === t0.length && q.every(function (z, k) { return Math.abs(z - t0[k]) < 1e-9 * (1 + Math.abs(z)); }); }) ? t0.slice() : null;
     } finally { arrowTailOf.depth--; }
   }
+  // a definition whose value is a vector P + t·d (straight and evenly spaced in t, d not 0)
+  function lineInT(row, mode) {
+    try {
+      var sc = makeScope(mode), at = function (tv) { var v = evalAt(row, Object.assign({}, sc, { t: tv })); return isVec(v) ? v.v.map(Number) : null; };
+      var a = at(0), b = at(1), moves = false; if (!a || !b) return false;
+      for (var k = 0; k < a.length; k++) { if (!isFinite(a[k]) || !isFinite(b[k])) return false; if (Math.abs(b[k] - a[k]) > 1e-9 * (1 + Math.abs(a[k]))) moves = true; }
+      return moves && [-1.7, 0.31, 0.5, 2.9].every(function (t) {
+        var q = at(t); return !!q && q.every(function (z, k) { return Math.abs(z - (a[k] + t * (b[k] - a[k]))) <= 1e-7 * (1 + Math.abs(a[k]) + Math.abs(b[k])); });
+      });
+    } catch (e) { return false; }
+  }
   function arrowRow(mode, nm) {
     var hit = null;
     S[mode].rows.forEach(function (r) { if (r.kind === "listdef" && r.vecDep && r.vsrc && !r.err && r.ldef && r.ldef.name === nm) hit = r; });
@@ -14652,6 +14663,8 @@ function MAIN() {
               (pvL.length > 0 && pvL.every(function (q) { return typeof q === "number" || (q && q.isComplex) || isVec(q); }));
           } catch (eL) { row.showVal = /^\s*\(*\s*-?\s*(nint|nsum|nprod|nlim2?|nderiv)\(/.test(res.expr || ""); }
           row.vecPlot = /vec[23]\(/.test(res.expr || "");
+          // G = A + t(C \u2212 A) with A, C named: the same arrow as with their coordinates written out
+          if (!row.vecPlot && res.vars.has("t") && !sliderNames(mode, row).has("t")) row.vecPlot = lineInT(row, mode);
           try {
             var pvP = row.compiled.evaluate(makeScope(mode));
             row.isPointRow = isVec(pvP) && !!pvP.isPt;
@@ -16515,7 +16528,7 @@ function MAIN() {
   var KINT = null;
   // φ and γ are the golden ratio and the Euler–Mascheroni constant (as everywhere else in TriGraph) unless a row defines them
   function userNamed(v) {
-    try { return S.cart.rows.some(function (r) { return (r.kind === "slider" && r.slider && r.slider.name === v) || (r.kind === "def" && r.def && r.def.name === v) || (r.kind === "listdef" && r.ldef && r.ldef.name === v); }); } catch (e) { return false; }
+    try { return ((S[S.active] || S.cart).rows || []).some(function (r) { return (r.kind === "slider" && r.slider && r.slider.name === v) || (r.kind === "def" && r.def && r.def.name === v) || (r.kind === "listdef" && r.ldef && r.ldef.name === v); }); } catch (e) { return false; }
   }
   function makeProofKernel(math, opts) {
     opts = opts || {};
