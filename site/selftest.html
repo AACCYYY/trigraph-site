@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.2</span>
     </div>
   </header>
 
@@ -12036,12 +12036,17 @@ function MAIN() {
     ["c0","GN","hP","hbar","kB","NA","qe","me","mp","mu0","epsilon0","Rg","g0","sigmaSB"]
       .forEach(function (n9) { allowed.add(n9); });
     var vecish = /vec[23]\(/.test((row.bank || []).concat([row.s || "", row.vsrc || ""]).join("|"));
+    // C = P \u2212 cross(…), M = (A + B)/2: vectors by their value, with no (…, …, …) written in the definition
+    var scNV = null;
+    function namedVec(nm) {
+      try { if (!scNV) scNV = makeScope(mode); var q = scNV[nm]; if (q && q.isMatrix && !isMat(q)) q = q.toArray(); return isVec(q) || (Array.isArray(q) && q.length > 0 && q.every(isVec)); } catch (eNV) { return false; }
+    }
     if (!vecish && vars) {
       vars.forEach(function (vv) {
         S[mode].rows.forEach(function (r2) {
           if (r2 === row) return;
           if (r2.kind === "listdef" && r2.ldef && r2.ldef.name === vv &&
-              /vec[23]\(/.test(r2.vsrc || "")) vecish = true;
+              (/vec[23]\(/.test(r2.vsrc || "") || namedVec(vv))) vecish = true;
           if (r2.kind === "def" && r2.def && r2.def.name === vv &&
               (/vec[23]\(/.test(r2.s || "") || defGivesVec(r2, mode))) vecish = true;
         });
