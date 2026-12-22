@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.1</span>
     </div>
   </header>
 
@@ -11284,6 +11284,20 @@ function MAIN() {
       .replace(/\u2212/g, "-").replace(/(\d)\s*(pi|tau|e\b|[a-zA-Z(])/g, "$1*$2");
     try { var v = rnum(math.evaluate(s, Object.assign({}, sc))); return isFinite(v) ? v : NaN; } catch (e) { return NaN; }
   }
+  // named values in the order they need each other (C = a × b may stand above a and b)
+  function valueOrder(rows) {
+    var L = rows.filter(function (r) { return r.kind === "listdef" && r.compiled; });
+    if (L.length < 2) return L;
+    var by = {}, seen = new Set(), out = [];
+    rows.forEach(function (r) { var nm = r.kind === "listdef" && r.ldef ? r.ldef.name : r.kind === "def" && r.def ? r.def.name : null; if (nm) (by[nm] = by[nm] || []).push(r); });
+    function visit(r) {
+      if (seen.has(r)) return; seen.add(r);
+      if (r.vars) r.vars.forEach(function (v) { if (Object.prototype.hasOwnProperty.call(by, v)) by[v].forEach(visit); });
+      if (r.kind === "listdef" && r.compiled) out.push(r);
+    }
+    L.forEach(visit);
+    return out;
+  }
   function makeScope(mode) {
     var sc = { zeta: BUILTIN_FNS.zeta, Gamma: BUILTIN_FNS.Gamma,
       tau: 6.283185307179586, phi: 1.618033988749895, gamma: 0.5772156649015329, G: 0.915965594177219, catalan: 0.915965594177219,
@@ -11350,7 +11364,7 @@ function MAIN() {
         if (c.name) sc[c.name] = c.vals.slice();
       });
     });
-    rows.forEach(function (r) {
+    valueOrder(rows).forEach(function (r) {
       if (r.kind === "listdef" && r.compiled && r.vecDep) {
         // r = (a,b) + t(c,d): r(2) is the point at t = 2
         (function (r) {
@@ -12525,7 +12539,7 @@ function MAIN() {
     var kind0 = row.kind;
     row._odeSymChk = null;
     try {
-      var out1 = parseRow1(row, mode, noCascade);
+      var out1 = parseRowNamed(row, mode, noCascade);
       // an equation with letters that no formula in letters was found for: solved with values for the letters (1, or a
       // slider's value); the letters get "add slider" buttons, and the row follows a slider once there is one
       if (mode === "cart" && !ODE_TMP_VALS && !row.isOdeSolved && row.kind !== "def" && row.latex && deLooksODE(row.latex)) {
@@ -12717,6 +12731,128 @@ function MAIN() {
       cases.push(ix + "=" + (mk[1] || mk[2]) + ":" + mk[3]);
     }
     return L + "_{" + ix + "}=\\left\\{" + cases.join(",") + "," + body + "\\right\\}";
+  }
+  /* A name for a formula, used on its own. C = cross(p(t), g(t)) or C(t) = cross(p(t), g(t)), then C, |C|, p(t) + C,
+     ∫₀¹ C dt …: C stands for the formula. A formula in free letters (t, u, v …) is read as the function C(t); a bare C in
+     another row is then written out as C(t), so it means exactly what the whole formula in its place would. */
+  var FORMULA_LETTERS = ["s", "t", "u", "v", "w"];
+  function nameKey(tex) { return String(tex).replace(/[\\{}_\s]/g, ""); }
+  // latex split into names (a letter with its subscript) and everything else; commands and \operatorname{…} stay whole
+  function texNames(tex) {
+    var re = /\\(?:operatorname|text|mathrm)\{[^{}]*\}|\\[A-Za-z]+(?:_(?:\{[A-Za-z0-9]+\}|[A-Za-z0-9]))?|[A-Za-z](?:_(?:\{[A-Za-z0-9]+\}|[A-Za-z0-9]))?|[^A-Za-z\\]+|\\./g;
+    return String(tex).match(re) || [];
+  }
+  // the functions of other rows that can stand on their own: name → parameters
+  function formulaNames(row, mode) {
+    var out = {}, multi = {};
+    (S[mode].rows || []).forEach(function (r) {
+      if (r === row || r.err || !r.compiled) return;
+      var nm = null, P0 = null;
+      if (r.kind === "def" && r.def && !r.isOdeSolved && !r._dAlias) { nm = r.def.name; P0 = r.def.params || []; }
+      else if (r.kind === "listdef" && r.ldef && r.vecDep) { nm = r.ldef.name; P0 = ["t"]; }
+      if (!nm) return;
+      if (out[nm]) multi[nm] = 1;
+      out[nm] = { params: P0, curve: r.kind === "listdef", row: r };
+    });
+    Object.keys(multi).forEach(function (k) { delete out[k]; });
+    return out;
+  }
+  // the row with every bare name written out (C → C(t)), or null when there is none
+  function writeOutNames(row, mode) {
+    var tex = row.latex || "", head = "", own = [];
+    if (!/[A-Za-z]/.test(tex) || (row.type && row.type !== "expr")) return null;
+    var m = /^\s*(\\?[A-Za-z]+(?:_(?:\{[A-Za-z0-9]+\}|[A-Za-z0-9]))?)\s*(?:(?:\\left)?\(([^()=]*?)(?:\\right)?\))?\s*=/.exec(tex);
+    if (m) {
+      head = m[0]; own = (m[2] || "").split(",").map(nameKey); own.push(nameKey(m[1]));
+      tex = tex.slice(head.length);
+    }
+    var F = null, used = [], parts = texNames(tex), sl = null;
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (!/^\\?[A-Za-z]/.test(p) || /^\\(operatorname|text|mathrm)\{/.test(p)) continue;
+      var k = nameKey(p); if (own.indexOf(k) >= 0) continue;
+      if (!F) { F = formulaNames(row, mode); if (!Object.keys(F).length) return null; }
+      if (!Object.prototype.hasOwnProperty.call(F, k)) continue;
+      var next = parts.slice(i + 1).join("");
+      if (/^\s*(\\left)?\s*\(/.test(next) || /^\s*('|\\prime|\^\s*\{?\s*(\\prime|'|\\left\(|\())/.test(next)) continue;   // C(2), C′, C^{(3)}
+      if (/^\s*_/.test(next)) continue;
+      if (!sl) sl = sliderNames(mode, row);
+      parts[i] = "\\left(" + p + "\\left(" + F[k].params.map(function (q) { return nameToLatex(q); }).join(",") + "\\right)\\right)";
+      if (used.indexOf(k) < 0) used.push(k);
+    }
+    if (!used.length) return null;
+    // a name passed to an operator that takes a function (fourier(f, …), laplace(f)) is that function, not its value
+    var ops = (tex.match(/\\operatorname\{([^{}]*)\}/g) || []).map(function (q) { return q.slice(14, -1); });
+    return { latex: head + parts.join(""), used: used,
+      vecOnly: ops.every(function (q) { return /^(cross|dot|norm|vector|abs|det|proj|angle|unit|normalize|ar\w+|arc\w+|sgn|sech|csch|sinc|erf)$/.test(q); }) };
+  }
+  function emptyValue(v) {
+    if (v && v.isMatrix) v = v.toArray();
+    if (v === undefined || v === null || typeof v === "function") return true;
+    if (typeof v === "number") return v !== v;
+    if (v.isComplex) return v.re !== v.re || v.im !== v.im;
+    if (isVec(v)) return (v.v || []).some(function (q) { return emptyValue(q); });
+    return false;
+  }
+  function parseRowNamed(row, mode, noCascade) {
+    row._namesUsed = null; row._fnFree = null; row._fnOf = null;
+    var W = null;
+    try { W = writeOutNames(row, mode); } catch (eW) { W = null; }
+    function as(tex) {
+      var orig = row.latex; row.latex = tex;
+      try { return parseRow1(row, mode, noCascade); } finally { row.latex = orig; if (row.el) { try { syncRowUI(row, mode); } catch (eS) { } } }
+    }
+    var out;
+    // inside ∫ … dt or d/dt a bare C has to vary with t
+    if (W && W.vecOnly && /\\int|\\frac\{(d|\\partial)\}/.test(row.latex)) out = as(W.latex);
+    else {
+      out = parseRow1(row, mode, noCascade);
+      if (W) {
+        var bad = !!row.err;
+        if (!bad && row.kind === "odeinfo") bad = (row._odeFree || []).some(function (v) { return W.used.indexOf(v) >= 0; }) || !row.odeLatex && !!row.vars && W.used.some(function (v) { return row.vars.has(v); });
+        if (!bad && row.kind === "def" && !row.isOdeSolved && W.vecOnly) bad = true;
+        if (!bad && (row.kind === "listdef" && !row.vecDep || row.kind === "plot" && (row.sub === "value" || row.sub === "explicit" || row.sub === "vec" || row.sub === "parametric"))) {
+          bad = row.kind === "listdef" || row.sub !== "value";   // these are drawn or used elsewhere: undefined everywhere?
+          var scV = makeScope(mode);
+          [0.37, -0.63, 1.3].forEach(function (q, k) {
+            if (row.kind === "plot" && row.sub === "value" && k) return;
+            var s2 = Object.assign({}, scV);
+            if (row.kind === "plot" && row.sub !== "value") MODE[mode].indep.concat(["t"]).forEach(function (v, j) { if (typeof s2[v] !== "number") s2[v] = mode === "cplx" ? math.complex(q, 0.2 + j) : q + 0.21 * j; });
+            var val;
+            try {
+              if (row.sub === "parametric") val = isFinite(row.xsC.evaluate(s2)) && isFinite(row.ysC.evaluate(s2)) ? 1 : undefined;
+              else val = evalAt(row, s2);
+            } catch (eV) { val = undefined; }
+            if (row.kind === "plot" && row.sub === "value") bad = emptyValue(val);
+            else if (!emptyValue(val)) bad = false;
+          });
+        }
+        if (bad) out = as(W.latex);
+      }
+    }
+    row._namesUsed = W ? W.used : null;
+    // C = (a formula in t, u, v …) that nothing gives a value to: the function C(t)
+    try {
+      if (row.kind === "listdef" && !row.vecDep && row.ldef && row.vars && mode !== "cplx" && (!row.type || row.type === "expr")) {
+        var prov = providerNames(mode);
+        var bound = function (r, seen) {   // free letters, through the values this one is built from
+          var L = [];
+          (r.vars || []).forEach(function (v) { if (FORMULA_LETTERS.indexOf(v) >= 0 && !prov.has(v)) L.push(v); });
+          return L;
+        };
+        var free = bound(row).sort(), other = (row._undefVars || []).filter(function (v) { return free.indexOf(v) < 0; });
+        var mD = /^\s*(\\?[A-Za-z]+(?:_(?:\{[A-Za-z0-9]+\}|[A-Za-z0-9]))?)\s*=([\s\S]+)$/.exec(W && W.latex || row.latex || "");
+        if (free.length && !(row.err && other.length) && mD && !/=/.test(mD[2])) {
+          var o2 = as(mD[1] + "\\left(" + free.join(",") + "\\right)=" + mD[2]);
+          if (!row.err && row.kind === "def") {
+            row._readAsDef = true; row._fnFree = free; out = o2;
+            row.odeNote = "read as " + texPlain(mD[1]) + "(" + free.join(", ") + ") = \u2026";
+          } else parseRow1(row, mode, noCascade);
+          if (row.el) syncRowUI(row, mode);
+        }
+      }
+    } catch (eF) { }
+    return out;
   }
   function parseRow1(row, mode, noCascade) {
     var mS = mode === "cart" ? /^\s*\\operatorname\{solve\}\\left\((.*)\\right\)\s*$/.exec(row.latex || "") : null;
@@ -14677,7 +14813,21 @@ function MAIN() {
   function revalidateMode(mode, origin, changedNames) {
     DEFS_VER++;
     try { if (mode === "cart") sysRefresh(mode); } catch (eSR) { }   // a definition changed or a row went away: every curve may depend on it
-    S[mode].rows.forEach(function (r) {
+    var order = S[mode].rows.slice();
+    if (changedNames) {   // a, b → C = a × b → |C|: every value built from a changed one, checked after what it is built from
+      changedNames = changedNames.slice();
+      var provOf = function (r) { return r === origin ? null : r.kind === "listdef" && r.ldef ? r.ldef.name : r.kind === "def" && r.def && !r.isOdeSolved ? r.def.name : null; };
+      var usesOf = function (r) { return Array.from(r.vars || []).concat(r._namesUsed || [], r._fnFree || []); };
+      for (var grew = true; grew;) {
+        grew = false;
+        order.forEach(function (r) { var nm = provOf(r); if (nm && changedNames.indexOf(nm) < 0 && usesOf(r).some(function (v) { return changedNames.indexOf(v) >= 0; })) { changedNames.push(nm); grew = true; } });
+      }
+      var byNm = {}, seenR = new Set(), sorted = [];
+      order.forEach(function (r) { var nm = provOf(r); if (nm) (byNm[nm] = byNm[nm] || []).push(r); });
+      var visit = function (r) { if (seenR.has(r)) return; seenR.add(r); usesOf(r).forEach(function (v) { if (Object.prototype.hasOwnProperty.call(byNm, v)) byNm[v].forEach(visit); }); sorted.push(r); };
+      order.forEach(visit); order = sorted;
+    }
+    order.forEach(function (r) {
       if (r === origin) return;
       // a row shown as a formula in free letters ("add slider: t", "a vector of n") is waiting for those letters:
       // when one gets defined (or a definition it uses changes) it is parsed again, not left in that state
@@ -14685,6 +14835,7 @@ function MAIN() {
       if (r.kind !== "plot" && r.kind !== "err" && r.kind !== "def" && !freeRow &&
           r.kind !== "listdef" && r.kind !== "seqdef" && r.kind !== "regression" && r.kind !== "action") return;
       if (!changedNames || r.kind === "err" || !r.vars) { parseRow(r, mode, true); return; }
+      if ((r._namesUsed || r._fnFree) && (r._namesUsed || []).concat(r._fnFree || []).some(function (nm) { return changedNames.indexOf(nm) >= 0; })) { parseRow(r, mode, true); return; }
       if (freeRow && changedNames.some(function (nm) { return r._odeFree.indexOf(nm) >= 0; })) { parseRow(r, mode, true); return; }
       // letters read as axes (n → x) or as a curve's parameter left r.vars: a definition of one of them changes the row
       if (r._axisOpts && changedNames.some(function (nm) { return r._axisOpts.letters.indexOf(nm) >= 0; })) { parseRow(r, mode, true); return; }
@@ -31733,7 +31884,7 @@ function MAIN() {
   }
   // Desmos: under an expression with undefined names, "add slider: a  b  all" — one click makes the sliders
   function syncSliderAdd(row, mode) {
-    var names = (row.err && /is not defined/.test(row.err) && row._undefVars) ? row._undefVars.slice() : (!row.err && row._odeFree && row._odeFree.length ? row._odeFree.slice() : []);
+    var names = (row.err && /is not defined/.test(row.err) && row._undefVars) ? row._undefVars.slice() : (!row.err && row._fnFree ? row._fnFree.slice() : !row.err && row._odeFree && row._odeFree.length ? row._odeFree.slice() : []);
     // a name defined by another row since the error was found is not offered
     names = names.filter(function (v) { return !S[mode].rows.some(function (r2) { return r2 !== row && ((r2.slider && r2.slider.name === v) || (r2.ldef && r2.ldef.name === v) || (r2.def && r2.def.name === v)); }); });
     var key = names.join(",");
