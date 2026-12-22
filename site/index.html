@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.4</span>
     </div>
   </header>
 
@@ -30413,7 +30413,7 @@ function MAIN() {
       while (n.type === "ParenthesisNode") n = n.content;
       if (n.type === "ConstantNode") { var c = Number(n.value); if (!isFinite(c)) throw 0; return { lo: c, hi: c }; }
       if (n.type === "SymbolNode") {
-        if (n.name === v) return X;
+        if (v && typeof v === "object") { if (v[n.name]) return v[n.name]; } else if (n.name === v) return X;
         var sv = n.name === "pi" ? Math.PI : n.name === "e" ? Math.E : scope[n.name];
         if (typeof sv !== "number" || !isFinite(sv)) throw 0;
         return { lo: sv, hi: sv };
@@ -32960,7 +32960,14 @@ function MAIN() {
       if (d.t1 === d.t0) d.t1 = d.t0 + 1e-9;
     };
     rows.forEach(function (r) {
-      if (r._rgSig != null && r.kind === "plot") { var sg = rgSig(r, mode); if (sg !== r._rgSig) { r._rgSig = sg; try { restrToDomain(r, mode); } catch (eRg) { } } }
+      if (r._rgSig != null && r.kind === "plot") {
+        var sg = rgSig(r, mode);
+        if (sg !== r._rgSig) {
+          // while a slider moves: the quick sampled range now, the proven one once it has been still for 0.3 s
+          r._rgSig = sg; try { restrToDomain(r, mode, true); } catch (eRg) { }
+          clearTimeout(r._rgT); r._rgT = setTimeout(function () { try { if (rgSig(r, mode) === sg) { restrToDomain(r, mode, false); markDirty(mode); } } catch (eRg2) { } }, 300);
+        }
+      }
       if (r.pdoms) Object.keys(r.pdoms).forEach(function (k) { upd(r.pdoms[k]); });
       if (r.pdomain) upd(r.pdomain);
     });
@@ -32969,7 +32976,26 @@ function MAIN() {
   // boxes were typed into; removing the condition gives the boxes back their own range
   function rgSig(row, mode) { var sc = makeScope(mode); return deepVars(row, mode).map(function (v) { return typeof sc[v] === "number" ? v + "=" + sc[v] : ""; }).join(","); }
   // the extent of {conditions true} in each free parameter: [shown lower, shown upper, lower, upper]
-  function regionBox(row, mode, params, freeP, conds, lo, hi) {
+  // each comparison's two sides as one polynomial in p, in Horner form ((c_n·p + c_{n−1})·p + …); left as it is when not a polynomial in p
+  function hornerIn(node, p) {
+    return node.transform(function (n) {
+      if (!(n.isOperatorNode && /^(smaller|smallerEq|larger|largerEq|equal|unequal)$/.test(n.fn))) return n;
+      try {
+        var D = math.parse("(" + n.args[0].toString() + ")-(" + n.args[1].toString() + ")"), cs = [], cur = D, fct = 1;
+        for (var k = 0; k <= 12; k++) {
+          if (k) { cur = math.simplify(math.derivative(cur, p)); fct *= k; }
+          if (cur.isConstantNode && +cur.value === 0) break;
+          if (k === 12) return n;
+          cs.push(math.simplify(new math.OperatorNode("/", "divide", [cur.transform(function (q) { return q.isSymbolNode && q.name === p ? new math.ConstantNode(0) : q; }), new math.ConstantNode(fct)])));
+        }
+        if (cs.length < 3) return n;
+        var H = cs[cs.length - 1];
+        for (var j = cs.length - 2; j >= 0; j--) H = new math.OperatorNode("+", "add", [new math.OperatorNode("*", "multiply", [new math.ParenthesisNode(H), new math.SymbolNode(p)]), new math.ParenthesisNode(cs[j])]);
+        return new math.OperatorNode(n.op, n.fn, [H, new math.ConstantNode(0)]);
+      } catch (e) { return n; }
+    });
+  }
+  function regionBox(row, mode, params, freeP, conds, lo, hi, quick) {
     var sc = makeScope(mode), cf;
     try { cf = math.compile(conds.map(function (c) { return "(" + c + ")"; }).join(" and ")); } catch (e) { return null; }
     var fixed = {};
@@ -32999,12 +33025,12 @@ function MAIN() {
           if (idx[i2] === 0 || idx[i2] === N - 1) edge[p] = true;
         }
       }
-      if (!hit) { if (R >= 1000) return null; R *= 10; continue; }
+      if (!hit) { if (R >= 1000) break; R *= 10; continue; }
       var allIn = freeP.every(function (p) { return !edge[p]; });
       if (!allIn && R < 1000) { R *= 10; continue; }
       var h = 2 * R / (N - 1);
       freeP.forEach(function (p) {
-        if (edge[p]) return;   // unbounded (or wider than ±1000) in p
+        if (quick && edge[p]) return;   // quick pass: a region reaching the sampling window's edge waits for the proven one
         var ends = [];
         [-1, 1].forEach(function (sg) {
           // along p to the edge (doubling, then bisection), then coordinate ascent: move one other parameter by ±st and
@@ -33038,6 +33064,206 @@ function MAIN() {
       });
       break;
     }
+    // rigorous outer bounds by interval branch and bound: boxes where the condition is provably false are dropped, the box
+    // reaching furthest in p is split until it is provably inside (its edge is then the extreme) or within 1e−10 of the
+    // best point found; whatever remains is an enclosure, so no piece of the region, however thin, is left outside
+    var cnode; try { cnode = math.parse(conds.map(function (c) { return "(" + c + ")"; }).join(" and ")); } catch (e) { cnode = null; }
+    var cond3 = function (n, B) {   // 1 true on all of B, 0 false on all of B, 0.5 not decided
+      while (n.isParenthesisNode) n = n.content;
+      if (n.isOperatorNode && (n.fn === "and" || n.fn === "or" || n.fn === "not" || n.fn === "xor")) {
+        var a1 = cond3(n.args[0], B); if (n.fn === "not") return 1 - a1;
+        var b1 = cond3(n.args[1], B);
+        if (n.fn === "and") return Math.min(a1, b1);
+        if (n.fn === "or") return Math.max(a1, b1);
+        return a1 === 0.5 || b1 === 0.5 ? 0.5 : (a1 !== b1 ? 1 : 0);
+      }
+      if (n.isOperatorNode && /^(smaller|smallerEq|larger|largerEq|equal|unequal)$/.test(n.fn)) {
+        var Dv = sepRange(n, B);
+        if (Dv === undefined) Dv = ivEval(new math.OperatorNode("-", "subtract", [n.args[0], n.args[1]]), B, null, sc);
+        if (Dv && Dv.empty) return 0;   // undefined there: not drawn
+        if (!Dv || isNaN(Dv.lo) || isNaN(Dv.hi)) return 0.5;
+        var lo2 = Dv.lo - 1e-12 * (1 + Math.abs(Dv.lo)), hi2 = Dv.hi + 1e-12 * (1 + Math.abs(Dv.hi));   // each end outward for rounding
+        switch (n.fn) {
+          case "smaller": return hi2 < 0 ? 1 : lo2 >= 0 ? 0 : 0.5;
+          case "smallerEq": return hi2 <= 0 ? 1 : lo2 > 0 ? 0 : 0.5;
+          case "larger": return lo2 > 0 ? 1 : hi2 <= 0 ? 0 : 0.5;
+          case "largerEq": return lo2 >= 0 ? 1 : hi2 < 0 ? 0 : 0.5;
+          case "equal": return lo2 > 0 || hi2 < 0 ? 0 : 0.5;
+          case "unequal": return lo2 > 0 || hi2 < 0 ? 1 : 0.5;
+        }
+      }
+      if (n.isConstantNode) return n.value ? 1 : 0;
+      return 0.5;
+    };
+    // a comparison whose two sides differ by a sum of one-parameter parts (u⁴ − u² + v², (u − 2)² + v²): each polynomial
+    // part's exact range on an interval (its ends and the real zeros of its derivative), so no overestimation from
+    // u appearing twice; other parts by interval arithmetic
+    var SEP = typeof WeakMap !== "undefined" ? new WeakMap() : null, allP = freeP.concat(kf);
+    var polyRoots = function (c) {   // real zeros of Σ c_k x^k (Durand–Kerner)
+      var n = c.length - 1; while (n > 0 && Math.abs(c[n]) < 1e-300) n--;
+      if (n < 1) return [];
+      var a = c.slice(0, n + 1).map(function (x) { return x / c[n]; }), zr = [], zi = [];
+      for (var i = 0; i < n; i++) { var ang = 2 * Math.PI * i / n + 0.4, rad = 1 + Math.max.apply(null, a.slice(0, n).map(Math.abs)); zr.push(rad * Math.cos(ang)); zi.push(rad * Math.sin(ang)); }
+      for (var it = 0; it < 500; it++) {
+        var mv = 0;
+        for (var i2 = 0; i2 < n; i2++) {
+          var vr = 1, vi = 0; for (var k2 = n - 1; k2 >= 0; k2--) { var nr = vr * zr[i2] - vi * zi[i2] + a[k2], ni = vr * zi[i2] + vi * zr[i2]; vr = nr; vi = ni; }
+          var dr = 1, di = 0; for (var j = 0; j < n; j++) { if (j === i2) continue; var xr = zr[i2] - zr[j], xi = zi[i2] - zi[j], tr = dr * xr - di * xi, ti = dr * xi + di * xr; dr = tr; di = ti; }
+          var den = dr * dr + di * di; if (!den) continue;
+          var qr = (vr * dr + vi * di) / den, qi = (vi * dr - vr * di) / den;
+          zr[i2] -= qr; zi[i2] -= qi; mv = Math.max(mv, Math.abs(qr) + Math.abs(qi));
+        }
+        if (mv < 1e-15) break;
+      }
+      var out = []; for (var i3 = 0; i3 < n; i3++) if (Math.abs(zi[i3]) < 1e-7 * (1 + Math.abs(zr[i3]))) out.push(zr[i3]);
+      return out;
+    };
+    var polyVal = function (c, x) { var v = 0; for (var k = c.length - 1; k >= 0; k--) v = v * x + c[k]; return v; };
+    var polyRange = function (c, I) {
+      var n = c.length - 1, lo = Infinity, hi = -Infinity, put = function (v) { if (v < lo) lo = v; if (v > hi) hi = v; };
+      [I.lo, I.hi].forEach(function (x) {
+        if (isFinite(x)) put(polyVal(c, x));
+        else { var ld = c[n], s2 = n % 2 && x < 0 ? -1 : 1; put(n === 0 ? c[0] : s2 * ld > 0 ? Infinity : -Infinity); }
+      });
+      var dc = []; for (var k = 1; k <= n; k++) dc.push(k * c[k]);
+      polyRoots(dc).forEach(function (r) { if (r > I.lo && r < I.hi) put(polyVal(c, r)); });
+      return { lo: lo - 1e-11 * (1 + Math.abs(lo)), hi: hi + 1e-11 * (1 + Math.abs(hi)) };   // each end outward
+    };
+    var sepRange = function (cmp, B) {
+      var info = SEP && SEP.get(cmp);
+      if (info === undefined) {
+        info = null;
+        try {
+          var terms = [], walk = function (q, sgn) {
+            while (q.isParenthesisNode) q = q.content;
+            if (q.isOperatorNode && q.fn === "add") { walk(q.args[0], sgn); walk(q.args[1], sgn); }
+            else if (q.isOperatorNode && q.fn === "subtract") { walk(q.args[0], sgn); walk(q.args[1], -sgn); }
+            else if (q.isOperatorNode && q.fn === "unaryMinus") walk(q.args[0], -sgn);
+            else terms.push(sgn > 0 ? q : new math.OperatorNode("-", "unaryMinus", [q]));
+          };
+          walk(cmp.args[0], 1); walk(cmp.args[1], -1);
+          var groups = {}, cst = [], okS = true;
+          terms.forEach(function (t) {
+            var vs = {}; t.traverse(function (z) { if (z.isSymbolNode && allP.indexOf(z.name) >= 0) vs[z.name] = 1; });
+            var ks = Object.keys(vs);
+            if (ks.length > 1) okS = false; else if (!ks.length) cst.push(t); else (groups[ks[0]] = groups[ks[0]] || []).push(t);
+          });
+          if (okS && Object.keys(groups).some(function (g) { return groups[g].length > 1 || true; })) {
+            var parts = [];
+            Object.keys(groups).forEach(function (g) {
+              var G = groups[g].reduce(function (a2, b2) { return new math.OperatorNode("+", "add", [a2, b2]); });
+              var cs = [], cur = G, fct = 1, poly = true;
+              for (var k = 0; k <= 12; k++) {
+                if (k) { cur = math.simplify(math.derivative(cur, g)); fct *= k; }
+                if (cur.isConstantNode && +cur.value === 0) break;
+                if (k === 12) { poly = false; break; }
+                var c0 = rnum(cur.transform(function (q) { return q.isSymbolNode && q.name === g ? new math.ConstantNode(0) : q; }).evaluate(Object.assign({}, sc))) / fct;
+                if (!isFinite(c0)) { poly = false; break; }
+                cs.push(c0);
+              }
+              parts.push(poly ? { v: g, c: cs.length ? cs : [0] } : { v: g, node: G });
+            });
+            var c1 = 0; cst.forEach(function (t) { c1 += rnum(t.evaluate(Object.assign({}, sc))); });
+            if (isFinite(c1)) info = { parts: parts, c: c1 };
+          }
+        } catch (eS) { info = null; }
+        if (SEP) SEP.set(cmp, info);
+      }
+      if (!info) return undefined;
+      var lo = info.c, hi = info.c;
+      for (var i = 0; i < info.parts.length; i++) {
+        var pt = info.parts[i], R2 = pt.c ? polyRange(pt.c, B[pt.v]) : ivEval(pt.node, B, null, sc);
+        if (!R2) return undefined;
+        if (R2.empty) return IV_EMPTY;
+        lo += R2.lo; hi += R2.hi;
+      }
+      return { lo: isNaN(lo) ? -Infinity : lo, hi: isNaN(hi) ? Infinity : hi };
+    };
+    var BIG = 1e9, HV = null;
+    // proof that the condition holds nowhere in box B: interval tests (also in Horner form in each parameter), splitting
+    // the box (an infinite side first at ±BIG) for up to 400 tests
+    var proveEmpty = function (B0) {
+      if (!cnode) return false;
+      if (!HV) { HV = [cnode]; freeP.concat(kf).forEach(function (q) { try { var h2 = hornerIn(cnode, q); if (h2.toString() !== cnode.toString()) HV.push(h2); } catch (e) { } }); }
+      var st = [B0], n = 0;
+      while (st.length) {
+        if (++n > 400) return false;
+        var B = st.pop(), no = HV.some(function (cn) { return cond3(cn, B) === 0; });
+        if (no) continue;
+        var wq = null, ww = -1;
+        Object.keys(B).forEach(function (q) { var I = B[q], w = !isFinite(I.lo) || !isFinite(I.hi) ? Infinity : (I.hi - I.lo) / (1 + Math.min(Math.abs(I.lo), Math.abs(I.hi))); if (w > ww) { ww = w; wq = q; } });
+        if (!(ww > 1e-6)) return false;
+        var I1 = B[wq], cut;
+        if (I1.lo === -Infinity && I1.hi === Infinity) cut = [[-Infinity, -BIG], [-BIG, BIG], [BIG, Infinity]];
+        else if (I1.lo === -Infinity) cut = I1.hi > -BIG ? [[-Infinity, -BIG], [-BIG, I1.hi]] : null;
+        else if (I1.hi === Infinity) cut = I1.lo < BIG ? [[I1.lo, BIG], [BIG, Infinity]] : null;
+        else { var m2 = (I1.lo + I1.hi) / 2; cut = [[I1.lo, m2], [m2, I1.hi]]; }
+        if (!cut) {   // an infinite side beyond ±BIG: split another side instead
+          var wq2 = null, ww2 = -1; Object.keys(B).forEach(function (q) { var I = B[q]; if (!isFinite(I.lo) || !isFinite(I.hi)) return; var w = (I.hi - I.lo) / (1 + Math.min(Math.abs(I.lo), Math.abs(I.hi))); if (w > ww2) { ww2 = w; wq2 = q; } });
+          if (!(ww2 > 1e-6)) return false;
+          wq = wq2; I1 = B[wq]; var m3 = (I1.lo + I1.hi) / 2; cut = [[I1.lo, m3], [m3, I1.hi]];
+        }
+        cut.forEach(function (c4) { var B2 = Object.assign({}, B); B2[wq] = { lo: c4[0], hi: c4[1] }; st.push(B2); });
+      }
+      return true;
+    };
+    var bb = function (p, sg, Lin) {
+      if (!cnode) return null;
+      var start = {};
+      freeP.forEach(function (q) { start[q] = { lo: -BIG, hi: BIG }; });
+      kf.forEach(function (q) { var f2 = fixed[q]; start[q] = { lo: Math.min(f2[0], f2[1]), hi: Math.max(f2[0], f2[1]) }; });
+      // past BIG in p (this side), the other parameters anything: if the condition is not provably false out there, the
+      // region may reach arbitrarily far in p. Polynomial parts are also tried in Horner form in p, which keeps
+      // u⁴ − u² from becoming ∞ − ∞
+      var tail = {}; freeP.forEach(function (q) { tail[q] = { lo: -Infinity, hi: Infinity }; }); kf.forEach(function (q) { tail[q] = start[q]; });
+      tail[p] = sg < 0 ? { lo: -Infinity, hi: -BIG } : { lo: BIG, hi: Infinity };
+      if (!proveEmpty(tail)) return { unb: true };
+      var key = function (B) { return sg > 0 ? B[p].hi : -B[p].lo; };
+      var Q = [{ B: start, k: key(start), t: cond3(cnode, start) }], L = Lin, evals = 0;
+      var better = function (x) { return sg > 0 ? x > L || L == null : x < L || L == null; };
+      while (Q.length && evals < 6000) {
+        var bi = 0; for (var i3 = 1; i3 < Q.length; i3++) if (Q[i3].k > Q[bi].k) bi = i3;
+        var top = Q[bi], Ut = sg * top.k;
+        if (top.t === 1) { if (better(Ut)) L = Ut; return { U: Ut, L: L }; }   // provably inside: its edge is attained
+        if (L != null && Math.abs(Ut - L) <= 1e-8 * (1 + Math.abs(L))) return { U: Ut, L: L };
+        Q.splice(bi, 1);
+        // split along p while it is still wide (thin slabs in p settle "how far out" fastest), then the widest side
+        // (after 3 splits in p that left both halves undecided, the widest other side: interval overestimation from wide
+        // other parameters is what keeps them undecided)
+        var wq = null, ww = -1, Ip = top.B[p], stall = top.st || 0;
+        if (stall < 3 && (Ip.hi - Ip.lo) > 1e-9 * (1 + Math.min(Math.abs(Ip.lo), Math.abs(Ip.hi)))) { wq = p; ww = 1; }
+        else Object.keys(top.B).forEach(function (q) { if (stall >= 3 && q === p && Object.keys(top.B).length > 1) return; var I = top.B[q], w = (I.hi - I.lo) / (1 + Math.min(Math.abs(I.lo), Math.abs(I.hi))); if (w > ww) { ww = w; wq = q; } });
+        if (!(ww > 1e-15) && stall >= 3) { stall = 0; Object.keys(top.B).forEach(function (q) { var I = top.B[q], w = (I.hi - I.lo) / (1 + Math.min(Math.abs(I.lo), Math.abs(I.hi))); if (w > ww) { ww = w; wq = q; } }); }
+        if (!(ww > 1e-15)) { var mid0 = {}; Object.keys(top.B).forEach(function (q) { mid0[q] = (top.B[q].lo + top.B[q].hi) / 2; }); if (ok(mid0) && better(mid0[p])) L = mid0[p]; continue; }
+        var I0 = top.B[wq], m = I0.lo < 0 && I0.hi > 0 && (I0.hi - I0.lo) > 2 ? 0 : (I0.lo + I0.hi) / 2, kids = [];
+        [{ lo: I0.lo, hi: m }, { lo: m, hi: I0.hi }].forEach(function (J) {
+          var B2 = Object.assign({}, top.B); B2[wq] = J; evals++;
+          var t2 = cond3(cnode, B2);
+          if (t2 === 0.5 && HV && HV.slice(1).some(function (cn) { return cond3(cn, B2) === 0; })) t2 = 0;
+          if (t2 === 0) return;
+          if (t2 === 1) { var e3 = sg > 0 ? B2[p].hi : B2[p].lo; if (better(e3)) L = e3; }
+          else { var c3 = {}; Object.keys(B2).forEach(function (q) { c3[q] = (B2[q].lo + B2[q].hi) / 2; }); if (ok(c3) && better(c3[p])) L = c3[p]; }
+          var it2 = { B: B2, k: key(B2), t: t2, st: 0 }; kids.push(it2); Q.push(it2);
+        });
+        if (wq === p) kids.forEach(function (q) { q.st = kids.length === 2 && kids.every(function (z) { return z.t === 0.5; }) ? stall + 1 : 0; });
+      }
+      if (!Q.length) return L == null ? { empty: true } : { U: L, L: L };
+      var Um = -Infinity; Q.forEach(function (q) { Um = Math.max(Um, q.k); });
+      return { U: sg * Um, L: L, loose: true };
+    };
+    var emptyAll = false;
+    if (!quick) freeP.forEach(function (p) {
+      var ends = out[p] || [null, null], r2 = [];
+      for (var si = 0; si < 2 && !emptyAll; si++) {
+        var sg2 = si ? 1 : -1, q = bb(p, sg2, ends[si]);
+        if (!q) { r2 = null; break; }   // the condition is outside interval arithmetic's reach: keep the sampled ends
+        if (q.empty) { emptyAll = true; break; }
+        if (q.unb) { r2 = "unb"; break; }
+        r2.push(Math.abs(q.U - q.L) <= 1e-7 * (1 + Math.abs(q.L)) ? q.L : q.U);   // the found extreme when the enclosure meets it, else the enclosure
+      }
+      if (r2 === "unb") delete out[p]; else if (r2 && r2.length === 2) out[p] = r2;
+    });
+    if (emptyAll) return null;
     var res = {}, any = false;
     Object.keys(out).forEach(function (p) {
       var a = out[p][0], b = out[p][1];
@@ -33055,7 +33281,7 @@ function MAIN() {
     });
     return any ? res : null;
   }
-  function restrToDomain(row, mode) {
+  function restrToDomain(row, mode, quick) {
     var params = row._pvars ? row._pvars.slice() : row.pdomain && row.kind === "plot" ? ["t"] : [];
     if (!params.length || !row.s || !/\?/.test(row.s)) { clearRestrDom(row); return; }
     var lo = {}, hi = {}, nd;
@@ -33089,7 +33315,7 @@ function MAIN() {
     // and then pushing each extreme point outward; a region still reaching ±1000 counts as unbounded there and keeps its box
     var freeP = params.filter(function (p) { var d = row._pvars ? row.pdoms && row.pdoms[p] : row.pdomain; return d && (lo[p] == null || hi[p] == null) && (d.fromR === 2 || (d.s0 == null && d.s1 == null)); });
     if (conds.length && freeP.length) {
-      var box = regionBox(row, mode, params, freeP, conds, lo, hi);
+      var box = regionBox(row, mode, params, freeP, conds, lo, hi, quick);
       freeP.forEach(function (p) {
         var d = row._pvars ? row.pdoms[p] : row.pdomain, bx = box && box[p];
         if (!bx) { if (d.fromR === 2) unR(d); return; }
