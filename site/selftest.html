@@ -1112,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.6</span>
     </div>
   </header>
 
@@ -11687,6 +11687,8 @@ function MAIN() {
   function evwCan(mode, row) {
     if (EVW.ok === false || !window.Worker) return false;
     if (!row.compiled || !row.compiled.__src || row._evwOff) return false;
+    // a solved PDE lives in this page (its solution store isn't in the worker): its rows and the rows calling it stay here
+    if (/\bpde(?:Eval|Grid)\(|\bUp\d+\b/.test(row.s || "")) return false;
     if (/\b(tonef|gtri|glineint|gflux|glineintb|gdblint|gdblintr|polygonf|gsegment|gcircle|garc|gparallel|gperp2|gbisect|gdilate|grotate|greflect|gtranslate|gsegments|chidist|geodist2|discdist|crgb|chsv|cokhsv|coklab|coklch)\(/.test(row.s || "")) return false;   // their results are objects (shapes, readouts), not numbers
     return S[mode].rows.every(function (r) { return !r.compiled || !!r.compiled.__src; });
   }
@@ -12969,7 +12971,9 @@ function MAIN() {
   // f′, f″, f‴, f^{(n)}, f_x, f_{xy}, ∂f/∂x, ∂²f/∂x∂y, df/dx, d²f/dx², d/dx f, ∂/∂x f, ∂_x f, ∂_{xy} f, ∂_x² f, D_x f, Dⁿ f, ḟ, f̈ —
   // with or without arguments (arguments other than the parameters mean "evaluated there"). spec: the parameters' 1-based indices.
   function derivRewrite(L, defs, taken) {
-    if (!L || !defs.length || !/'|\\prime|\\frac|_|\\partial|D|\\dot|\\ddot|\^\{\s*(?:\\left)?\(/.test(L)) return L;
+    // a solved PDE's u on another line: u(x, 0.5), u(1, t), or u alone, call its solution
+    var pdeAl = defs.some(function (d) { return d.alias && /^U_\{p/.test(d.alias); });
+    if (!L || !defs.length || (!pdeAl && !/'|\\prime|\\frac|_|\\partial|D|\\dot|\\ddot|\^\{\s*(?:\\left)?\(/.test(L))) return L;
     var aliasOf = {}; defs.forEach(function (d) { if (d.alias) aliasOf[d.name] = d.alias; });
     taken = taken || {};
     var names = defs.map(function (d) { return d.name; }).sort(function (a, b) { return b.length - a.length; }), byName = {};
@@ -13091,6 +13095,11 @@ function MAIN() {
         // subscripts: f_x, f_{xy}
         var ms = /^_(?:\{([A-Za-z]+)\}|([A-Za-z]))/.exec(after);
         if (ms && !taken.__subNames) { var sp4 = specOf(n, (ms[1] || ms[2]).split("")); if (sp4) { a = readArgs(s, i + n.length + ms[0].length); i = emitP(function () { return pdv(n, sp4, a ? a.inner : null); }, a ? a.end : i + n.length + ms[0].length); continue; } }
+        if (aliasOf[n] && /^U_\{p/.test(aliasOf[n])) {
+          a = readArgs(s, i + n.length);
+          if (a && splitTopC(a.inner).length === P3.length) { out += aliasOf[n] + "\\left(" + a.inner + "\\right)"; i = a.end; continue; }
+          if (!a) { out += aliasOf[n] + "\\left(" + P3.join(",") + "\\right)"; i += n.length; continue; }
+        }
         out += n; i += n.length; continue;
       }
       out += s[i]; i++;
@@ -14217,7 +14226,7 @@ function MAIN() {
     poiIdleTimer = setTimeout(function () { poiIdleTimer = null; S.cart.dirty = true; }, POI_IDLE_MS + 30);
     row.err = null; row.compiled = null; row.s = null;
     row.xsC = null; row.ysC = null; row.sub = null; row.op = null;
-    row._dAlias = null; row._readAsDef = false;
+    row._dAlias = null; row._clipBox = null; row._readAsDef = false;
     row._odeFree = null; row._odeDefaults = null; row.odeText = null; row.odeOK = null; row.odeLatex = null; row.odeNote = null; row.odeWork = null; row.isOdeSolved = false; row.odeNumFallback = false; row.exactAnti = null;
     var prevKind = row.kind;
     row.kind = "empty";
@@ -23908,19 +23917,23 @@ function MAIN() {
     }
     function normDerivs(l, dep) {
       var D = dep.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      l = l.replace(new RegExp("\\\\frac\\{\\\\partial\\^\\{?2\\}?\\s*" + D + "\\}\\{\\\\partial\\s*([a-z])\\^\\{?2\\}?\\}", "g"), function (m, v) { return dep + "_{" + v + v + "}"; });
-      l = l.replace(new RegExp("\\\\frac\\{\\\\partial\\^\\{?2\\}?\\s*" + D + "\\}\\{\\\\partial\\s*([a-z])\\s*\\\\partial\\s*([a-z])\\}", "g"), function (m, a, b) { return dep + "_{" + a + b + "}"; });
-      l = l.replace(new RegExp("\\\\frac\\{\\\\partial\\s*" + D + "\\}\\{\\\\partial\\s*([a-z])\\}", "g"), function (m, v) { return dep + "_{" + v + "}"; });
+      // \frac{\partial^{n} u}{\partial x^{a} \partial t^{b} …} (any order, any mix) → u_{xx…t…}
+      l = l.replace(new RegExp("\\\\frac\\{\\\\partial(?:\\^\\{?(\\d)\\}?)?\\s*" + D + "\\}\\{((?:\\s*\\\\partial\\s*[a-z](?:\\^\\{?\\d\\}?)?)+)\\s*\\}", "g"), function (m, n, den) {
+        var sub = "", re = /\\partial\s*([a-z])(?:\^\{?(\d)\}?)?/g, q;
+        while ((q = re.exec(den))) { var k = q[2] ? +q[2] : 1; for (var r = 0; r < k; r++) sub += q[1]; }
+        if (n && +n !== sub.length) return m;   // orders that don't match: left as written (reported later)
+        return dep + "_{" + sub + "}";
+      });
       l = l.replace(new RegExp(D + "_([a-z])(?![a-zA-Z{])", "g"), function (m, v) { return dep + "_{" + v + "}"; });
       return l;
     }
     function looks(latex) {
       var l = String(latex || "");
-      if (/\\partial/.test(l) && /\\frac\{\\partial/.test(l) && /\\partial\s*[a-z]\^?\{?2?\}?\}/.test(l)) {
-        var m0 = /\\frac\{\\partial(?:\^\{?2\}?)?\s*([a-zA-Z])\}/.exec(l);
+      if (/\\partial/.test(l) && /\\frac\{\\partial/.test(l) && /\\partial\s*[a-z]\^?\{?\d?\}?\}/.test(l)) {
+        var m0 = /\\frac\{\\partial(?:\^\{?\d\}?)?\s*([a-zA-Z])\}/.exec(l);
         if (m0 && /[a-z]/.test(splitTop(l)[0])) return true;
       }
-      var main = splitTop(l)[0] || "", subs = {}, re = /([a-zA-Z])_(?:\{([xyt]{1,2})\}|([xyt]))(?![a-zA-Z0-9])/g, m;
+      var main = splitTop(l)[0] || "", subs = {}, re = /([a-zA-Z])_(?:\{([xyt]{1,6})\}|([xyt]))(?![a-zA-Z0-9])/g, m;
       while ((m = re.exec(main))) { (subs[m[1]] = subs[m[1]] || {})[m[2] || m[3]] = 1; }
       return Object.keys(subs).some(function (d) {
         var n = Object.keys(subs[d]).length;
@@ -23933,7 +23946,7 @@ function MAIN() {
       var parts = splitTop(String(latex || ""));
       if (!parts.length) return null;
       var main = parts[0], dep = null;
-      var mP = /\\frac\{\\partial(?:\^\{?2\}?)?\s*([a-zA-Z])\}/.exec(main), mS = /([a-zA-Z])_(?:\{[xyt]{1,2}\}|[xyt])(?![a-zA-Z0-9])/.exec(main);
+      var mP = /\\frac\{\\partial(?:\^\{?\d\}?)?\s*([a-zA-Z])\}/.exec(main), mS = /([a-zA-Z])_(?:\{[xyt]{1,6}\}|[xyt])(?![a-zA-Z0-9])/.exec(main);
       dep = mP ? mP[1] : mS ? mS[1] : null;
       if (!dep) return null;
       main = normDerivs(main, dep).replace(new RegExp(dep + "\\\\left\\([a-z],\\s*[a-z]\\\\right\\)", "g"), dep).replace(new RegExp(dep + "\\([a-z],\\s*[a-z]\\)", "g"), dep);
@@ -23945,13 +23958,13 @@ function MAIN() {
       // derivative symbols present: dep + subscript letters
       var syms = {};
       M.parse(E).traverse(function (n, p, par) { if (n.isSymbolNode && !(par && par.isFunctionNode && par.fn === n)) syms[n.name] = 1; });
-      var ders = Object.keys(syms).filter(function (s) { return s.indexOf(dep) === 0 && /^[xyt]{1,2}$/.test(s.slice(dep.length)); });
+      var ders = Object.keys(syms).filter(function (s) { return s.indexOf(dep) === 0 && /^[xyt]{1,6}$/.test(s.slice(dep.length)); });
       var vars = {};
       ders.forEach(function (s) { s.slice(dep.length).split("").forEach(function (v) { vars[v] = 1; }); });
       var conds = [];
       for (var i = 1; i < parts.length; i++) {
         var c = normDerivs(parts[i], dep).replace(/\\left\(/g, "(").replace(/\\right\)/g, ")");
-        var mc = new RegExp("^" + dep + "(?:_\\{([a-z]{1,2})\\})?\\(([^,]+),([^)]+)\\)\\s*=\\s*(.+)$").exec(c);
+        var mc = new RegExp("^" + dep + "(?:_\\{([a-z]{1,6})\\})?\\(([^,]+),([^)]+)\\)\\s*=\\s*(.+)$").exec(c);
         if (!mc) return { err: "Couldn't read the condition “" + parts[i] + "” — write it like " + dep + "(x,0)=\\sin(x) or " + dep + "(0,t)=0" };
         conds.push({ d: mc[1] || "", a1: mc[2].trim(), a2: mc[3].trim(), rhs: mc[4].trim(), tex: parts[i] });
       }
@@ -24188,6 +24201,9 @@ function MAIN() {
           if (!cache[key] || cache[key].length <= N) cache[key] = sineCoeffs(function (s) { return sd.f(s + off, pv); }, len, Math.max(N, cache[key] ? Math.min(2000, 2 * (cache[key].length - 1)) : 64), "sin");
           return cache[key];
         }
+        // every coefficient a point can need (2000), computed now: done inside a drawing frame it could take longer than
+        // the frame and never finish
+        sides.forEach(function (sd) { coefs(sd, 2000); });
         return {
           eval: function (x, y) {
             if (!isFinite(x) || !isFinite(y)) return NaN;
@@ -24300,6 +24316,204 @@ function MAIN() {
         }
       });
       return fails;
+    }
+    // ---------- third and higher order, constant coefficients ----------
+    // nth derivative of an expression string (math.js symbolic derivative, simplified)
+    function dN(s, v, n) { var r = s; for (var i = 0; i < n; i++) { r = M.derivative(r, v).toString(); } return r; }
+    function isPolyIn(s, v, maxDeg) {   // degree when s is a polynomial in v (its (maxDeg+1)th derivative is 0), else −1
+      // first the shape: +, −, ×, ÷ by something free of v, and whole powers; any function of v rules it out (cheap)
+      var hasV = function (n) { var f = false; n.traverse(function (q) { if (q.isSymbolNode && q.name === v) f = true; }); return f; };
+      var shapeOK = true;
+      try {
+        (function chk(n) {
+          if (!shapeOK) return;
+          if (n.isParenthesisNode) return chk(n.content);
+          if (!hasV(n)) return;
+          if (n.isSymbolNode) return;
+          if (n.isOperatorNode && (n.fn === "add" || n.fn === "subtract" || n.fn === "multiply" || n.fn === "unaryMinus" || n.fn === "unaryPlus")) { n.args.forEach(chk); return; }
+          if (n.isOperatorNode && n.fn === "divide" && !hasV(n.args[1])) { chk(n.args[0]); return; }
+          if (n.isOperatorNode && n.fn === "pow" && !hasV(n.args[1])) { var ev = NaN; try { ev = Number(n.args[1].evaluate()); } catch (e) { } if (ev >= 0 && Math.round(ev) === ev && ev <= maxDeg) { chk(n.args[0]); return; } }
+          shapeOK = false;
+        })(M.parse(s));
+      } catch (eS) { return -1; }
+      if (!shapeOK) return -1;
+      var r = s;
+      for (var k = 0; k <= maxDeg + 1; k++) {
+        var z; try { z = DE.simp(r); } catch (e) { return -1; }
+        if (z === "0") return k - 1;
+        if (k === maxDeg + 1 || z.length > 1500) return -1;   // growing derivatives (e^{−x²}): not a polynomial
+        try { r = M.derivative(z, v).toString(); } catch (e2) { return -1; }
+      }
+      return -1;
+    }
+    // the symbol P(D) of u_t = P(∂ₓ)u as coefficients p[0..n] (strings)
+    function applyP(p, g, x) {   // Σ p_k g^(k)
+      var terms = [], d = g;
+      for (var k = 0; k < p.length; k++) {
+        if (k) d = M.derivative(d, x).toString();
+        if (DE.simp(p[k]) !== "0") terms.push("(" + p[k] + ")*(" + d + ")");
+      }
+      return terms.length ? terms.join("+") : "0";
+    }
+    // e^{tP(∂)} applied to one term of the data, in closed form, or null
+    function evolTerm(T, p, x, tv) {
+      try { T = M.parse(T).transform(function (q) { return q.isOperatorNode && q.fn === "pow" && q.args[0].isSymbolNode && q.args[0].name === "e" ? new M.FunctionNode(new M.SymbolNode("exp"), [q.args[1]]) : q; }).toString(); } catch (eN) { }
+      var p0 = p[0], Q = p.slice(); Q[0] = "0";
+      var deg = isPolyIn(T, x, 12);
+      if (deg >= 0) {   // P = p₀ + Q(∂), Q without a constant: Q^j T = 0 for j > deg
+        var acc = [], g = T, fact = 1;
+        for (var j = 0; j <= deg; j++) { if (j) { g = DE.simp(applyP(Q, g, x)); fact *= j; } if (g === "0") break; acc.push("(" + g + ")*" + tv + "^" + j + "/" + fact); }
+        return (DE.simp(p0) === "0" ? "" : "exp((" + p0 + ")*" + tv + ")*") + "(" + (acc.join("+") || "0") + ")";
+      }
+      var nd; try { nd = M.parse(DE.simp(T)); } catch (e) { return null; }
+      var lin = function (a) { var s0 = a.toString(); if (isPolyIn(s0, x, 1) !== 1) return null; var k = DE.simp(M.derivative(s0, x).toString()), ph = DE.simp("(" + s0 + ")-(" + k + ")*" + x); return { k: k, ph: ph }; };
+      var found = null;
+      nd.traverse(function (q) { if (found) return; if (q.isFunctionNode && q.fn && /^(sin|cos|exp)$/.test(q.fn.name) && q.args.length === 1) { var L1 = lin(q.args[0]); if (L1) found = { fn: q.fn.name, L: L1, node: q }; } else if (q.isOperatorNode && q.fn === "pow" && q.args[0].isSymbolNode && q.args[0].name === "e") { var L2 = lin(q.args[1]); if (L2) found = { fn: "exp", L: L2, node: q }; } });
+      if (!found) return null;
+      var k = found.L.k, ph = found.L.ph;
+      if (found.fn === "exp") {   // c·x^m·e^{λx+φ}: e^{λx} e^{tP(λ)} Σ t^j/j! Q_λ(∂)^j (c x^m), Q_λ(D) = P(λ + D) − P(λ)
+        var rest = DE.simp("(" + T + ")/exp((" + k + ")*" + x + "+(" + ph + "))"), m = isPolyIn(rest, x, 12);
+        if (m < 0) return null;
+        var n = p.length - 1, Pl = [];   // coefficients of P(λ + D) in powers of D
+        for (var r = 0; r <= n; r++) { var terms = []; for (var kk = r; kk <= n; kk++) { var bin = 1; for (var b = 0; b < r; b++) bin = bin * (kk - b) / (b + 1); terms.push("(" + p[kk] + ")*" + bin + "*(" + k + ")^" + (kk - r)); } Pl.push(DE.simp(terms.join("+"))); }
+        var PL = Pl[0], QL = Pl.slice(); QL[0] = "0";
+        var acc2 = [], g2 = rest, f2 = 1;
+        for (var j2 = 0; j2 <= m; j2++) { if (j2) { g2 = DE.simp(applyP(QL, g2, x)); f2 *= j2; } if (g2 === "0") break; acc2.push("(" + g2 + ")*" + tv + "^" + j2 + "/" + f2); }
+        return "exp((" + k + ")*" + x + "+(" + ph + ")+(" + PL + ")*" + tv + ")*(" + (acc2.join("+") || "0") + ")";
+      }
+      // c·sin(kx + φ) or c·cos(kx + φ), c free of x: P(ik) = A + iB, so e^{At}·sin(kx + φ + Bt)
+      var c = DE.simp("(" + T + ")/" + found.fn + "(" + found.node.args[0].toString() + ")");
+      if (isPolyIn(c, x, 0) !== 0) return null;
+      var Ar = [], Bi = [];
+      for (var kk2 = 0; kk2 < p.length; kk2++) {
+        var ik = kk2 % 4, mag = "(" + p[kk2] + ")*(" + k + ")^" + kk2;
+        if (ik === 0) Ar.push(mag); else if (ik === 1) Bi.push(mag); else if (ik === 2) Ar.push("-" + mag); else Bi.push("-" + mag);
+      }
+      var A = DE.simp(Ar.join("+") || "0"), B = DE.simp(Bi.join("+") || "0");
+      return "(" + c + ")*" + (A === "0" ? "" : "exp((" + A + ")*" + tv + ")*") + found.fn + "((" + k + ")*" + x + "+(" + ph + ")" + (B === "0" ? "" : "+(" + B + ")*" + tv) + ")";
+    }
+    // radix-2 FFT (in place, complex arrays re/im; inverse when inv)
+    function fft(re, im, inv) {
+      var n = re.length;
+      for (var i = 1, j = 0; i < n; i++) { var bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { var t1 = re[i]; re[i] = re[j]; re[j] = t1; t1 = im[i]; im[i] = im[j]; im[j] = t1; } }
+      for (var len = 2; len <= n; len <<= 1) {
+        var ang = 2 * Math.PI / len * (inv ? 1 : -1), wr = Math.cos(ang), wi = Math.sin(ang);
+        for (var s = 0; s < n; s += len) { var cr = 1, ci = 0; for (var k = 0; k < len / 2; k++) { var ar = re[s + k + len / 2] * cr - im[s + k + len / 2] * ci, ai = re[s + k + len / 2] * ci + im[s + k + len / 2] * cr; re[s + k + len / 2] = re[s + k] - ar; im[s + k + len / 2] = im[s + k] - ai; re[s + k] += ar; im[s + k] += ai; var nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } }
+      }
+      if (inv) for (var q = 0; q < n; q++) { re[q] /= n; im[q] /= n; }
+    }
+    function hiOrder(P, nz, co, src, dep, tv, paramNames, pv0, mode, scope) {
+      var keys = Object.keys(nz).filter(function (q) { return q.charAt(0) !== "_"; });
+      var ordOf = function (k) { var s = k.slice(dep.length); return { x: (s.match(/x/g) || []).length, t: (s.match(new RegExp(tv, "g")) || []).length }; };
+      var hasSrc = DE.simp(src) !== "0";
+      // ---- one derivative term of any order, no conditions: integrate (a times in x, b times in t)
+      if (keys.length === 1 && keys[0] !== dep && !P.conds.length) {
+        var o = ordOf(keys[0]), qq = DE.simp("-(" + src + ")/(" + nz[keys[0]] + ")"), I = qq;
+        for (var a = 0; a < o.x && I !== null; a++) I = I === "0" ? "0" : antiX(I, "x");
+        for (var b = 0; b < o.t && I !== null; b++) I = I === "0" ? "0" : antiX(I, tv);
+        if (I === null) return { err: "The repeated integral of the right side has no closed form" };
+        var names = ["F", "G", "H", "K", "M", "N", "Q", "R", "S"], ni = 0, homo = [], homoL = [];
+        for (var i = 0; i < o.x; i++) { var nm = names[ni++ % names.length]; homo.push((i ? "x^" + i + "*" : "") + nm + "(" + tv + ")"); homoL.push((i ? (i > 1 ? "x^{" + i + "}" : "x") : "") + nm + "\\left(" + tv + "\\right)"); }
+        for (var j = 0; j < o.t; j++) { var nm2 = names[ni++ % names.length]; homo.push((j ? tv + "^" + j + "*" : "") + nm2 + "(x)"); homoL.push((j ? (j > 1 ? tv + "^{" + j + "}" : tv) : "") + nm2 + "\\left(x\\right)"); }
+        var latI = dep + "(x," + tv + ")=" + (I !== "0" ? E(I) + "+" : "") + homoL.join("+");
+        var ex = (I !== "0" ? "(" + I + ")+" : "") + homo.join("+").replace(/\b[FGHKMNQRS]\(/g, "sin(");
+        var how = "only " + dep + "_{" + keys[0].slice(dep.length) + "}: integrate " + (o.x ? o.x + " time" + (o.x > 1 ? "s" : "") + " in x" : "") + (o.x && o.t ? " and " : "") + (o.t ? o.t + " time" + (o.t > 1 ? "s" : "") + " in " + tv : "") + "; every integration adds an arbitrary function of the other variable";
+        var w = [{ m: dep + "_{" + keys[0].slice(dep.length) + "}=" + E(qq), t: "the equation" }];
+        if (o.x) w.push({ m: "\\text{integrate } " + o.x + "\\text{ time" + (o.x > 1 ? "s" : "") + " in } x", t: "each integration in $x$ adds a function of " + tv + " times a power of $x$" });
+        if (o.t) w.push({ m: "\\text{integrate } " + o.t + "\\text{ time" + (o.t > 1 ? "s" : "") + " in } " + tv, t: "each integration in $" + tv + "$ adds a function of $x$" });
+        w.push({ m: latI, t: "the general solution" });
+        return { general: true, lat: latI, how: how, expr: ex, exprNote: "(graphed with every arbitrary function = sin)", tv: tv, work: w };
+      }
+      // ---- no conditions: exponential solutions e^{αx+βt} with the polynomial P(α, β) = 0
+      if (!P.conds.length) {
+        if (hasSrc) return { err: "A source term with a third- or higher-order equation isn't solved yet without conditions" };
+        var disp = DE.simp(keys.map(function (k) { var o2 = k === dep ? { x: 0, t: 0 } : ordOf(k); return "(" + nz[k] + ")*alpha^" + o2.x + "*beta^" + o2.t; }).join("+"));
+        var latE = dep + "(x," + tv + ")=\\sum C\\,e^{\\alpha x+\\beta " + tv + "},\\quad " + E(disp) + "=0";
+        return { general: true, lat: latE, how: "constant coefficients: e^{αx+βt} is a solution exactly when (α, β) is on that curve (complex values allowed); sums of solutions are solutions", tv: tv,
+          work: [{ m: dep + "=e^{\\alpha x+\\beta " + tv + "}", t: "try an exponential: each $\\partial_x$ brings down $\\alpha$, each $\\partial_" + tv + "$ brings down $\\beta$" }, { m: E(disp) + "=0", t: "the exponential cancels: the dispersion relation" }, { m: latE, t: "superpose (a sum or an integral over the curve)" }] };
+      }
+      // ---- evolution u_t = P(∂ₓ)u with u(x,0) = f
+      var ut = dep + tv, xKeys = keys.filter(function (k) { return k !== ut && k !== dep; });
+      var okEvol = nz[ut] && xKeys.every(function (k) { var o3 = ordOf(k); return o3.t === 0 && o3.x >= 1; }) && !hasSrc;
+      var ic = P.conds.filter(function (c) { return c.fixed === tv && !c.d; });
+      if (!okEvol) return { err: "Solved for third- and higher-order equations: " + dep + "_t = a·" + dep + "_x + b·" + dep + "_xx + c·" + dep + "_xxx + … (with " + dep + "(x,0) = f), one derivative term alone (integrated), and the general solution of constant-coefficient equations" };
+      if (ic.length !== 1 || P.conds.length !== 1) return { err: "Give exactly one condition, " + dep + "(x,0) = f(x), for this evolution equation (the whole line)" };
+      if (numv(ic[0].atS, pv0) !== 0) return { err: "Give the initial condition at " + tv + " = 0" };
+      var n = 0; xKeys.forEach(function (k) { n = Math.max(n, ordOf(k).x); });
+      var p = []; for (var kk = 0; kk <= n; kk++) p.push("0");
+      xKeys.forEach(function (k) { var ox = ordOf(k).x; p[ox] = DE.simp("(" + p[ox] + ")-(" + nz[k] + ")/(" + nz[ut] + ")"); });
+      if (nz[dep]) p[0] = DE.simp("-(" + nz[dep] + ")/(" + nz[ut] + ")");
+      var f = ic[0].rhsS, Psym = DE.simp(p.map(function (c, k) { return "(" + c + ")*D^" + k; }).join("+"));
+      var PiW = function (w, pv) { var re = 0, im = 0; for (var k = 0; k < p.length; k++) { var c = numv(p[k], pv), mag = c * Math.pow(w, k), r = k % 4; if (r === 0) re += mag; else if (r === 1) im += mag; else if (r === 2) re -= mag; else im -= mag; } return { re: re, im: im }; };
+      // closed form, term by term
+      var terms = []; try { terms = topTerms(M.parse(DE.simp(f)), false, []); } catch (eT) { terms = [f]; }
+      var parts = terms.map(function (T) { try { return evolTerm(T, p, "x", tv); } catch (eE) { return null; } });
+      var res0 = function (uS) {   // u_t − P(∂)u, exactly differentiated
+        return "(" + M.derivative(uS, tv).toString() + ")-(" + applyP(p, uS, "x") + ")";
+      };
+      var rhsL = wkJoin(p.map(function (c, k) { return DE.simp(c) === "0" ? "" : wkCo(c) + (k ? dep + "_{" + new Array(k + 1).join("x") + "}" : dep); }).reverse());
+      var PL = wkJoin(p.map(function (c, k) { return DE.simp(c) === "0" ? "" : (k ? wkCo(c) + "D" + (k > 1 ? "^{" + k + "}" : "") : E(c)); }).reverse());
+      var w0 = [{ m: dep + "_{" + tv + "}=" + rhsL + ",\\ \\ P(D)=" + PL, t: "an evolution equation: $u_t = P(\\partial_x)u$" },
+        { m: dep + "=e^{i\\omega x}\\ \\Rightarrow\\ " + dep + "=e^{i\\omega x+P(i\\omega)" + tv + "}", t: "each Fourier mode evolves on its own: $\\partial_x \\to i\\omega$" }];
+      if (parts.every(function (q) { return q; })) {
+        var uS = parts.length === 1 ? parts[0] : parts.map(function (q) { return "(" + q + ")"; }).join("+");
+        var uSs = DE.simp(uS); if (sameFn(uS, uSs, pv0)) uS = uSs;
+        var rS = res0(uS), cr = M.compile(rS), cu = M.compile(uS), cf = M.compile(f), ok = true;
+        for (var i2 = 0; i2 < 8 && ok; i2++) {
+          var e = Object.assign({}, pv0, { x: -1.3 + 0.41 * i2 }); e[tv] = 0.07 + 0.19 * i2;
+          var rv = realOf(cr, e), uv = realOf(cu, e); if (isFinite(rv) && Math.abs(rv) > 1e-7 * (1 + Math.abs(uv))) ok = false;
+          var e0 = Object.assign({}, e); e0[tv] = 0; var a0 = realOf(cu, e0), b0 = realOf(cf, e0); if (isFinite(b0) && !(Math.abs(a0 - b0) <= 1e-9 * (1 + Math.abs(b0)))) ok = false;
+        }
+        if (ok) {
+          var build = function (pv) { var c = M.compile(uS); return { eval: function (x, t) { var e1 = Object.assign({}, pv, { x: x }); e1[tv] = t; return realOf(c, e1); } }; };
+          var latC = dep + "(x," + tv + ")=" + E(uS);
+          w0.push({ m: latC, t: "the data is a sum of polynomials, exponentials and sines: $e^{tP(\\partial)}$ acts on each term in closed form (a polynomial term needs only finitely many powers of $P$)" });
+          return finish({ build: build, lat: latC, how: "e^{tP(∂)} applied to the data term by term (exact): " + dep + "_t = P(∂)" + dep + " with P(D) = " + Psym, kind: "evol", tv: tv, spec: {}, work: w0,
+            check: { box: { x: [-2, 2], t: [0.05, 1.5] }, residual: function (U, x, t) { var e2 = Object.assign({}, pv0, { x: x }); e2[tv] = t; var r = realOf(cr, e2); return { res: r, scale: Math.abs(realOf(cu, e2)) }; },
+              condChecks: [{ name: "the initial condition", range: [-2, 2], get: function (x) { var e3 = Object.assign({}, pv0, { x: x }); e3[tv] = 0; return realOf(cu, e3); }, want: function (x) { return realOf(cf, Object.assign({}, pv0, { x: x })); }, tol: 1e-8 }] } }, P, paramNames, pv0, dep, mode);
+        }
+      }
+      // numerical: the Fourier transform on a long periodic interval (data that dies off), when every mode stays bounded
+      var ff = fnOf(f, "x", pv0);
+      var Lh = 60, N0 = 8192;
+      var edge = Math.max(Math.abs(ff(-Lh, pv0)), Math.abs(ff(Lh, pv0)), Math.abs(ff(-0.9 * Lh, pv0)), Math.abs(ff(0.9 * Lh, pv0)));
+      if (!(edge < 1e-10)) return { err: "No closed form for this data, and it doesn't die off far away (|f| → 0), so the Fourier solution can't be computed: give data that is a polynomial, exponential, sine/cosine, or decays" };
+      for (var wq = 0; wq <= 400; wq++) { var wv = wq * Math.PI * N0 / (2 * Lh) / 400; if (PiW(wv, pv0).re > 1e-12 * (1 + wv)) return { err: "Some Fourier modes grow without bound (Re P(iω) > 0): the problem is ill-posed, like the backward heat equation" }; }
+      var buildN = function (N, pv) {
+        var re = new Float64Array(N), im = new Float64Array(N), dx = 2 * Lh / N, fv = fnOf(f, "x", pv);
+        for (var i = 0; i < N; i++) { re[i] = fv(-Lh + i * dx, pv); if (!isFinite(re[i])) re[i] = 0; }
+        fft(re, im, false);
+        var cache = {};
+        var at = function (t) {
+          var key = t.toFixed(6); if (cache[key]) return cache[key];
+          var r2 = new Float64Array(N), i2 = new Float64Array(N);
+          for (var k = 0; k < N; k++) {
+            var kk2 = k <= N / 2 ? k : k - N, om = 2 * Math.PI * kk2 / (2 * Lh), Pz = PiW(om, pv), g = Math.exp(Pz.re * t), ph = Pz.im * t, c = Math.cos(ph) * g, s = Math.sin(ph) * g;
+            // the grid starts at −L: the shift e^{iωL} is undone on the way back
+            r2[k] = re[k] * c - im[k] * s; i2[k] = re[k] * s + im[k] * c;
+          }
+          fft(r2, i2, true);
+          var keys2 = Object.keys(cache); if (keys2.length > 40) delete cache[keys2[0]];
+          return (cache[key] = r2);
+        };
+        return { eval: function (x, t) {
+          if (!(t >= 0) || !(x > -Lh * 0.8 && x < Lh * 0.8)) return NaN;
+          var g = at(t), pos = (x + Lh) / dx, i0 = Math.floor(pos), fr = pos - i0;
+          var v = function (j) { j = ((j % N) + N) % N; return g[j]; };
+          // cubic interpolation between grid values
+          var a = v(i0 - 1), b = v(i0), c = v(i0 + 1), d = v(i0 + 2);
+          return b + 0.5 * fr * (c - a + fr * (2 * a - 5 * b + 4 * c - d + fr * (3 * (b - c) + d - a)));
+        } };
+      };
+      var build2 = function (pv) { return buildN(N0, pv); };
+      var latN = dep + "(x," + tv + ")=\\frac{1}{2\\pi}\\int_{-\\infty}^{\\infty}F(\\omega)\\,e^{i\\omega x+" + "P(i\\omega)" + tv + "}\\,d\\omega,\\quad P(D)=" + E(Psym);
+      w0.push({ m: latN, t: "superpose the modes with the Fourier transform $F$ of the data (computed with the FFT on a long interval where the data has died off)" });
+      var inst0 = build2(pv0), instH = buildN(N0 / 2, pv0);
+      return finish({ build: build2, lat: latN, how: "Fourier transform: each mode e^{iωx} is multiplied by e^{tP(iω)} (FFT, 8192 points on [−60, 60]; every mode stays bounded)", kind: "evol", tv: tv, spec: {}, work: w0,
+        check: { box: { x: [-2, 2], t: [0.05, 1.5] }, residual: function (U, x, t) {
+            // the same solution with half the points must agree: the transform has converged
+            var a = inst0.eval(x, t), b = instH.eval(x, t); return { res: a - b, scale: Math.abs(a) };
+          }, condChecks: [{ name: "the initial condition", range: [-2, 2], get: function (x) { return inst0.eval(x, 0); }, want: function (x) { return ff(x, pv0); }, tol: 1e-7 }] } }, P, paramNames, pv0, dep, mode);
     }
     // ---------- dispatch ----------
     // standalone t in LaTeX (not inside \tau, \text{…}, \right, …)
@@ -24432,8 +24646,13 @@ function MAIN() {
         }
         return tagFree(laplaceSolve(P, paramNames, pv0, dep, mode));
       }
-      // ===== first order a·u_x + b·u_t (+ d·u) = 0 =====
+      // ===== third and higher order (constant coefficients) =====
       var tv = T || Y || "y";
+      if (Object.keys(nz).some(function (q) { return q.charAt(0) !== "_" && q.length - dep.length >= 3; })) {
+        if (nz.__varcoef) return { err: "Third- and higher-order equations are solved with constant coefficients only" };
+        return tagFree(hiOrder(P, nz, co, src, dep, tv, paramNames, pv0, mode, scope));
+      }
+      // ===== first order a·u_x + b·u_t (+ d·u) = 0 =====
       if (Object.keys(nz).filter(function (q) { return q.charAt(0) !== "_"; }).every(function (q) { return q === ux || q === dep + tv || q === dep; }) && (has(ux) || has(dep + tv))) {
         var rF = genFirst(P, co, src, "x", tv, paramNames, pv0, dep, mode, scope);
         return rF ? tagFree(rF) : { err: "Couldn't solve this first-order equation" };
@@ -25069,7 +25288,7 @@ function MAIN() {
           }
         }
         var cU = DE.simp("(" + A + ")/(" + B + ")");
-        if (DE.simp(Cq) === "0" && !freeSyms(cU).some(function (v) { return v === "x" || v === "t"; })) return { general: true, lat: dep + "(x," + T + ")=F\\left(x-" + PE(DE.simp(DE.sub(cU, { U: dep }))) + T + "\\right)", how: "characteristics: " + dep + " is constant along dx/d" + T + " = " + DE.sub(cU, { U: dep }) + ", so " + dep + " = F(x − c(" + dep + ")" + T + ") implicitly, F any function; an initial condition " + dep + "(x,0) = f picks F = f" };
+        if (DE.simp(Cq) === "0" && !freeSyms(cU).some(function (v) { return v === "x" || v === "t"; })) return { general: true, lat: dep + "(x," + T + ")=F\\left(" + E("x-(" + DE.sub(cU, { U: dep }) + ")*" + T) + "\\right)", how: "characteristics: " + dep + " is constant along dx/d" + T + " = " + DE.sub(cU, { U: dep }) + ", so " + dep + " = F(x − c(" + dep + ")" + T + ") implicitly, F any function; an initial condition " + dep + "(x,0) = f picks F = f" };
         return { err: "A nonlinear equation like this needs its initial condition " + dep + "(x,0) = f(x)" };
       }
       if (!ic.length) return { err: "A nonlinear equation needs its initial condition " + dep + "(x,0) = f(x)" };
@@ -25344,7 +25563,17 @@ function MAIN() {
       }
       var cU = DE.sub(cS, { U: dep }), Fs = primNum(DE.sub(cS, { U: "w" }), "w", pv0).s;
       var FL = Fs !== null ? E(DE.sub(Fs, { w: dep }) + "-(" + DE.sub(Fs, { w: "0" }) + ")") : "\\int_{0}^{" + dep + "}" + PE(DE.sub(cS, { U: "w" })) + "dw";
-      var lat = dep + "(x," + T + ")=" + E(DE.sub(f, { x: "(x-(" + cU + ")*" + T + ")" })) + ",\\quad " + dep + "=f(y^{*}),\\ y^{*}=\\operatorname{arg" + (inst.dir > 0 ? "min" : "max") + "}_{y+c(f(y))" + T + "=x}\\left(\\int_{0}^{y}f+" + T + "\\left(" + dep + "c(" + dep + ")-F(" + dep + ")\\right)\\right),\\ F(" + dep + ")=" + FL;
+      // u = f(x − c(u)t) is implicit in u; when it is linear in u it is solved for u (checked), otherwise written as u = …
+      var implS = DE.sub(f, { x: "(x-(" + cU + ")*" + T + ")" }), explS = null;
+      try {
+        var Gs = "(" + dep + ")-(" + implS + ")", g0 = DE.sub(Gs, (function () { var m = {}; m[dep] = "0"; return m; })()), g1 = DE.sub(Gs, (function () { var m = {}; m[dep] = "1"; return m; })()), g2 = DE.sub(Gs, (function () { var m = {}; m[dep] = "2"; return m; })());
+        if (sameFn("(" + g2 + ")-2*(" + g1 + ")+(" + g0 + ")", "0", pv0)) {
+          var cand = DE.simp("-(" + g0 + ")/((" + g1 + ")-(" + g0 + "))"), back = DE.sub(Gs, (function () { var m = {}; m[dep] = "(" + cand + ")"; return m; })());
+          if (sameFn(back, "0", Object.assign({}, pv0))) explS = cand;
+        }
+      } catch (eX) { explS = null; }
+      var lat = (explS !== null ? dep + "(x," + T + ")=" + E(explS) + (tb !== null ? ",\\quad " + T + "<" + (+tb.toPrecision(4)) : "") : dep + "=" + E(implS) + "\\ \\text{(implicit in }" + dep + "\\text{)}") + ",\\quad " + dep + "=f(y^{*}),\\ y^{*}=\\operatorname{arg" + (inst.dir > 0 ? "min" : "max") + "}_{y+c(f(y))" + T + "=x}\\left(\\int_{0}^{y}f+" + T + "\\left(" + dep + "c(" + dep + ")-F(" + dep + ")\\right)\\right),\\ F(" + dep + ")=" + FL;
+      if (explS !== null && (tb === null || inst.unb)) lat = lat.split(",\\quad " + dep + "=f(y^{*})")[0];   // no shock ever: the explicit formula is the whole answer
       var unbNote = inst.unb && tb !== null ? "; the data grows without bound, so the solution blows up at " + T + " ≈ " + (+tb.toPrecision(4)) + " and nothing exists past it (left blank)" : "";
       var how = "conservation form " + dep + "_" + T + " + F(" + dep + ")_x = 0, F′ = c · characteristics x = y + c(f(y))" + T + " carry " + dep + " = f(y); where they cross, the entropy (Lax–Oleinik) solution takes the one " + (inst.dir > 0 ? "minimising" : "maximising") + " ∫₀ʸf + " + T + "(uc(u) − F(u)) — the Hopf–Lax formula for v = ∫u, F the flux with F′ = c (feet found to ~1e-15)" + (tb !== null && !inst.unb ? (tb < 1e-3 ? "; the data jumps down, so a shock starts at " + T + " = 0" : "; a shock forms at " + T + " ≈ " + (+tb.toPrecision(4))) : "") + unbNote + rhNote;
       var check = { box: { x: [-2, 2], t: [0.02, tb !== null ? Math.min(1.5, 0.8 * tb) : 1.5] }, condChecks: [], residual: function (Uf, x, t, h, ht) {
@@ -25886,7 +26115,8 @@ function MAIN() {
       homL = homL.replace(/\u0001|\u0002/g, "").replace(/\*/g, "").replace(/\+/g, "+");
       var lat = dep + "(" + X + "," + Yv + ")=" + (p !== "0" ? E(p) + "+" : "") + homL;
       var plot = kind !== "elliptic" ? (p !== "0" ? "(" + p + ")+" : "") + hom.replace(/\bF\(/g, "sin(").replace(/\bG\(/g, "0*cos(") : null;
-      return { general: true, lat: lat, how: how + "; F and G are any twice-differentiable functions" + (p !== "0" ? ", plus a particular solution for the source" : ""), expr: plot, exprNote: plot ? "(graphed with F(s) = sin s, G = 0)" : null, tv: Yv };
+      var wkG2 = null; try { wkG2 = wkGeneral2(A, B2, C, X, Yv, dep, kind, lat, p); } catch (eWk) { }
+      return { work: wkG2, general: true, lat: lat, how: how + "; F and G are any twice-differentiable functions" + (p !== "0" ? ", plus a particular solution for the source" : ""), expr: plot, exprNote: plot ? "(graphed with F(s) = sin s, G = 0)" : null, tv: Yv };
     }
     function firstSolve(P, nz, tv, paramNames, pv0, dep, mode) {
       var a = nz[dep + "x"] || "0", b = nz[dep + tv], d = nz[dep] || "0";
@@ -26295,7 +26525,8 @@ function MAIN() {
           var lat2 = dep + "(x,t)=" + E(uFin);
           how.push("the data are finitely many modes " + ms.fn + "(μₙ(x − a)), so the series ends");
           var a0f = ends[0] ? numv(aS, pv0) : null, b0f = numv(bS, pv0);
-          return finish({ build: build, lat: lat2, how: how.join("; "), kind: "heat", k: kS, f: f, spec: {}, check: genChecks("heat", kS, qS, f, null, ends, a0f, b0f, inst, pv0, dep) }, P, paramNames, pv0, dep, mode);
+          var wkH2 = null; try { wkH2 = wkGenHeat({ dep: dep, kS: kS, qS: qS, ends: ends, tA: tA, tB: tB, aS: aS, bS: bS, Wtot: Wtot, sig2: sig2, hasSig: hasSig, h0: h0, lat: lat2 }); } catch (eWk) { }
+          return finish({ work: wkH2, build: build, lat: lat2, how: how.join("; "), kind: "heat", k: kS, f: f, spec: {}, check: genChecks("heat", kS, qS, f, null, ends, a0f, b0f, inst, pv0, dep) }, P, paramNames, pv0, dep, mode);
           }
         }
         lat += (ms.n0 === 0 ? "c_{0}+" : "") + "\\sum_{n=1}^{\\infty}\\left(c_{n}e^{" + E("-(" + kS + ")*(" + mu + ")^2*t") + "}" + (hasSig ? "+\\int_{0}^{t}e^{" + E("-(" + kS + ")*(" + mu + ")^2*(t-tau)") + "}\\sigma_{n}(\\tau)\\,d\\tau" : "") + "\\right)" + E(phiS).replace(/^\\left\((.*)\\right\)$/, "$1");
@@ -26313,7 +26544,8 @@ function MAIN() {
         how.push(ends.length ? "the method of images (" + (tA === "D" ? "odd" : "even") + " reflection)" + (hasSig ? " with Duhamel's integral for the source" : "") : "the heat kernel" + (hasSig ? " with Duhamel's integral for the source" : ""));
       }
       var a0 = ends[0] ? numv(aS, pv0) : null, b0 = bS !== null ? numv(bS, pv0) : null;
-      return finish({ build: build, lat: lat, how: how.join("; "), kind: "heat", k: kS, f: f, spec: {}, check: genChecks("heat", kS, qS, f, null, ends, a0, b0, inst, pv0, dep) }, P, paramNames, pv0, dep, mode);
+      var wkH3 = null; try { wkH3 = wkGenHeat({ dep: dep, kS: kS, qS: qS, ends: ends, tA: tA, tB: tB, aS: aS, bS: bS, Wtot: Wtot, sig2: sig2, hasSig: hasSig, h0: h0, lat: lat }); } catch (eWk) { }
+      return finish({ work: wkH3, build: build, lat: lat, how: how.join("; "), kind: "heat", k: kS, f: f, spec: {}, check: genChecks("heat", kS, qS, f, null, ends, a0, b0, inst, pv0, dep) }, P, paramNames, pv0, dep, mode);
     }
     // ∫₀ˢ φ for the wave formulas: symbolic when φ has an elementary antiderivative in x, numeric otherwise
     function primFn(phiS, pv, lo, hi) {
@@ -26422,14 +26654,15 @@ function MAIN() {
       var xm = "x-(" + cS + ")*t", xp = "x+(" + cS + ")*t", lat = dep + "(x,t)=" + (W !== "0" ? PE(W) + "+" : "");
       if (closedW) { lat = dep + "(x,t)=" + E(bigSimp(closedW, pv0)); }
       else {
-      var tilde = ends.length ? "\\tilde" : "";
+      var tilde = ends.length ? "\\overline" : "";
       lat += "\\frac{" + tilde + "{F}\\left(" + E(xm) + "\\right)+" + tilde + "{F}\\left(" + E(xp) + "\\right)}{2}+" + E("1/(2*(" + cS + "))") + "\\int_{" + E(xm) + "}^{" + E(xp) + "}" + tilde + "{G}(s)\\,ds";
       if (hasSig) lat += "+" + E("1/(2*(" + cS + "))") + "\\int_{0}^{t}\\int_{" + E("x-(" + cS + ")*(t-tau)") + "}^{" + E("x+(" + cS + ")*(t-tau)") + "}" + tilde + "{\\sigma}(s,\\tau)\\,ds\\,d\\tau";
       lat += ",\\quad F=" + E(h0) + ",\\ G=" + E(g0) + (hasSig ? ",\\ \\sigma=" + E(sig) : "");
       }
       var how = (W !== "0" ? "w carries the end conditions; " : "") + "d'Alembert's formula" + (ends.length ? " on the extension of F, G" + (hasSig ? ", σ" : "") + " reflected " + (ends.length === 2 ? (tA === "D" ? "oddly" : "evenly") + " at x = " + aS + " and " + (tB === "D" ? "oddly" : "evenly") + " at x = " + bS : (tA === "D" ? "oddly" : "evenly") + " at x = " + aS) : "") + (hasSig ? ", with Duhamel's integral for the source" : "");
       var a0 = ends[0] ? numv(aS, pv0) : null, b0 = bS !== null ? numv(bS, pv0) : null;
-      return finish({ build: build, lat: lat, how: how, kind: "wave", c: cS, f: f, g: g, spec: {}, check: genChecks("wave", c2S, qS, f, g, ends, a0, b0, inst, pv0, dep) }, P, paramNames, pv0, dep, mode);
+      var wkW2 = null; try { wkW2 = wkGenWave({ dep: dep, cS: cS, qS: qS, ends: ends, tA: tA, tB: tB, aS: aS, bS: bS, W: W, sig: sig, hasSig: hasSig, h0: h0, g0: g0, lat: lat }); } catch (eWk) { }
+      return finish({ work: wkW2, build: build, lat: lat, how: how, kind: "wave", c: cS, f: f, g: g, spec: {}, check: genChecks("wave", c2S, qS, f, g, ends, a0, b0, inst, pv0, dep) }, P, paramNames, pv0, dep, mode);
     }
     // ∫₀ᴸ h(x)·fn(μx) dx in closed form for h a sum of c·xᵖ·e^{αx}·sin/cos(βx + γ) (polynomials, exponentials, sines,
     // cosines, sinh/cosh and their products), with μ a letter: product-to-sum, then ∫₀ᴸ xᵖe^{zx} with z = α + iω
@@ -26711,8 +26944,8 @@ function MAIN() {
     function wkHeat(spec, k, dep, lat) {
       var w = [], u = dep, f = spec.f, kc = wkCo(k);
       if (spec.kind === "line") {
-        w.push({ m: "\\hat{" + u + "}(\\omega,t)=\\int_{-\\infty}^{\\infty}" + u + "(x,t)\\,e^{-i\\omega x}dx", t: "Fourier transform in $x$ (the line has no ends to match)" });
-        w.push({ m: "\\hat{" + u + "}_{t}=-" + kc + "\\omega^{2}\\hat{" + u + "}\\ \\Rightarrow\\ \\hat{" + u + "}=\\hat{f}(\\omega)\\,e^{-" + kc + "\\omega^{2}t}", t: "$\\partial_x \\to i\\omega$, so each frequency decays on its own (an ODE in $t$)" });
+        w.push({ m: u.toUpperCase() + "(\\omega,t)=\\int_{-\\infty}^{\\infty}" + u + "(x,t)\\,e^{-i\\omega x}dx", t: "Fourier transform in $x$ (the line has no ends to match)" });
+        w.push({ m: u.toUpperCase() + "_{t}=-" + kc + "\\omega^{2}" + u.toUpperCase() + "\\ \\Rightarrow\\ " + u.toUpperCase() + "=F(\\omega)\\,e^{-" + kc + "\\omega^{2}t}", t: "$\\partial_x \\to i\\omega$, so each frequency decays on its own (an ODE in $t$)" });
         w.push({ m: "\\Phi(x,t)=" + E("1/sqrt(4*pi*(" + k + ")*t)") + "e^{-\\frac{x^{2}}{" + E("4*(" + k + ")*t") + "}}", t: "the inverse transform of $e^{-k\\omega^2t}$: a Gaussian, the heat kernel" });
         w.push({ m: u + "(x,t)=\\int_{-\\infty}^{\\infty}f(s)\\,\\Phi(x-s,t)\\,ds", t: "a product of transforms is the transform of a convolution" });
         w.push({ m: lat, t: "with $f(x) = " + E(f) + "$" + (spec.closed ? ", integrated in closed form" : "") });
@@ -26799,12 +27032,65 @@ function MAIN() {
       });
       return out;
     }
+    // the working for the general heat / wave solvers (sources, end values that change in time, insulated or mixed ends)
+    function wkEnds(ends, tA, tB, aS, bS) {
+      var nm = function (t) { return t === "D" ? "fixed" : "insulated"; };
+      if (ends.length === 2) return "the ends: " + nm(tA) + " at $x = " + E(aS) + "$, " + nm(tB) + " at $x = " + E(bS) + "$";
+      if (ends.length === 1) return "one end, " + nm(tA) + ", at $x = " + E(aS) + "$";
+      return "the whole line";
+    }
+    function wkModes(tA, tB, aS, bS) {   // eigenfunctions X_n with these end types
+      var ms = modeSpec(tA, tB), Ls = DE.simp("(" + bS + ")-(" + aS + ")"), mu = DE.simp("(" + (ms.shift ? "n-1/2" : "n") + ")*pi/(" + Ls + ")");
+      return { ms: ms, mu: mu, Ls: Ls, X: "\\" + ms.fn + "\\left(" + E("(" + mu + ")*(x-(" + aS + "))") + "\\right)", why: tA === tB ? (tA === "D" ? "both ends fixed: sines that vanish at both ends" : "both ends insulated: cosines with zero slope at both ends ($n = 0$ is the constant)") : "one end fixed and one insulated: quarter-wave modes, $\\mu_n = (n - \\frac{1}{2})\\pi/L$" };
+    }
+    function wkGenHeat(o) {
+      var w = [], u = o.dep, k = o.kS, kc = wkCo(k);
+      w.push({ m: u + "_{t}=" + kc + u + "_{xx}" + (DE.simp(o.qS) !== "0" ? "+" + PE(o.qS) : ""), t: wkEnds(o.ends, o.tA, o.tB, o.aS, o.bS) });
+      if (o.Wtot !== "0") w.push({ m: "w(x,t)=" + E(o.Wtot), t: o.ends.length === 2 ? "a function that meets both end conditions" + (DE.simp(o.qS) !== "0" ? " and takes up the source ($k\\,w_{xx} = -q$, quasi-steady)" : "") : "a function that meets the end condition" });
+      var vn = o.Wtot !== "0" ? "v" : u;
+      if (o.Wtot !== "0") w.push({ m: "v=" + u + "-w:\\ \\ v_{t}=" + kc + "v_{xx}" + (o.hasSig ? "+\\sigma,\\ \\ \\sigma=" + E(o.sig2) : "") + ",\\ \\ v(x,0)=" + E(o.h0), t: "what is left has zero end conditions" + (o.hasSig ? " and the leftover source $\\sigma = q - w_t + k\\,w_{xx}$" : "") });
+      if (o.ends.length === 2) {
+        var md = wkModes(o.tA, o.tB, o.aS, o.bS);
+        w.push({ m: "X_{n}=" + md.X + ",\\ \\ \\mu_{n}=" + E(md.mu), t: md.why });
+        w.push({ m: vn + "=\\sum_{n}T_{n}(t)X_{n}(x)\\ \\Rightarrow\\ T_{n}'+" + kc + "\\mu_{n}^{2}T_{n}=" + (o.hasSig ? "\\sigma_{n}(t)" : "0"), t: "expand in the eigenfunctions and match each one (orthogonality)" + (o.hasSig ? "; $\\sigma_n$ are the coefficients of $\\sigma$" : "") });
+        w.push({ m: "T_{n}=c_{n}e^{-" + kc + "\\mu_{n}^{2}t}" + (o.hasSig ? "+\\int_{0}^{t}e^{-" + kc + "\\mu_{n}^{2}(t-\\tau)}\\sigma_{n}(\\tau)\\,d\\tau" : ""), t: (o.hasSig ? "Duhamel's principle (an integrating factor); " : "") + "$c_n$ are the coefficients of $v(x,0)$" });
+      } else {
+        w.push({ m: "\\Phi(x,t)=" + E("1/sqrt(4*pi*(" + k + ")*t)") + "e^{-\\frac{x^{2}}{" + E("4*(" + k + ")*t") + "}}", t: "the heat kernel" + (o.ends.length ? ", reflected about the end (" + (o.tA === "D" ? "oddly" : "evenly") + ") by the method of images" : "") });
+        w.push({ m: vn + "=\\int\\Phi(x-s,t)\\," + vn + "(s,0)\\,ds" + (o.hasSig ? "+\\int_{0}^{t}\\int\\Phi(x-s,t-\\tau)\\,\\sigma(s,\\tau)\\,ds\\,d\\tau" : ""), t: "the initial data spread by the kernel" + (o.hasSig ? ", and the source added up over earlier times (Duhamel)" : "") });
+      }
+      w.push({ m: o.lat, t: o.Wtot !== "0" ? "$u = w + v$, worked out" : "worked out" });
+      return wkSplit(w);
+    }
+    function wkGenWave(o) {
+      var w = [], u = o.dep, c = o.cS, cs = wkSq(c);
+      w.push({ m: u + "_{tt}=" + cs + u + "_{xx}" + (DE.simp(o.qS) !== "0" ? "+" + PE(o.qS) : ""), t: wkEnds(o.ends, o.tA, o.tB, o.aS, o.bS) });
+      if (o.W !== "0") {
+        w.push({ m: "w(x,t)=" + E(o.W), t: "a function that meets the end conditions (lowest degree in $x$)" });
+        w.push({ m: "v=" + u + "-w:\\ \\ v_{tt}=" + cs + "v_{xx}" + (o.hasSig ? "+\\sigma,\\ \\ \\sigma=" + E(o.sig) : "") + ",\\ \\ v(x,0)=" + E(o.h0) + ",\\ \\ v_{t}(x,0)=" + E(o.g0), t: "zero end conditions for $v$" + (o.hasSig ? "; $\\sigma = q - w_{tt} + c^2 w_{xx}$" : "") });
+      } else if (o.hasSig) w.push({ m: "\\sigma=" + E(o.sig), t: "the source" });
+      if (o.ends.length) w.push({ m: "\\overline{F},\\ \\overline{G}" + (o.hasSig ? ",\\ \\overline{\\sigma}" : ""), t: "extend the data past the ends: oddly about a fixed end (so $v = 0$ there), evenly about an insulated end (so $v_x = 0$ there)" + (o.ends.length === 2 ? "; with two ends the extension is periodic" : "") });
+      var F = o.ends.length ? "\\overline{F}" : "F", G = o.ends.length ? "\\overline{G}" : "G", S = o.ends.length ? "\\overline{\\sigma}" : "\\sigma", xm = wkShift(c, "x"), xp = wkShiftP(c, "x");
+      w.push({ m: (o.W !== "0" ? "v" : u) + "=\\frac{" + F + "\\left(" + xm + "\\right)+" + F + "\\left(" + xp + "\\right)}{2}+" + wkCo("1/(2*(" + c + "))") + "\\int_{" + xm + "}^{" + xp + "}" + G + "(s)\\,ds" + (o.hasSig ? "+" + wkCo("1/(2*(" + c + "))") + "\\int_{0}^{t}\\int_{" + E("x-(" + c + ")*(t-tau)") + "}^{" + E("x+(" + c + ")*(t-tau)") + "}" + S + "(s,\\tau)\\,ds\\,d\\tau" : ""), t: "d'Alembert's formula" + (o.hasSig ? ", with Duhamel's integral over the backward characteristic triangle for the source" : "") + " ($F = v(x,0)$, $G = v_t(x,0)$)" });
+      if (o.ends.length === 2) { var md = wkModes(o.tA, o.tB, o.aS, o.bS); w.push({ m: "X_{n}=" + md.X + ",\\ \\ \\omega_{n}=" + wkCo(c) + E(md.mu), t: "the same solution as a sum of normal modes $X_n(x)$ oscillating at $\\omega_n$ (" + md.why + ")" }); }
+      w.push({ m: o.lat, t: o.W !== "0" ? "$u = w + v$, worked out" : "worked out" });
+      return wkSplit(w);
+    }
+    function wkGeneral2(A, B2, C, X, Yv, dep, kind, lat, p) {
+      var w = [], u = dep;
+      w.push({ m: wkJoin([A === "0" ? "" : wkCo(A) + u + "_{" + X + X + "}", B2 === "0" ? "" : wkCo(B2) + u + "_{" + X + Yv + "}", C === "0" ? "" : wkCo(C) + u + "_{" + Yv + Yv + "}"]) + "=" + (p && p !== "0" ? "q" : "0"), t: "the second-order part $A\\,u_{" + X + X + "} + B\\,u_{" + X + Yv + "} + C\\,u_{" + Yv + Yv + "}$" });
+      w.push({ m: "B^{2}-4AC=" + E("(" + B2 + ")^2-4*(" + A + ")*(" + C + ")"), t: "the discriminant decides the type: " + kind + " (> 0 hyperbolic, = 0 parabolic, < 0 elliptic)" });
+      if (A !== "0") w.push({ m: wkCo(A) + "\\lambda^{2}" + (B2 === "0" ? "" : "+" + wkCo(B2) + "\\lambda") + (C === "0" ? "" : "+" + PE(C)) + "=0", t: "try $u = F(" + Yv + " + \\lambda " + X + ")$: it solves the equation when $\\lambda$ is a root" + (kind === "parabolic" ? " (a double root: the second solution is $" + X + "\\,G(" + Yv + " + \\lambda " + X + ")$)" : kind === "elliptic" ? " (complex roots: complex characteristics)" : " (two real roots: two families of characteristics)") });
+      if (p && p !== "0") w.push({ m: u + "_{p}=" + E(p), t: "a particular solution for the source" });
+      w.push({ m: lat, t: "the general solution ($F$, $G$ any twice-differentiable functions)" });
+      return wkSplit(w);
+    }
     function finish(sol, P, paramNames, pv0, dep, mode) {
       var id = NEXT++, cacheKey = null, cacheSol = null;
       STORE[id] = { build: sol.build, params: paramNames, get: function (vals) {
         var key = vals.join(","); if (key !== cacheKey) { var pv = {}; paramNames.forEach(function (q, i) { pv[q] = vals[i]; }); cacheSol = sol.build(pv); cacheKey = key; }
         return cacheSol;
       } };
+      if (sol.kind === "laplace" && sol.spec) STORE[id].box = [numv(sol.spec.x0, pv0), numv(sol.spec.x1, pv0), numv(sol.spec.y0, pv0), numv(sol.spec.y1, pv0)];
       var inst = sol.build(pv0);
       // the checks
       var box = { x: [-2, 2], t: [0.05, 1.5] }, condChecks = [], residual;
@@ -26860,9 +27146,30 @@ function MAIN() {
       var inst = S.get(a.slice(3)); if (!inst) return NaN;
       return inst.eval(a[1], a[2]);
     }
-    return { looks: looks, parse: parse, solve: solve, eval: pdeEval, _dbg: function () { return { quasiLift: quasiLift, closedCoeff: closedCoeff, antiX: antiX, fourierIntegral: fourierIntegral, trigAtN: trigAtN }; } };
+    // the solution on a fine grid over its rectangle (built once per parameter values), read back by bicubic
+    // interpolation: level curves need ~10⁵ values, far more than the series can give inside a drawing frame
+    function pdeGrid() {
+      var a = Array.prototype.slice.call(arguments).map(function (q) { return typeof q === "number" ? q : (q && typeof q.re === "number" ? q.re : +q); });
+      var S = STORE[a[0]]; if (!S || !S.box) return NaN;
+      var inst = S.get(a.slice(3)); if (!inst) return NaN;
+      var bx = S.box, x = a[1], y = a[2];
+      if (!(x >= bx[0] && x <= bx[1] && y >= bx[2] && y <= bx[3])) return NaN;
+      var G = inst._grid;
+      if (!G) {
+        var w = bx[1] - bx[0], h = bx[3] - bx[2], d = Math.min(w, h) / 160, nx = Math.ceil(w / d), ny = Math.ceil(h / d), v = new Float64Array((nx + 1) * (ny + 1));
+        for (var i = 0; i <= nx; i++) for (var j = 0; j <= ny; j++) v[i * (ny + 1) + j] = inst.eval(bx[0] + w * i / nx, bx[2] + h * j / ny);
+        G = inst._grid = { nx: nx, ny: ny, v: v };
+      }
+      var fx = (x - bx[0]) / (bx[1] - bx[0]) * G.nx, fy = (y - bx[2]) / (bx[3] - bx[2]) * G.ny;
+      var i0 = Math.min(G.nx - 1, Math.floor(fx)), j0 = Math.min(G.ny - 1, Math.floor(fy)), tx = fx - i0, ty = fy - j0;
+      var at = function (i, j) { i = Math.max(0, Math.min(G.nx, i)); j = Math.max(0, Math.min(G.ny, j)); return G.v[i * (G.ny + 1) + j]; };
+      var cub = function (p0, p1, p2, p3, t) { return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))); };
+      var col = []; for (var di = -1; di <= 2; di++) col.push(cub(at(i0 + di, j0 - 1), at(i0 + di, j0), at(i0 + di, j0 + 1), at(i0 + di, j0 + 2), ty));
+      return cub(col[0], col[1], col[2], col[3], tx);
+    }
+    return { looks: looks, parse: parse, solve: solve, eval: pdeEval, grid: pdeGrid, _dbg: function () { return { quasiLift: quasiLift, closedCoeff: closedCoeff, antiX: antiX, fourierIntegral: fourierIntegral, trigAtN: trigAtN }; } };
   })();
-  math.import({ pdeEval: function () { return PDE.eval.apply(null, arguments); } }, { override: true });
+  math.import({ pdeEval: function () { return PDE.eval.apply(null, arguments); }, pdeGrid: function () { return PDE.grid.apply(null, arguments); } }, { override: true });
   // ---- the Faddeeva function w(z) = e^{−z²}erfc(−iz) (Weideman's rational series, N = 64, for |z| ≤ 8; Laplace's continued fraction beyond; w(z) = 2e^{−z²} − w(−z) below the real axis).
   // Checked against scipy.special.wofz at 400 points: relative error ≤ 6e-14. Used for erf of a complex argument:
   // gaussFI(p, k, q, α, ω, γ, L) = Re (k = 1) or Im (k = 0) of e^{iγ}∫₀ᴸ xᵖ e^{qx² + (α+iω)x} dx, in closed form through erf:
@@ -26937,6 +27244,8 @@ function MAIN() {
           }
           if (row.kind !== "odeinfo") { try { row.compiled = math.compile(row.s); } catch (eC) { row.kind = "odeinfo"; } }
           if (row.kind !== "odeinfo") row.odeNote = (sol.exprNote ? sol.exprNote + " " : "") + sol.how;
+          // u(x, t) on another line: the graphed member of the family (its arbitrary functions as chosen above)
+          if (row.kind !== "odeinfo" && P.dep) row._dAlias = { dep: P.dep, params: ["x", gtv], latexName: "U_{p" + row.id + "}", name: "Up" + row.id, s: ex };
         }
       }
       return { ok: true };
@@ -26957,8 +27266,8 @@ function MAIN() {
         for (var i = 0; i <= 24; i++) for (var j = 0; j <= 24; j++) { sc0.x = bx[0] + (bx[1] - bx[0]) * (0.01 + 0.98 * i / 24); sc0.y = bx[2] + (bx[3] - bx[2]) * (0.01 + 0.98 * j / 24); var uv; try { uv = cU.evaluate(sc0); } catch (eU) { uv = NaN; } if (typeof uv === "number" && isFinite(uv)) { if (uv < mn) mn = uv; if (uv > mx) mx = uv; } }
         if (!(mx > mn)) { row.kind = "odeinfo"; row.odeNote = freeNote + "✓ checked: the equation and the data on all four sides · " + sol.how + " · u is constant here; open the 3D tab to see it"; row.vars = new Set(); return { ok: true }; }
         var dl = (mx - mn) / 9, lo = mn + dl / 2, fmt = function (v) { return String(+v.toPrecision(4)); };
-        row.s = "sin(pi*(" + uE + "-(" + lo + "))/(" + dl + "))";
-        row.kind = "plot"; row.sub = "implicit"; row.bank = [];
+        row.s = "sin(pi*(" + uE.replace("pdeEval(", "pdeGrid(") + "-(" + lo + "))/(" + dl + "))";
+        row.kind = "plot"; row.sub = "implicit"; row.bank = []; row._clipBox = bx.slice();
         row.vars = new Set(["x", "y"].concat(paramsUsed)); row._odeFree = freeN;
         row.odeNote = freeNote + "level curves u = " + fmt(lo) + ", " + fmt(lo + dl) + ", …, " + fmt(lo + 8 * dl) + " (spacing " + fmt(dl) + ") · ✓ checked: the equation and the data on all four sides · " + sol.how + " · the 3D tab shows the surface u(x, y)";
         row.compiled = math.compile(row.s);
@@ -29559,6 +29868,9 @@ function MAIN() {
   function domConds(str, defs) {
     var ineq = [], neq = [], bad = false, node;
     try { node = math.parse(str); } catch (e) { return null; }
+    // e^A as exp(A): the conditions are analysed (interval arithmetic, zero finding) with e as the function, not a letter
+    var baseE = function (b) { while (b && b.isParenthesisNode) b = b.content; return b && b.isSymbolNode && b.name === "e"; };
+    node = node.transform(function (q) { return q.isOperatorNode && q.fn === "pow" && baseE(q.args[0]) ? new math.FunctionNode(new math.SymbolNode("exp"), [q.args[1]]) : q; });
     if (defs) for (var dpass = 0; dpass < 4; dpass++) {
       var again = false;
       node = node.transform(function (q) {
@@ -29626,20 +29938,54 @@ function MAIN() {
     var add = function (kind, e, op) { var key = kind + "|" + e.replace(/\s+/g, "") + "|" + (op || ""); if (seen[key]) return; seen[key] = 1; conds.push({ kind: kind, e: e, op: op }); };
     [dl, dr].forEach(function (d) { d.ineq.forEach(function (c) { add("i", c.e, c.op); }); d.neq.forEach(function (e) { add("n", e); }); });
     var fake = function (c) { return c.kind === "n" ? "1/(" + c.e + ")" : c.op === ">" ? "log(" + c.e + ")" : "sqrt(" + c.e + ")"; };
-    // a condition counts if, with all the others kept, it fails somewhere (≠ 0 tested first: 1/(√x + 1) needs x ≥ 0, which
-    // the √ already says, and √x + 1 ≠ 0 always). A removed one is checked again against what is finally kept, since the
-    // test of a ≠ 0 brings in the denominator's own conditions
+    // a condition is dropped only when it is proved to follow from the others (or to hold everywhere): the line (or
+    // plane …) is covered by boxes on which, by interval arithmetic, it holds or one of the others fails. Anything not
+    // proved stays in, so "true for all real x" is said only when it is proved
+    var nodeOf = {}; conds.forEach(function (c) { try { nodeOf[c.kind + c.e + (c.op || "")] = math.parse(c.e).transform(function (q) { return q.isOperatorNode && q.fn === "pow" && q.args[0].isSymbolNode && q.args[0].name === "e" ? new math.FunctionNode(new math.SymbolNode("exp"), [q.args[1]]) : q; }); } catch (eN) { } });
+    var scB = Object.assign({}, sc0); vars.forEach(function (v) { delete scB[v]; });
+    var ivC = function (c, B) { var nd = nodeOf[c.kind + c.e + (c.op || "")]; if (!nd) return null; var I = ivEval(nd, B, null, scB); return I && !I.empty && !isNaN(I.lo) && !isNaN(I.hi) ? I : null; };
+    var holds = function (c, B) { var I = ivC(c, B); if (!I) return false; return c.kind === "n" ? I.lo > 0 || I.hi < 0 : c.op === ">" ? I.lo > 0 : I.lo >= 0; };
+    var fails = function (c, B) { if (c.kind === "n") return false; var I = ivC(c, B); if (!I) return false; return c.op === ">" ? I.hi <= 0 : I.hi < 0; };
+    // a bound on one variable among the others (x ≥ 0, x > 1/3): the box is cut to it before c is tested, so x·y ≥ 0
+    // follows from x ≥ 0 and y ≥ 0 even at the edges
+    var linBound = function (o) {
+      if (o.kind !== "i") return null;
+      var vs = vars.filter(function (v) { return new RegExp("\\b" + v + "\\b").test(o.e); }); if (vs.length !== 1) return null;
+      try { var d1 = math.derivative(o.e, vs[0]), d2 = math.derivative(d1, vs[0]); if (d2.toString() !== "0") return null; var a = Number(d1.evaluate(Object.assign({}, sc0))); if (!isFinite(a) || a === 0) return null; var e0 = {}; e0[vs[0]] = 0; var b = Number(math.evaluate(o.e, Object.assign({}, sc0, e0))); if (!isFinite(b)) return null; return { v: vs[0], x: -b / a, up: a > 0 }; } catch (eB) { return null; }
+    };
+    var redundant = function (c, others) {
+      // a product whose every factor has its own condition of the same kind: x·y > 0 from x > 0 and y > 0
+      if (c.kind === "i") {
+        try {
+          var nn = math.parse(c.e); while (nn.isParenthesisNode) nn = nn.content;
+          if (nn.isOperatorNode && nn.fn === "multiply") {
+            var nb2 = function (z) { return z.toString().replace(/[\s()]/g, ""); };
+            var okF = nn.args.every(function (fz) { var fs = nb2(fz); return others.some(function (o) { return o.kind === "i" && nb2(math.parse(o.e)) === fs && (c.op === ">" ? o.op === ">" : true); }); });
+            if (okF) return true;
+          }
+        } catch (eF) { }
+      }
+      if (vars.length > 3) return false;
+      var bounds = others.map(linBound).filter(function (q) { return q; });
+      var clip = function (B) { var B2 = Object.assign({}, B); for (var i = 0; i < bounds.length; i++) { var q = bounds[i], I = B2[q.v]; I = q.up ? { lo: Math.max(I.lo, q.x), hi: I.hi } : { lo: I.lo, hi: Math.min(I.hi, q.x) }; if (I.lo > I.hi) return null; B2[q.v] = I; } return B2; };
+      var pieces = [{ lo: -64, hi: 64 }, { lo: 64, hi: Infinity }, { lo: -Infinity, hi: -64 }], Qb = [];
+      (function mk(j, B) { if (j === vars.length) { Qb.push(B); return; } pieces.forEach(function (pc) { var B2 = Object.assign({}, B); B2[vars[j]] = pc; mk(j + 1, B2); }); })(0, {});
+      var n = 0;
+      while (Qb.length) {
+        if (++n > 6000) return false;
+        var B = Qb.pop(), Bc = clip(B);
+        if (!Bc || holds(c, Bc) || others.some(function (o) { return fails(o, B); })) continue;
+        var wq = null, ww = -1; vars.forEach(function (v) { var I = B[v], w = isFinite(I.lo) && isFinite(I.hi) ? I.hi - I.lo : (Math.max(Math.abs(isFinite(I.lo) ? I.lo : 0), Math.abs(isFinite(I.hi) ? I.hi : 0)) < 1e12 ? 1e300 : -1); if (w > ww) { ww = w; wq = v; } });
+        if (wq === null || ww < 1e-7) return false;
+        var Iw = B[wq], m = isFinite(Iw.lo) && isFinite(Iw.hi) ? (Iw.lo + Iw.hi) / 2 : isFinite(Iw.lo) ? Iw.lo * 4 : Iw.hi * 4, B1 = Object.assign({}, B), B2 = Object.assign({}, B);
+        B1[wq] = { lo: Iw.lo, hi: m }; B2[wq] = { lo: m, hi: Iw.hi }; Qb.push(B1, B2);
+      }
+      return true;
+    };
     conds.sort(function (p, q) { return (p.kind === "n" ? 0 : 1) - (q.kind === "n" ? 0 : 1); });
-    var baseOf = function (list) { return list.map(function (q) { return "0*(" + fake(q) + ")"; }).concat(["0"]).join("+"); };
-    var fails = function (c, list) { var b = baseOf(list), lost = null; try { lost = domainLoss(b, b + "+0*(" + fake(c) + ")", vars, sc0, refPt, null); } catch (eL) { lost = null; } return !!lost; };
-    var keep = conds.slice(), dropped = [];
+    var keep = conds.slice();
     for (var i = 0; i < keep.length; i++) {
-      if (!fails(keep[i], keep.filter(function (q, j) { return j !== i; }))) { dropped.push(keep[i]); keep.splice(i, 1); i--; }
-    }
-    for (var pass = 0; pass < 4; pass++) {
-      var back = dropped.filter(function (c) { return fails(c, keep); });
-      if (!back.length) break;
-      back.forEach(function (c) { keep.push(c); dropped.splice(dropped.indexOf(c), 1); });
+      if (redundant(keep[i], keep.filter(function (q, j) { return j !== i; }))) { keep.splice(i, 1); i--; }
     }
     if (!keep.length) return [];
     var K, env = {};
@@ -29680,6 +30026,13 @@ function MAIN() {
       }
       return out;
     };
+    var gcdI = function (a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a || 1; };
+    var fnorm = function (f) { var g = gcdI(f[0], f[1]); var s = f[1] < 0 ? -1 : 1; return [s * f[0] / g, s * f[1] / g]; };
+    var fracOf = function (x) { for (var d = 1; d <= 1000; d++) { var n = Math.round(x * d); if (Math.abs(n / d - x) < 1e-12 * (1 + Math.abs(x))) return fnorm([n, d]); } return null; };
+    var fmul = function (a, b) { return fnorm([a[0] * b[0], a[1] * b[1]]); };
+    var fadd = function (a, b) { return fnorm([a[0] * b[1] + b[0] * a[1], a[1] * b[1]]); };
+    var fmod = function (a, p) { var q = Math.floor((a[0] * p[1]) / (a[1] * p[0])); return fadd(a, fmul([-q, 1], p)); };
+    var piS = function (f) { if (f[0] === 0) return "0"; var n = Math.abs(f[0]), sg = f[0] < 0 ? "−" : ""; return sg + (n === 1 ? "" : n) + "π" + (f[1] === 1 ? "" : "/" + f[1]); };
     var strip = function (n) { return n.transform(function (q) { return q.isParenthesisNode ? q.content : q; }); };
     var bare = function (e) { var t = e; try { t = strip(math.parse(e)).toString(); } catch (eB) { } return t.replace(/\s+/g, ""); };
     var isC = function (n) { try { var f = false; n.traverse(function (q) { if (q.isSymbolNode && vars.indexOf(q.name) >= 0) f = true; }); if (f) return false; var v = n.evaluate(Object.assign({}, sc0)); return typeof v === "number" && isFinite(v); } catch (e) { return false; } };
@@ -29711,26 +30064,71 @@ function MAIN() {
           if (cv > 0) { var A2 = strip(isExp(q.args[0])); if (A2.isSymbolNode && vars.indexOf(A2.name) >= 0) { out.push({ txt: A2.name + " ≠ " + (cv === 1 ? "0" : "ln " + q.args[1].toString()), v: A2.name }); return; } go(strip(math.parse("(" + A2.toString() + ")-log(" + q.args[1].toString() + ")"))); return; }
           if (cv <= 0) return;   // e^A − c with c ≤ 0 is never 0
         }
+        // c − tan²A or tan²A − c (c > 0): tan A ≠ ±√c
+        if (q.isOperatorNode && q.fn === "subtract") {
+          var tz = function (z) { z = strip(z); return z.isOperatorNode && z.fn === "pow" && isC(z.args[1]) && Number(z.args[1].evaluate()) === 2 && z.args[0].isFunctionNode && z.args[0].fn.name === "tan" ? strip(z.args[0].args[0]) : null; };
+          var Ta = isC(q.args[0]) ? tz(q.args[1]) : isC(q.args[1]) ? tz(q.args[0]) : null;
+          if (Ta && Ta.isSymbolNode && vars.indexOf(Ta.name) >= 0) {
+            var cc = Number((isC(q.args[0]) ? q.args[0] : q.args[1]).evaluate(Object.assign({}, sc0)));
+            if (cc > 0) {
+              var ang = Math.abs(cc - 1) < 1e-12 ? "π/4" : Math.abs(cc - 3) < 1e-12 ? "π/3" : Math.abs(cc - 1 / 3) < 1e-12 ? "π/6" : null;
+              var aq = Math.abs(cc - 1) < 1e-12 ? [1, 4] : Math.abs(cc - 3) < 1e-12 ? [1, 3] : Math.abs(cc - 1 / 3) < 1e-12 ? [1, 6] : null;
+              out.push(aq ? { trig: { v: Ta.name, offs: [aq, [-aq[0], aq[1]]], per: [1, 1] }, v: Ta.name } : { txt: "tan(" + Ta.name + ") ≠ ±√" + (+cc.toPrecision(6)), v: Ta.name });
+              return;
+            }
+          }
+        }
         // sin(a·v), cos(a·v)
         if (q.isFunctionNode && q.fn && (q.fn.name === "sin" || q.fn.name === "cos") && q.args.length === 1) {
           var A3 = strip(q.args[0]), v3 = null, a3 = null;
           if (A3.isSymbolNode && vars.indexOf(A3.name) >= 0) { v3 = A3.name; a3 = "1"; }
           else if (A3.isOperatorNode && A3.fn === "multiply" && A3.args.length === 2 && isC(A3.args[0]) && A3.args[1].isSymbolNode && vars.indexOf(A3.args[1].name) >= 0) { v3 = A3.args[1].name; a3 = A3.args[0].toString(); }
+          var av = v3 ? Number(math.evaluate(a3, Object.assign({}, sc0))) : NaN, aqf = isFinite(av) && av !== 0 ? fracOf(1 / av) : null;
+          if (v3 && aqf) {   // zeros of sin(a·x): kπ/a; of cos(a·x): π/(2a) + kπ/a — kept as offsets and a period (in units of π)
+            out.push({ trig: { v: v3, offs: [q.fn.name === "sin" ? [0, 1] : fmul(aqf, [1, 2])], per: aqf }, v: v3 }); return;
+          }
           if (v3) { var per = q.fn.name === "sin" ? "kπ" : "π/2 + kπ"; out.push({ txt: v3 + " ≠ " + (a3 === "1" ? per : "(" + per + ")/" + a3) + " (k an integer)", v: v3 }); return; }
         }
         out.push({ e: q.toString() });
       })(n);
       return out;
     };
-    var pieces = [];   // { kind: "n"/"i", e, op } or { txt }
+    var pieces = [];   // { kind: "n"/"i", e, op } or { txt } or { trig }
     var pkey = {};
-    var addP = function (p) { var k = p.txt || (p.kind + "|" + bare(p.e) + "|" + (p.op || "")); if (pkey[k]) return; pkey[k] = 1; pieces.push(p); };
+    var addP = function (p) { var k = p.txt || (p.trig ? "trig|" + JSON.stringify(p.trig) : p.kind + "|" + bare(p.e) + "|" + (p.op || "")); if (pkey[k]) return; pkey[k] = 1; pieces.push(p); };
+    // A > 0 forms that say less: |A| > 0 and A²ᵏ > 0 are A ≠ 0; eᴬ > 0, |A| ≥ 0, A²ᵏ ≥ 0 always hold (dropped)
+    var normI = function (c) {
+      var n; try { n = strip(math.parse(c.e)); } catch (eP) { return c; }
+      var isExp = n.isFunctionNode && n.fn.name === "exp" || n.isOperatorNode && n.fn === "pow" && n.args[0].isSymbolNode && n.args[0].name === "e";
+      var isAbs = n.isFunctionNode && n.fn.name === "abs", evenP = n.isOperatorNode && n.fn === "pow" && isC(n.args[1]) && Number(n.args[1].evaluate()) % 2 === 0 && Number(n.args[1].evaluate()) > 0;
+      if (isExp) return null;
+      if (isAbs || evenP) return c.op === ">" ? { kind: "n", e: (isAbs ? n.args[0] : n.args[0]).toString() } : null;
+      return c;
+    };
     keep.forEach(function (c) {
-      if (c.kind !== "n") { addP(c); return; }
+      if (c.kind !== "n") { var c2 = normI(c); if (!c2) return; if (c2.kind === "n") { splitNeq(c2.e).forEach(function (p) { addP(p.txt || p.trig ? p : { kind: "n", e: p.e }); }); return; } addP(c2); return; }
       // ln x ≠ 0 becomes x ≠ 1, so the x > 0 that ln x itself needs is written out too
       var own = domConds(c.e, null);
-      if (own) { own.ineq.forEach(function (q) { addP({ kind: "i", e: q.e, op: q.op }); }); own.neq.forEach(function (q) { if (bare(q) !== bare(c.e)) splitNeq(q).forEach(function (p) { addP(p.txt ? p : { kind: "n", e: p.e }); }); }); }
-      splitNeq(c.e).forEach(function (p) { addP(p.txt ? p : { kind: "n", e: p.e }); });
+      if (own) { own.ineq.forEach(function (q) { var q2 = normI({ kind: "i", e: q.e, op: q.op }); if (q2) addP(q2.kind === "n" ? { kind: "n", e: q2.e } : q2); }); own.neq.forEach(function (q) { if (bare(q) !== bare(c.e)) splitNeq(q).forEach(function (p) { addP(p.txt || p.trig ? p : { kind: "n", e: p.e }); }); }); }
+      splitNeq(c.e).forEach(function (p) { addP(p.txt || p.trig ? p : { kind: "n", e: p.e }); });
+    });
+    // x ≠ a + kp from several sources (sin 2x, cos x, tan²x = 1 …): one list of offsets modulo a common period, then
+    // written as a single progression when it is one (π/4 + kπ/2), otherwise as several
+    var trigOut = [], byV = {};
+    pieces = pieces.filter(function (p) { if (!p.trig) return true; (byV[p.trig.v] = byV[p.trig.v] || []).push(p.trig); return false; });
+    Object.keys(byV).forEach(function (v) {
+      var L = byV[v], P = L[0].per;
+      // a common period: the smallest multiple of every period (computed as lcm of numerators over gcd of denominators)
+      var lcm = function (a, b) { return a / gcdI(a, b) * b; };
+      var nums = L.map(function (t) { return t.per[0]; }), dens = L.map(function (t) { return t.per[1]; });
+      P = fnorm([nums.reduce(lcm), dens.reduce(gcdI)]);
+      var offs = [];
+      L.forEach(function (t) { var reps = (P[0] * t.per[1]) / (P[1] * t.per[0]); t.offs.forEach(function (o) { for (var j = 0; j < reps; j++) { var x = fmod(fadd(o, fmul([j, 1], t.per)), P); if (!offs.some(function (y) { return y[0] === x[0] && y[1] === x[1]; })) offs.push(x); } }); });
+      offs.sort(function (a, b) { return a[0] / a[1] - b[0] / b[1]; });
+      var step = offs.length > 1 ? fadd(offs[1], [-offs[0][0], offs[0][1]]) : P, isAP = offs.every(function (o, k) { var want = fadd(offs[0], fmul([k, 1], step)); return want[0] === o[0] && want[1] === o[1]; }) && fmul([offs.length, 1], step)[0] * P[1] === P[0] * fmul([offs.length, 1], step)[1];
+      var kp = function (p) { return (p[0] === 1 ? "" : p[0]) + "kπ" + (p[1] === 1 ? "" : "/" + p[1]); };
+      if (isAP) trigOut.push(v + " ≠ " + (offs[0][0] ? piS(offs[0]) + " + " : "") + kp(step) + " (k an integer)");
+      else trigOut.push(v + " ≠ " + offs.map(function (o) { return (o[0] ? piS(o) + " + " : "") + kp(P); }).join(", ") + " (k an integer)");
     });
     // one variable and all polynomials: the exact set as a union of intervals
     var allV = {}; pieces.forEach(function (p) { if (p.e) vars.forEach(function (v) { if (new RegExp("\\b" + v + "\\b").test(p.e)) allV[v] = 1; }); else if (p.v) allV[p.v] = 1; });
@@ -29757,8 +30155,8 @@ function MAIN() {
             seg.push({ open: true, lo: k ? pts[k - 1] : null, hi: k < pts.length ? pts[k] : null, ok: holdsAt(mid(k ? pts[k - 1].v : null, k < pts.length ? pts[k].v : null), false) });
             if (k < pts.length) seg.push({ pt: pts[k], ok: holdsAt(pts[k].v, true) });
           }
-          if (seg.every(function (q) { return q.ok; })) return [];
-          if (seg.every(function (q) { return q.open ? q.ok : true; })) return [v + " ≠ " + seg.filter(function (q) { return !q.open && !q.ok; }).map(function (q) { return q.pt.s; }).join(", ")];
+          if (seg.every(function (q) { return q.ok; })) return trigOut;
+          if (seg.every(function (q) { return q.open ? q.ok : true; })) return trigOut.concat([v + " ≠ " + seg.filter(function (q) { return !q.open && !q.ok; }).map(function (q) { return q.pt.s; }).join(", ")]);
           // runs of true pieces → intervals
           var ivs = [], cur = null;
           seg.forEach(function (q, k) {
@@ -29780,10 +30178,64 @@ function MAIN() {
             else s0 = lo.s + (lo.cl ? " ≤ " : " < ") + v + (hi.cl ? " ≤ " : " < ") + hi.s;
             return s0;
           });
-          return [desc.join(" or ")];
+          return trigOut.concat([desc.join(" or ")]);
         }
       }
     }
+    // every real zero of e (one variable, defined everywhere): boxes where e excludes 0 are dropped; a box where e′ keeps
+    // one sign holds at most one zero, and exactly one when e changes sign across it (proved by point intervals).
+    // Returns the zeros to 10+ digits, or null when that isn't settled (infinitely many, a double zero, too many boxes)
+    var allZeros = function (e, v) {
+      var own = domConds(e, null); if (!own || own.ineq.length || own.neq.length) return null;
+      var nd, dn; try { nd = math.parse(e).transform(function (q) { return q.isOperatorNode && q.fn === "pow" && q.args[0].isSymbolNode && q.args[0].name === "e" ? new math.FunctionNode(new math.SymbolNode("exp"), [q.args[1]]) : q; }); dn = math.derivative(nd, v); } catch (eD) { return null; }
+      var sc = Object.assign({}, sc0); delete sc[v];
+      var iv = function (node, lo, hi) { var B = {}; B[v] = { lo: lo, hi: hi }; var I = ivEval(node, B, null, sc); return I && !I.empty && !isNaN(I.lo) && !isNaN(I.hi) ? I : null; };
+      var sg = function (x) { var I = iv(nd, x, x); return I ? (I.lo > 0 ? 1 : I.hi < 0 ? -1 : 0) : 0; };
+      var Q = [{ lo: -64, hi: 64 }, { lo: 64, hi: Infinity }, { lo: -Infinity, hi: -64 }], roots = [], n = 0;
+      var pp = polyOf(e, v);
+      if (pp && PQ.deg(pp) >= 1) { var ld = PQ.num(pp[pp.length - 1]), Rb = 1; for (var k = 0; k < pp.length - 1; k++) Rb = Math.max(Rb, 1 + Math.abs(PQ.num(pp[k]) / ld)); Q = [{ lo: -Rb - 1, hi: Rb + 1 }]; }   // no zero past the Cauchy bound
+      while (Q.length) {
+        if (++n > 6000 || roots.length > 6) return null;
+        var b = Q.pop(), I = iv(nd, b.lo, b.hi);
+        if (I && (I.lo > 0 || I.hi < 0)) continue;   // no zero here
+        var fin = isFinite(b.lo) && isFinite(b.hi);
+        if (fin && I) {
+          var Id = iv(dn, b.lo, b.hi);
+          if (Id && (Id.lo > 0 || Id.hi < 0)) {   // strictly monotone on the box
+            var s0 = sg(b.lo), s1 = sg(b.hi);
+            if (s0 && s1) { if (s0 !== s1) roots.push({ lo: b.lo, hi: b.hi }); continue; }
+          }
+        }
+        var w = fin ? b.hi - b.lo : 1e300; if (w < 1e-9) return null;
+        var m = fin ? (b.lo + b.hi) / 2 : isFinite(b.lo) ? b.lo * 4 : b.hi * 4; if (!fin && Math.abs(m) > 1e12) return null;
+        if (fin) m += (b.hi - b.lo) * 1e-3 * 0.618;   // off-centre, so a zero doesn't land on a split point
+        Q.push({ lo: b.lo, hi: m }, { lo: m, hi: b.hi });
+      }
+      var f; try { f = math.compile(nd.toString()); } catch (eC) { return null; }
+      var fv = function (x) { var o = Object.assign({}, sc0); o[v] = x; try { var r = f.evaluate(o); return typeof r === "number" ? r : NaN; } catch (eE) { return NaN; } };
+      return roots.map(function (r) {
+        var lo = r.lo, hi = r.hi, slo = fv(lo) < 0 ? -1 : 1;
+        for (var k = 0; k < 200 && hi - lo > 1e-14 * (1 + Math.abs(lo)); k++) { var md = (lo + hi) / 2; if ((fv(md) < 0 ? -1 : 1) === slo) lo = md; else hi = md; }
+        var x = (lo + hi) / 2, dg = Math.max(10, Math.ceil(Math.log10(Math.abs(x) + 1)) + 8);
+        return { v: x, s: String(+x.toPrecision(dg)).replace(/^-/, "−") + "…" };
+      }).sort(function (a, b) { return a.v - b.v; });
+    };
+    // "x² + y² − 100 ≠ 0" → "x² + y² ≠ 100": the constant terms moved to the right
+    var moved = function (e, op) {
+      var tt = function (node, neg, out) {
+        while (node.isParenthesisNode) node = node.content;
+        if (node.isOperatorNode && node.op === "+" && node.args.length === 2) { tt(node.args[0], neg, out); tt(node.args[1], neg, out); }
+        else if (node.isOperatorNode && node.op === "-" && node.args.length === 2) { tt(node.args[0], neg, out); tt(node.args[1], !neg, out); }
+        else if (node.isOperatorNode && node.fn === "unaryMinus") tt(node.args[0], !neg, out);
+        else out.push(neg ? "-(" + node.toString() + ")" : node.toString());
+        return out;
+      };
+      var terms; try { terms = tt(strip(math.parse(e)), false, []); } catch (eT) { return show(e) + " " + op + " 0"; }
+      var cst = [], rest = [];
+      terms.forEach(function (t) { var n; try { n = math.parse(t); } catch (eP) { rest.push(t); return; } (isC(n) ? cst : rest).push(t); });
+      if (!cst.length || !rest.length) return show(e) + " " + op + " 0";
+      return show(rest.join("+")) + " " + op + " " + show("-(" + cst.join("+") + ")");
+    };
     // otherwise condition by condition
     return pieces.map(function (p) {
       if (p.txt) return p.txt;
@@ -29792,11 +30244,12 @@ function MAIN() {
         var z = v ? exactZeros(p.e, v) : null;
         if (z && !z.length) return null;
         if (z) { z.sort(function (a, b) { return a.v - b.v; }); return v + " ≠ " + z.map(function (q) { return q.s; }).join(", "); }
-        return show(p.e) + " ≠ 0";
+        if (v) { var az = allZeros(p.e, v); if (az && !az.length) return null; if (az) return v + " ≠ " + az.map(function (q) { return q.s; }).join(", "); }
+        return moved(p.e, "≠");
       }
       if (v) { var pl = polyOf(p.e, v); if (pl && PQ.deg(pl) === 1) { var a = pl[1], b = pl[0], neg = a.n < BigInt(0), val = PQ.div(PQ.q(-b.n, b.d), a); return v + " " + (p.op === ">" ? (neg ? "<" : ">") : (neg ? "≤" : "≥")) + " " + qS(val); } }
-      return show(p.e) + (p.op === ">" ? " > 0" : " ≥ 0");
-    }).filter(function (q) { return q; });
+      return moved(p.e, p.op === ">" ? ">" : "≥");
+    }).filter(function (q) { return q; }).concat(trigOut);
   }
   function domainLoss(Ls, Rs, vars, sc0, refPt, defs) {
     var dl = domConds(Ls, defs), dr = domConds(Rs, defs);
@@ -30094,6 +30547,39 @@ function MAIN() {
   }
   function pIsConstK(p) { return p.size === 0 || (p.size === 1 && p.has("")); }
   function gcdN(a, b) { while (b) { var t = a % b; a = b; b = t; } return Math.abs(a); }
+  function sqrtFactorRewrite(L, R) {
+    var dl = domConds(L.s, null), dr = domConds(R.s, null); if (!dl || !dr) return null;
+    var nb = function (e) { try { return math.parse(e).transform(function (n) { return n.isParenthesisNode ? n.content : n; }).toString().replace(/\s+/g, ""); } catch (x) { return e.replace(/\s+/g, ""); } };
+    var ge = {}, ne = {}, pos = [];
+    dl.ineq.concat(dr.ineq).forEach(function (c) { if (c.op === ">") { if (pos.indexOf(nb(c.e)) < 0) pos.push(nb(c.e)); } else ge[nb(c.e)] = c.e; });
+    dl.neq.concat(dr.neq).forEach(function (e) { ne[nb(e)] = 1; });
+    Object.keys(ge).forEach(function (k) { if (ne[k] && pos.indexOf(k) < 0) pos.push(k); });
+    if (!pos.length) return null;
+    var K0, env0 = {}; try { K0 = makeProofKernel(math, {}); } catch (e) { return null; }
+    var polyOf = function (str, v) { try { var sd = { s: str, bank: [] }; K0.prepare([sd], env0); return polyCoeffs(K0, K0.buildSide(sd, env0), v); } catch (e) { return null; } };
+    var changed = false;
+    var fix = function (str) {
+      var node; try { node = math.parse(str); } catch (e) { return str; }
+      return node.transform(function (q) {
+        if (!(q.isFunctionNode && q.fn && q.fn.name === "sqrt" && q.args.length === 1)) return q;
+        var Pn = nb(q.args[0].toString());
+        for (var i = 0; i < pos.length; i++) {
+          var A = pos[i]; if (A === Pn) continue;
+          var vs = (A.match(/[a-z]+/g) || []).filter(function (w) { return w.length === 1; });
+          if (vs.length < 1 || vs.some(function (w) { return w !== vs[0]; })) continue;
+          var v = vs[0], Pp = polyOf(q.args[0].toString(), v), Ap = polyOf(A, v);
+          if (!Pp || !Ap || PQ.deg(Ap) < 1 || PQ.deg(Pp) <= PQ.deg(Ap)) continue;
+          var dm = PQ.divmod(Pp, Ap); if (dm.r.length && !(dm.r.length === 1 && PQ.isz(dm.r[0]))) continue;
+          var Qs = dm.q.map(function (c, k) { return "(" + c.n + "/" + c.d + ")*" + v + "^" + k; }).join("+");
+          changed = true;
+          return math.parse("sqrt(" + A + ")*sqrt(" + Qs + ")");
+        }
+        return q;
+      }).toString();
+    };
+    var Ls = fix(L.s), Rs = fix(R.s);
+    return changed ? { L: { s: Ls, bank: L.bank }, R: { s: Rs, bank: R.bank } } : null;
+  }
   function proveStep(L, R, opt) {
     // first a quick kernel that doesn't expand sin/cos of sums; only its "proved" is used (see trig), then the full one
     if (opt.decTol === null && !opt.upToC && !opt.noQuick) {
@@ -30158,6 +30644,17 @@ function MAIN() {
         // |A| next to √A or ln A anywhere in the step: A ≥ 0 wherever the step is defined, so |A| = A (built in either order)
         var posKeys = [], hasAbs = K.atoms.some(function (q) { return q.kind === "abs"; });
         if (hasAbs) K.atoms.forEach(function (q) { if (q.kind === "sqrt" || q.kind === "ln" || (q.kind === "root" && q.q % 2 === 0)) posKeys.push(K.fKey(q.arg)); });
+        // √P next to a √A that sits in a denominator (so A > 0 wherever the step is defined) with A dividing P:
+        // √P = √A·√(P/A) there (P/A = P/A ≥ 0 since P ≥ 0, A > 0), so √(x² − 4)/√(x − 2) = √(x + 2) reduces
+        try {
+          var sqF = sqrtFactorRewrite(L, R);
+          if (sqF) {
+            var Kf = makeProofKernel(math, { antideriv: casAntideriv }), envf = { defs: opt.defs, upToC: false };
+            Kf.prepare([sqF.L, sqF.R], envf);
+            var af = Kf.buildSide(sqF.L, envf), bf = Kf.buildSide(sqF.R, envf);
+            if (Kf.isZero(Kf.fSub(af, bf))) return { status: "proved", K: Kf, a: af, b: bf };
+          }
+        } catch (eSF) { }
         // |A| left over (arcosh(cosh x) = |x| runs into |e^{2x} − 1|): split into the sign cases of every |A| (up to 3 of them).
         // Each case either reduces to 0 with |A| = ±A, or its region {sᵢAᵢ > 0 for all i} is proved empty by interval
         // arithmetic, so it has no interior; both sides being continuous where defined, equality on the cases with interior
@@ -40064,6 +40561,9 @@ function MAIN() {
       var sKey = (row.s || "") + "\u0001" + (row.bank || []).join("\u0001") + "\u0001" + scopeSig(scope) + (LGX ? "\u0001lx" : "") + (LGY ? "\u0001ly" : "");
       var Cc = row._ic;
       var band = { cw: pow2((heavy ? 15 : 7) / ppux), ch: pow2((heavy ? 15 : 7) / ppuy), lite: false };
+      // level curves of a solved PDE on its rectangle: cells sized to the rectangle (not the screen), only inside it, so
+      // closely spaced levels aren't skipped between cells
+      if (row._clipBox) { var fc = pow2(Math.min(row._clipBox[1] - row._clipBox[0], row._clipBox[3] - row._clipBox[2]) / 96); band = { cw: Math.min(band.cw, fc), ch: Math.min(band.ch, fc), lite: false }; }
       if (coarse && Cc && Cc.sKey === sKey && (Cc.band.lite || Cc.ms > 10) &&
           Cc.band.cw * ppux > 2 && Cc.band.cw * ppux < 28 && Cc.band.ch * ppuy > 2 && Cc.band.ch * ppuy < 28) band = Cc.band;
       // dragging a slider on an expensive curve: same cell size, lighter refinement (lite 1); only if
@@ -40084,11 +40584,13 @@ function MAIN() {
       if (Cc.n > 120000) { Cc.v.clear(); Cc.c.clear(); Cc.n = 0; }
       var i0 = Math.floor(pwx(0) / cw) - 1, i1 = Math.ceil(pwx(W) / cw) + 1;
       var j0 = Math.floor(pwy(H) / ch) - 1, j1 = Math.ceil(pwy(0) / ch) + 1;
+      if (row._clipBox && !LGX && !LGY) { i0 = Math.max(i0, Math.floor(row._clipBox[0] / cw) - 1); i1 = Math.min(i1, Math.ceil(row._clipBox[1] / cw) + 1); j0 = Math.max(j0, Math.floor(row._clipBox[2] / ch) - 1); j1 = Math.min(j1, Math.ceil(row._clipBox[3] / ch) + 1); if (i1 <= i0 || j1 <= j0) return; }
       if ((i1 - i0) * (j1 - j0) > 200000) return;
       var maxDepth = band.lite === 2 ? 0 : band.lite ? 1 : heavy ? 1 : 2;
       function fW(x, y) {
         scope.x = LGX ? Math.pow(10, x) : x; scope.y = LGY ? Math.pow(10, y) : y;
         var cv = toC(evalAt(row, scope));
+        if (WB.tripped && performance.now() > WB.until) throw WB_ERR;   // out of time: not a NaN to cache, the cell is finished next frame
         return cv && Math.abs(cv.im) <= 1e-7 * (1 + Math.abs(cv.re)) ? cv.re : NaN;
       }
       function corner(i, j) {
@@ -40165,6 +40667,27 @@ function MAIN() {
       if (fillOn) ctx.fillStyle = rgbaOf(row.color, 0.16 * row.style.opacity);
       var stopped = false;
       row._resume = false;
+      // fine cells over a PDE's rectangle: the new cells are worked out first, so drawing the ones already known can't
+      // use up the frame before any progress is made
+      if (row._clipBox) {
+        try {
+          for (var pi = i0; pi < i1; pi++) {
+            var pc = Cc.c.get(pi); if (!pc) Cc.c.set(pi, pc = new Map());
+            for (var pj = j0; pj < j1; pj++) {
+              if (pc.has(pj)) continue;
+              var px0 = pi * cw, py0 = pj * ch, pA = corner(pi, pj), pB = corner(pi + 1, pj), pC = corner(pi + 1, pj + 1), pD = corner(pi, pj + 1), pres = EMPTY;
+              if (!(isNaN(pA) || isNaN(pB) || isNaN(pC) || isNaN(pD))) {
+                var psp = (pA > 0) + (pB > 0) + (pC > 0) + (pD > 0);
+                segs = []; dots = []; polys = [];
+                if (psp !== 0 && psp !== 4) cellRec(px0, py0, px0 + cw, py0 + ch, pA, pB, pC, pD, 0);
+                if (segs.length || dots.length || polys.length) pres = { s: segs, d: dots, f: polys };
+                else if (psp === 4 && region) pres = INSIDE;
+              }
+              pc.set(pj, pres);
+            }
+          }
+        } catch (eP) { if (eP !== WB_ERR) throw eP; row._resume = true; stopped = true; }
+      }
       var segL = [], allDots = [], tinyDots = [], fillPath = fillOn ? new Path2D() : null, curve = new Path2D(), sxC = cw * ppux, syC = ch * ppuy;
       for (var i = i0; i < i1; i++) {
         var ccol = Cc.c.get(i);
@@ -40184,7 +40707,7 @@ function MAIN() {
               if (spc === 0 || spc === 4) {
                 // regions: only probe outside cells (a thin wedge of the region can slip between corners)
                 if (!band.lite && (!region || spc === 0)) {
-                  if (!iaTried) { iaTried = true; IA = row.s ? compileIA(row.s, scope) : null; }
+                  if (!iaTried) { iaTried = true; IA = row.s && !row._clipBox ? compileIA(row.s, scope) : null; }   // a PDE's level curves: plain sampling on fine cells
                   if (IA) iaCell(x0, y0, x1, y1, 0);
                 }
                 if (spc === 4 && !segs.length && !dots.length) res = INSIDE;
@@ -40360,7 +40883,8 @@ function MAIN() {
       var wbr = wbRun(ROW_FRAME_MS, function () { drawRow(row, sub); });
       // explicit and implicit curves keep partial work in a world-space cache: let them finish over
       // a few frames before handing them to the (coarse-to-fine) background path
-      if (wbr.tripped && row._resume && (row._resumeN = (row._resumeN || 0) + 1) <= 8) scheduleProgressive();
+      // (a row the background workers can't take — a solved PDE's — keeps finishing here, frame by frame)
+      if (wbr.tripped && row._resume && ((row._resumeN = (row._resumeN || 0) + 1) <= 8 || !evwCan("cart", row))) scheduleProgressive();
       else if (wbr.tripped) { markSlow(row, true); if (row._progressive || sub === "explicit") scheduleProgressive(); }
       else { row._resumeN = 0; if (row._slow && !row._progressive) markSlow(row, false); }
       ctx.restore();
@@ -45723,7 +46247,7 @@ ck("c → 3: v's range [0, 3]",R[n3+3].pdoms.v.t1===3);
 ck("c → 3: u's range ±√3",Math.abs(R[n3+4].pdoms.u.t1-Math.sqrt(3))<1e-9&&R[n3+4].pdoms.u.s1==="√(3)");
 var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SLIDERS/RANGES "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},2500);},9000);
 
-setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["\\sqrt{x^{2}}+x=2\\max\\left(x,0\\right)","ok"],["\\max\\left(x,0\\right)=x","bad"],["1=\\frac{g^{2}+h^{2}-100}{g^{2}+h^{2}-100}","ok"],["1=\\frac{x-\\cos x-1000000}{x-\\cos x-1000000}","ok"],["\\left|x-1\\right|+\\left|x-2\\right|+\\left|x-3\\right|+\\left|x-4\\right|=\\left|1-x\\right|+\\left|2-x\\right|+\\left|3-x\\right|+\\left|4-x\\right|","ok"],["1=\\frac{x-\\cos x}{x-\\cos x}","ok"],["\\sqrt{3x-1}=\\frac{3x-1}{\\sqrt{3x-1}}","ok"],["\\left|e^{x}-1\\right|=\\left(e^{x}-1\\right)\\operatorname{sign}\\left(x\\right)","ok"],["\\operatorname{arccosh}\\left(\\cosh x\\right)=\\left|x\\right|","ok"],["1=\\frac{x-\\cos x-100}{x-\\cos x-100}","ok"],["\\ln\\left(x^{2}\\right)=2\\ln x","ok"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","ok"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"],["x+1=\\frac{x^{2}-1}{x-1}","ok"],["\\cos x=\\frac{\\sin\\left(2x\\right)}{2\\sin x}","ok"],["x=\\frac{x\\sqrt{\\left(x-3\\right)^{2}-0.000001}}{\\sqrt{\\left(x-3\\right)^{2}-0.000001}}","ok"]];
+setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["1=\\frac{e^{x}+x}{e^{x}+x}","ok"],["\\frac{\\sqrt{x^{2}-4}}{\\sqrt{x-2}}=\\sqrt{x+2}","ok"],["\\sqrt{x^{2}}+x=2\\max\\left(x,0\\right)","ok"],["\\max\\left(x,0\\right)=x","bad"],["1=\\frac{g^{2}+h^{2}-100}{g^{2}+h^{2}-100}","ok"],["1=\\frac{x-\\cos x-1000000}{x-\\cos x-1000000}","ok"],["\\left|x-1\\right|+\\left|x-2\\right|+\\left|x-3\\right|+\\left|x-4\\right|=\\left|1-x\\right|+\\left|2-x\\right|+\\left|3-x\\right|+\\left|4-x\\right|","ok"],["1=\\frac{x-\\cos x}{x-\\cos x}","ok"],["\\sqrt{3x-1}=\\frac{3x-1}{\\sqrt{3x-1}}","ok"],["\\left|e^{x}-1\\right|=\\left(e^{x}-1\\right)\\operatorname{sign}\\left(x\\right)","ok"],["\\operatorname{arccosh}\\left(\\cosh x\\right)=\\left|x\\right|","ok"],["1=\\frac{x-\\cos x-100}{x-\\cos x-100}","ok"],["\\ln\\left(x^{2}\\right)=2\\ln x","ok"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","ok"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"],["x+1=\\frac{x^{2}-1}{x-1}","ok"],["\\cos x=\\frac{\\sin\\left(2x\\right)}{2\\sin x}","ok"],["x=\\frac{x\\sqrt{\\left(x-3\\right)^{2}-0.000001}}{\\sqrt{\\left(x-3\\right)^{2}-0.000001}}","ok"]];
 var lg=[],ok=true;C.forEach(function(c){var got="?",hw="";try{var r=__cs({},__sp("\\operatorname{check}\\left("+c[0]+"\\right)"));var d=document.createElement("div");d.innerHTML=r.html;var e=d.querySelector(".stepRow");hw=(d.querySelector(".stepHow")||{}).textContent||"";got=e.classList.contains("ok")?"ok":e.classList.contains("dom")?"dom":e.classList.contains("num")?"num":"bad";}catch(e){got="err";}var g=got===c[1];if(!g)ok=false;lg.push((g?"✓ ":"✗ ")+c[0].replace(/\\left|\\right|\\operatorname/g,"")+" → "+got+(g?"":" (expected "+c[1]+": "+hw.slice(0,160)+")"));});
 var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:520px;white-space:pre-wrap";d.textContent="STEP CHECKER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},15000);
 }catch(e){document.title="ERR "+e.message;}},7500);});
@@ -45739,6 +46263,22 @@ setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.r
 var g=!!(w&&w.length>=4&&ws.indexOf(c[1])>=0&&w[w.length-1].m.indexOf(c[2])>=0);if(!g)ok=false;lg.push((g?"✓ ":"✗ ")+c[0].slice(0,34)+(g?"":" → "+(r&&r.err||"")+" "+ws.slice(-160)));});
 var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;bottom:10px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="PDE WORKING "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},9000);
 }catch(e){document.title="ERR "+e.message;}},18000);});
+</script>
+<script>
+window.addEventListener("load",function(){setTimeout(function(){try{
+var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"],
+["u_{t}+uu_{x}=0,u\\left(x,0\\right)=-x","1 - t"],
+["\\frac{\\partial^{3}u}{\\partial x^{3}}=0","x^{2}H"],
+["u_{tt}=u_{xx},u\\left(x,0\\right)=\\cos\\left(\\pi x\\right),u_{t}\\left(x,0\\right)=0,u_{x}\\left(0,t\\right)=0,u_{x}\\left(1,t\\right)=0","\\cos\\left(\\pi t\\right)\\cos\\left(\\pi x\\right)"],
+["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
+var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
+setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
+if(typeof c[2]==="number"){var sc=__ms("cart");sc.x=0.3;var v=__ev(r,sc);g=Math.abs(v-c[2])<1e-9;lg.push((g?"✓ ":"✗ ")+c[0]+" at x=0.3: "+v);}
+else if(c[1]===""){g=!r.err;lg.push((g?"✓ ":"✗ ")+c[0]+(g?"":" "+r.err));}
+else{g=!!(r&&r.odeLatex&&r.odeLatex.indexOf(c[1])>=0);lg.push((g?"✓ ":"✗ ")+c[0].slice(0,40)+(g?"":" → "+(r&&r.err||"")+" "+(r&&r.odeLatex||"")));}
+if(!g)ok=false;});
+var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;bottom:10px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="PDE SOLVER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},10000);
+}catch(e){document.title="ERR "+e.message;}},22000);});
 </script>
 </body>
 </html>
