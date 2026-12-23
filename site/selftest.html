@@ -1112,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.3</span>
     </div>
   </header>
 
@@ -21276,7 +21276,7 @@ function MAIN() {
       var R = "(" + simp("(" + C + ")-(" + Q + ")") + ")";   // Σ y-terms = R
       var tryY = function (cands, how) {
         var ok = cands.filter(function (c) { return c && certExplicit1(F, c, x, y); });
-        return ok.length ? { y: tidy(ok[0]), alt: ok[1] ? tidy(ok[1]) : null, how: how } : null;
+        return ok.length ? { y: DE_tidy(ok[0]), alt: ok[1] ? DE_tidy(ok[1]) : null, how: how } : null;
       };
       // a single c·√y (or c·√(ay + b))
       if (yT.length === 1) {
@@ -21402,16 +21402,16 @@ function MAIN() {
       var nv = vs.length; if (nv < 1 || nv > 2) return null;
       var rnd = (function () { var sd = 12345; return function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }; })();
       var pts = [], vals = [];
-      for (var k = 0; k < 60 && pts.length < 34; k++) {
+      for (var k = 0; k < 90 && pts.length < 48; k++) {
         var pt = vs.map(function () { return (rnd() * 5 - 2.5) || 0.3; }), m = {}; vs.forEach(function (v, i) { m[v] = pt[i]; });
         var fv = ev(e, m); if (isFinite(fv) && Math.abs(fv) < 1e8) { pts.push(pt); vals.push(fv); }
       }
-      if (pts.length < 34) return null;
+      if (pts.length < 48) return null;
       var mono = function (a, b) { var out = []; for (var i = 0; i <= a; i++) for (var j = 0; j <= (nv > 1 ? b : 0); j++) out.push([i, j]); return out; };
       var mv = function (mn, pt) { return Math.pow(pt[0], mn[0]) * (nv > 1 ? Math.pow(pt[1], mn[1]) : 1); };
       var frac = function (x) { if (Math.abs(x) < 1e-10) return [0, 1]; for (var d = 1; d <= 720; d++) { var n = Math.round(x * d); if (Math.abs(n / d - x) < 1e-8 * (1 + Math.abs(x))) return [n, d]; } return null; };
-      var shapes = [], cap = nv > 1 ? 2 : 3;
-      for (var a1 = 0; a1 <= cap; a1++) for (var b1 = 0; b1 <= (nv > 1 ? 2 : 0); b1++) for (var a2 = 0; a2 <= cap; a2++) for (var b2 = 0; b2 <= (nv > 1 ? 2 : 0); b2++) {
+      var shapes = [], cap = 3;
+      for (var a1 = 0; a1 <= cap; a1++) for (var b1 = 0; b1 <= (nv > 1 ? 3 : 0); b1++) for (var a2 = 0; a2 <= cap; a2++) for (var b2 = 0; b2 <= (nv > 1 ? 3 : 0); b2++) {
         var Nm = mono(a1, b1), Dm = mono(a2, b2); shapes.push({ N: Nm, D: Dm, u: Nm.length + Dm.length - 1 });
       }
       shapes.sort(function (p, q) { return p.u - q.u; });
@@ -21438,6 +21438,25 @@ function MAIN() {
         var term = function (z, mn) { var cN = z[0] * lcm / z[1], mon = (mn[0] ? vs[0] + (mn[0] > 1 ? "^" + mn[0] : "") : "") + (nv > 1 && mn[1] ? (mn[0] ? "*" : "") + vs[1] + (mn[1] > 1 ? "^" + mn[1] : "") : ""); return mon ? (cN === 1 ? mon : cN === -1 ? "-" + mon : cN + "*" + mon) : String(cN); };
         var ps = function (F2, Ms) { var t2 = []; for (var i4 = Ms.length - 1; i4 >= 0; i4--) if (F2[i4][0]) t2.push(term(F2[i4], Ms[i4])); return t2.join("+").replace(/\+-/g, "-") || "0"; };
         var nS = ps(Nf, Sh.N), dS = ps(Df, Sh.D);
+        // a denominator that is a power of a binomial in one monomial t (t = w, or t = w·C): (4w + 1)³, (Cw − 1)³
+        (function () {
+          var Dd = Sh.D.map(function (mn, i5) { return { mn: mn, c: Df[i5][0] * lcm / Df[i5][1] }; }).filter(function (z) { return z.c; });
+          if (Dd.length < 3) return;
+          var diag = Dd.every(function (z) { return nv === 1 || z.mn[0] === z.mn[1] || (z.mn[0] === 0 && z.mn[1] === 0); });
+          if (!diag) return;
+          var deg = function (z) { return z.mn[0]; }, n = Math.max.apply(null, Dd.map(deg)); if (n < 2) return;
+          var cn = {}; Dd.forEach(function (z) { cn[deg(z)] = z.c; });
+          var an = cn[n], b0 = cn[0]; if (!an || !b0) return;
+          var ra = Math.pow(Math.abs(an), 1 / n), rb = Math.pow(Math.abs(b0), 1 / n);
+          [[1, 1], [1, -1], [-1, 1], [-1, -1]].some(function (sg) {
+            var A = sg[0] * Math.round(ra), B = sg[1] * Math.round(rb); if (Math.abs(Math.abs(A) - ra) > 1e-9 || Math.abs(Math.abs(B) - rb) > 1e-9) return false;
+            var binom = function (k) { var r = 1; for (var i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; };
+            for (var k = 0; k <= n; k++) { var want = binom(k) * Math.pow(A, k) * Math.pow(B, n - k); if (Math.abs((cn[k] || 0) - want) > 1e-9) return false; }
+            var tS = nv === 1 ? vs[0] : vs[0] + "*" + vs[1];
+            dS = "(" + (A === 1 ? "" : A === -1 ? "-" : A + "*") + tS + (B < 0 ? "-" : "+") + Math.abs(B) + ")^" + n;
+            return true;
+          });
+        })();
         var out = dS === String(lcm) ? (lcm === 1 ? nS : "(" + nS + ")/" + lcm) : "(" + nS + ")/(" + dS + ")";
         try { out = simp(out); } catch (eS) { }
         return same(out, e) ? out : null;
@@ -47164,8 +47183,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["j\\left(t\\right)=t^{2}",""],
 ["\\frac{dB}{dt}=jB\\left(1-\\frac{B}{L}\\right)","t^{3}"],
 ["\\frac{dN}{ds}=N\\left(1-N\\right),N\\left(0\\right)=0.5","e^{-s}"],
-["y'=xy\\left(2-y\\right)","e^{x^{2}}}{"],
-["\\frac{dR}{dt}=R\\left(R-1\\right)\\left(R-3\\right),R\\left(0\\right)=2","\\sqrt[3]"],
+["y'=xy\\left(2-y\\right)","\\frac{2e^{x^{2}}C"],
+["\\frac{dR}{dt}=R\\left(R-1\\right)\\left(R-3\\right),R\\left(0\\right)=2","\\left(4e^{6t} + 1\\right)^{3}"],
 ["\\frac{dV}{dt}=V\\left(1-V\\right)\\left(V-2\\right)","\\pm\\sqrt"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
