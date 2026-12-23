@@ -1109,7 +1109,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.6</span>
     </div>
   </header>
 
@@ -33147,11 +33147,14 @@ function MAIN() {
       var eps = 1e-9 * (1 + crit.reduce(function (a2, r) { return Math.max(a2, Math.abs(r)); }, 0));
       // around a computed zero r of f': mean-value form f(J) ⊆ f(r) + f'(J)·(J − r), tight because f' is small there
       var mvf = function (J, r) { var Fr = hornI(c, { lo: r, hi: r }), Dj = hornI(dc, J), d1 = J.lo - r, d2 = J.hi - r, pp = [Dj.lo * d1, Dj.lo * d2, Dj.hi * d1, Dj.hi * d2]; return { lo: Fr.lo + Math.min.apply(null, pp), hi: Fr.hi + Math.max.apply(null, pp) }; };
-      // an infinite I: [A0, B0] is a finite part of I holding every computed zero of f' (all n − 1 zeros are computed, so
-      // beyond it f is monotone and its limit, already put, bounds it)
-      var cmin = crit.length ? Math.min.apply(null, crit) - 1 : null, cmax = crit.length ? Math.max.apply(null, crit) + 1 : null;
-      var A0 = isFinite(I.lo) ? I.lo : isFinite(I.hi) ? Math.min(I.hi, cmin === null ? I.hi : cmin) : (cmin === null ? 0 : cmin);
-      var B0 = isFinite(I.hi) ? I.hi : isFinite(I.lo) ? Math.max(I.lo, cmax === null ? I.lo : cmax) : (cmax === null ? 0 : cmax);
+      // an infinite I: by Cauchy's bound every zero of f' = Σ d_k x^k lies in |x| ≤ R = 1 + max_k |d_k / d_m|, so outside
+      // [−R, R] f is monotone (its limit, already put, and its value at ±R bound it). Only I ∩ [−R, R] is checked, piece by
+      // piece as below: no zero of f' is taken on trust from the root finder
+      var dm = dc.length - 1; while (dm > 0 && dc[dm] === 0) dm--;
+      var Rc = 0; if (dm > 0) { for (var kq = 0; kq < dm; kq++) Rc = Math.max(Rc, Math.abs(dc[kq] / dc[dm])); Rc = (1 + Rc) * (1 + 1e-12) + 1e-12; }
+      var A0 = isFinite(I.lo) ? I.lo : Math.min(-Rc, isFinite(I.hi) ? I.hi : -Rc), B0 = isFinite(I.hi) ? I.hi : Math.max(Rc, isFinite(I.lo) ? I.lo : Rc);
+      if (!isFinite(I.lo) && isFinite(I.hi) && I.hi < -Rc) A0 = I.hi;   // I wholly beyond −R: monotone, its ends decide
+      if (!isFinite(I.hi) && isFinite(I.lo) && I.lo > Rc) B0 = I.lo;
       var pts = [A0, B0]; crit.forEach(function (r) { pts.push(Math.max(A0, r - eps), Math.min(B0, r + eps)); });
       pts.sort(function (a2, b2) { return a2 - b2; });
       for (var q = 0; q + 1 < pts.length && sound; q++) {
