@@ -1111,7 +1111,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.4</span>
     </div>
   </header>
 
@@ -21804,18 +21804,62 @@ function MAIN() {
     return String(+v.toPrecision(12));
   }
   // initial conditions y⁽ᵏ⁾(x₀) = v: Newton on the constants (one step when they enter linearly)
+  // d/dx for the conditions, through special functions the plain differentiator lacks (J, Y, I, K, Ai, Bi of any argument):
+  // each call is held as a letter Zq_i, d/dx = \u2202/\u2202x + \u03A3 \u2202/\u2202Zq_i \u00B7 Zq_i\u2032, with Zq_i\u2032 from the recurrences and the chain rule. null when it can't
+  function deDerivIC(s, x) {
+    try { var d0 = DE.derivSp(s, x); if (d0) return String(d0); } catch (e0) { }
+    try {
+      var calls = [], names = { besselj: 1, bessely: 1, besseli: 1, besselk: 1, mairyai: 1, mairybi: 1, mairyaip: 1, mairybip: 1 };
+      var t = math.parse(s).transform(function (nd) {
+        if (!nd.isFunctionNode || !names[nd.fn.name]) return nd;
+        calls.push({ f: nd.fn.name, a: nd.args.map(String) }); return new math.SymbolNode("Zq_" + (calls.length - 1));
+      });
+      if (!calls.length) return null;
+      var parts = ["(" + math.derivative(t, x).toString() + ")"];
+      calls.forEach(function (c, i) {
+        var u = c.a[c.a.length - 1], nu = c.a[0], F = function (k) { return c.f + "((" + nu + ")" + k + "," + u + ")"; }, v;
+        if (c.a.length === 2 && math.derivative(nu, x).toString() !== "0") throw 0;
+        if (c.f === "besselj" || c.f === "bessely") v = "((" + F("-1") + "-" + F("+1") + ")/2)";
+        else if (c.f === "besseli") v = "((" + F("-1") + "+" + F("+1") + ")/2)";
+        else if (c.f === "besselk") v = "(-(" + F("-1") + "+" + F("+1") + ")/2)";
+        else if (/p$/.test(c.f)) v = "((" + u + ")*" + c.f.slice(0, -1) + "(" + u + "))";
+        else v = c.f + "p(" + u + ")";
+        var du = deDerivIC(u, x); if (!du) throw 0;
+        parts.push("(" + math.derivative(t, "Zq_" + i).toString() + ")*" + v + "*(" + du + ")");
+      });
+      return parts.join("+").replace(/Zq_(\d+)\b/g, function (m, i) { return "(" + calls[+i].f + "(" + calls[+i].a.join(",") + "))"; });
+    } catch (e) { return null; }
+  }
+  // two conditions at a singular point (x = 0 in Bessel's equation): one basis function blows up there, so its constant
+  // must be 0 and the other one has to meet both conditions
+  function deICSing(conds, consts, x, scope) {
+    for (var j = 0; j < 2; j++) {
+      var keep = consts[1 - j], o = {}; o[consts[j]] = "0";
+      var f = conds.map(function (c) { var q = DE.simp(DE.sub(c.d, o)); return function (k) { var e = Object.assign({}, scope); e[x] = c.x0; e[keep] = k; return DE.ev(q, e) - c.v; }; });
+      var a = f.map(function (g) { return g(0); }), s = f.map(function (g, i) { return g(1) - a[i]; });
+      if (!a.concat(s).every(isFinite)) continue;
+      var b = Math.abs(s[0]) >= Math.abs(s[1]) ? 0 : 1; if (Math.abs(s[b]) < 1e-12) return { err: "the conditions don't fix the constants" };
+      var k = -a[b] / s[b]; if (!f.every(function (g) { return Math.abs(g(k)) < 1e-8 * (1 + Math.abs(k)); })) continue;
+      var cv = [0, 0]; cv[1 - j] = k; return { cv: cv };
+    }
+    return null;
+  }
   function deIC(ys, consts, x, ics, scope, noSlide) {
     var n = consts.length;
     if (ics.length !== n) return { err: "this solution has " + n + " constant" + (n === 1 ? "" : "s") + " (" + consts.join(", ") + "), so it needs " + n + " condition" + (n === 1 ? "" : "s") };
     var conds = ics.map(function (q) {
       var x0 = DE.ev(Conv.exprOf(q.x0).s, scope || {}), v = DE.ev(Conv.exprOf(q.v).s, scope || {}), d = ys;
-      for (var k = 0; k < q.k; k++) { d = math.derivative(d, x).toString(); }
+      for (var k = 0; k < q.k && d; k++) d = deDerivIC(d, x);
       return { x0: x0, v: v, d: d };
     });
     if (conds.some(function (c) { return !isFinite(c.x0) || !isFinite(c.v); })) return { err: "couldn't read the conditions" };
+    if (conds.some(function (c) { return !c.d; })) return { err: "couldn't differentiate this solution to apply the conditions" };
     function res(cv) { return conds.map(function (c) { var e = Object.assign({}, scope); e[x] = c.x0; consts.forEach(function (cn, j) { e[cn] = cv[j]; }); return DE.ev(c.d, e) - c.v; }); }
     var cv = consts.map(function () { return 0.5; });
-    for (var it = 0; it < 40; it++) {
+    var sing = n === 2 && !res(cv).every(isFinite) ? deICSing(conds, consts, x, scope) : null;
+    if (sing && sing.err) return sing;
+    if (sing) cv = sing.cv;
+    for (var it = 0; it < 40 && !sing; it++) {
       var r = res(cv); if (r.some(function (q) { return !isFinite(q); })) { cv = cv.map(function (q) { return q + 0.37; }); continue; }
       if (r.every(function (q) { return Math.abs(q) < 1e-13; })) break;
       var J = consts.map(function (cn, j) { var c2 = cv.slice(), h = 1e-6 * (1 + Math.abs(cv[j])); c2[j] += h; var r2 = res(c2); return r2.map(function (q, i) { return (q - r[i]) / h; }); });
@@ -21824,7 +21868,7 @@ function MAIN() {
       else { var a = J[0][0], b = J[1][0], c = J[0][1], d = J[1][1], det = a * d - b * c; if (Math.abs(det) < 1e-14) return { err: "the conditions don't fix the constants" }; delta = [(d * r[0] - b * r[1]) / det, (-c * r[0] + a * r[1]) / det]; }
       cv = cv.map(function (q, j) { return q - delta[j]; });
     }
-    var r3 = res(cv);
+    var r3 = sing ? [0] : res(cv);
     if (!r3.every(function (q) { return Math.abs(q) < 1e-8; })) return { err: "no constants satisfy these conditions" };
     var vals = cv.map(deFmtConst), m = {};
     // conditions at x₀ ≠ 0 with a basis that slides (e^{rx}, x e^{rx}, e^{ax}cos bx …: constant coefficients): use b(x − x₀),
