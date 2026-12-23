@@ -1112,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.2</span>
     </div>
   </header>
 
@@ -25562,7 +25562,8 @@ function MAIN() {
         }
         if (!bnOK) how += " (coefficients by numerical integration to ~1e-12)";
       }
-      return finish({ build: build, lat: lat, how: how, kind: "heat", k: k, spec: spec, closed: closed && closed.u, f: f }, P, paramNames, pv0, dep, mode);
+      var wkH = null; try { spec.closed = closed && closed.u; wkH = wkHeat(spec, k, dep, lat); } catch (eWk) { }
+      return finish({ build: build, lat: lat, how: how, kind: "heat", k: k, spec: spec, closed: closed && closed.u, f: f, work: wkH }, P, paramNames, pv0, dep, mode);
     }
     function waveSolve(P, cS, icf, icg, bcs, paramNames, pv0, dep, mode) {
       var bi = bcInfo(bcs, pv0); if (bi.err) return bi;
@@ -25608,7 +25609,8 @@ function MAIN() {
           lat += ",\\quad " + (okA ? "A_{n}=" + E(An) : ccA ? coeffLatex("A_{n}", ccA) : "A_{n}=" + E("2/(" + Ls + ")") + "\\int_{0}^{" + E(Ls) + "}" + fs + "\\sin\\left(" + sArg + "\\right)ds") + ",\\ " + (Bn === "0" ? "B_{n}=0" : okB ? "B_{n}=" + E(scB(Bn, "n")) : ccB ? coeffLatex("B_{n}", { s: scB(ccB.s, "n"), special: ccB.special.map(function (q) { return [q[0], scB(q[1], String(q[0]))]; }) }) : "B_{n}=" + E("2/(n*pi*(" + cS + "))") + "\\int_{0}^{" + E(Ls) + "}" + gs + "\\sin\\left(" + sArg + "\\right)ds");
         }
       } else lat = dep + "(x,t)=\\frac{F\\left(" + E(xm) + "\\right)+F\\left(" + E(xp) + "\\right)}{2}+" + E("1/(2*(" + cS + "))") + "\\int_{" + E(xm) + "}^{" + E(xp) + "}G(s)\\,ds\\quad(F, G\\text{ the odd extensions of }\\ f,\\ g\\text{ about }\\ x=" + E(spec.a) + ")";
-      return finish({ build: build, lat: lat, how: how, kind: "wave", c: cS, spec: spec, f: f, g: g }, P, paramNames, pv0, dep, mode);
+      var wkW = null; try { wkW = wkWave(spec, dep, lat); } catch (eWk) { }
+      return finish({ build: build, lat: lat, how: how, kind: "wave", c: cS, spec: spec, f: f, g: g, work: wkW }, P, paramNames, pv0, dep, mode);
     }
     function checkCoef(bn, h, Ls, pv0) {
       var hf = fnOf(h, "x", pv0), Lv = numv(Ls, pv0), qc = sineCoeffs(function (s) { return hf(s, pv0); }, Lv, 12, "sin");
@@ -25657,7 +25659,8 @@ function MAIN() {
         lat = lat.replace(dep + "(x,y)=", dep + "(x,y)=" + PE(extra.p) + "+"); qPo = extra.q;
         howP = "a particular solution p with Δp = " + extra.q + ", then ";
       }
-      return finish({ build: build, qS: qPo, lat: lat, how: howP + "separation of variables on the rectangle: one sine series for each side with data, cₙ = (2/len)∫ data·sin(nπs/len) ds (summed until the terms are below 1e-15)", kind: "laplace", spec: spec }, P, paramNames, pv0, dep, mode);
+      var wkL = null; try { wkL = wkLaplace(spec, dep, lat, extra); } catch (eWk) { }
+      return finish({ work: wkL, build: build, qS: qPo, lat: lat, how: howP + "separation of variables on the rectangle: one sine series for each side with data, cₙ = (2/len)∫ data·sin(nπs/len) ds (summed until the terms are below 1e-15)", kind: "laplace", spec: spec }, P, paramNames, pv0, dep, mode);
     }
     // ===================== general first-order linear PDEs a·u_x + b·u_y + d·u = q (any of a, b zero; coefficients may vary) =====================
     // characteristics: dy/dx = b/a gives an invariant η(x, y); along each characteristic the equation is the linear ODE a·du/dx + d·u = q,
@@ -25718,7 +25721,8 @@ function MAIN() {
         var Fpart = Fn + "\\left(" + E(U.eta) + "\\right)", Ps = DE.simp(U.P), mE = /^exp\((.*)\)$/.exec(U.mu), inv = mE ? DE.simp("exp(-(" + mE[1] + "))") : DE.simp("1/(" + U.mu + ")");
         var inner = Ps === "0" ? Fpart : E(Ps) + "+" + Fpart;
         var latG = dep + "(" + X + "," + Yv + ")=" + (inv === "1" ? inner : PE(inv) + (Ps === "0" ? inner : "\\left(" + inner + "\\right)"));
-        return { general: true, gen: gen, parts: U, lat: latG, how: "characteristics: " + (az || bz ? "only one derivative, so the equation is an ODE in that variable" : "dy/dx = b/a gives the invariant η = " + DE.simp(U.eta)) + "; " + Fn + " is any differentiable function", expr: gen.replace(/FARB\(/g, "sin("), exprNote: "(graphed with " + Fn + "(s) = sin s; a condition like " + dep + "(x,0) = f(x) picks one solution)", tv: Yv };
+        var wkG0 = null; try { wkG0 = wkGenFirst(a, b, d, q, X, Yv, U, null, dep, latG); } catch (eWk) { }
+        return { work: wkSplit(wkG0), general: true, gen: gen, parts: U, lat: latG, how: "characteristics: " + (az || bz ? "only one derivative, so the equation is an ODE in that variable" : "dy/dx = b/a gives the invariant η = " + DE.simp(U.eta)) + "; " + Fn + " is any differentiable function", expr: gen.replace(/FARB\(/g, "sin("), exprNote: "(graphed with " + Fn + "(s) = sin s; a condition like " + dep + "(x,0) = f(x) picks one solution)", tv: Yv };
       }
       if (conds.length > 1) return { err: "A first-order equation takes one condition (on a line), like " + dep + "(x,0) = f(x)" };
       var c0 = conds[0], fixedV = c0.fixed, freeV = fixedV === X ? Yv : X, v0 = c0.atS, g = DE.sub(c0.rhsS, (function () { var m = {}; m.x = "(" + freeV + ")"; return m; })());
@@ -25731,6 +25735,7 @@ function MAIN() {
       var Fz = "((" + g + ")*(" + onLine(U.mu) + ")-(" + onLine(U.P) + "))", Fz2 = DE.sub(Fz, (function () { var m = {}; m[freeV] = "(" + wOf + ")"; return m; })());
       var uS = "((" + U.P + ")+(" + DE.sub(Fz2, { ZQ: "(" + U.eta + ")" }) + "))/(" + U.mu + ")";
       var uSs = DE.simp(uS); if (sameFn(uS, uSs, pv0)) uS = uSs;
+      var uSt = wkTidy(uS, pv0); if (uSt !== uS) { var uSt2 = DE.simp(uSt); uS = sameFn(uSt, uSt2, pv0) ? uSt2 : uSt; }
       // check: the equation and the condition
       var resU = lhsOf(uS), bad = resU === null;
       for (var t2 = 0; t2 < 12 && !bad; t2++) {
@@ -25741,7 +25746,8 @@ function MAIN() {
       }
       if (bad) return { err: "The solution by characteristics didn't satisfy the condition" };
       var build = function (pv) { var f = fn2(DE.sub(uS, (function () { var m = {}; m[Yv] = "t"; return m; })()), pv); return { eval: function (x, t) { return f(x, t); } }; };
-      return finish({ build: build, lat: dep + "(" + X + "," + Yv + ")=" + E(uS), how: "characteristics: " + (az || bz ? "the equation is a linear ODE in " + (bz ? X : Yv) : "along η = " + DE.simp(U.eta) + " = const it is a linear ODE") + "; the condition fixes the arbitrary function", kind: "first", tv: Yv, spec: { u: uS }, check: firstCheck(a, b, d, q, X, Yv, uS, pv0) }, P, paramNames, pv0, dep, mode);
+      var wkG = null; try { wkG = wkGenFirst(a, b, d, q, X, Yv, { eta: U.eta, mu: wkTidy(U.mu, pv0), P: U.P }, "F\\left(" + E(etaL) + "\\right)=" + E(wkTidy(Fz, pv0)) + "\\ \\text{on}\\ " + fixedV + "=" + E(v0) + "\\ \\Rightarrow\\ F(z)=" + E(wkTidy(DE.sub(Fz2, { ZQ: "z" }), pv0)), dep, dep + "(" + X + "," + Yv + ")=" + E(uS)); } catch (eWk) { }
+      return finish({ work: wkG, build: build, lat: dep + "(" + X + "," + Yv + ")=" + E(uS), how: "characteristics: " + (az || bz ? "the equation is a linear ODE in " + (bz ? X : Yv) : "along η = " + DE.simp(U.eta) + " = const it is a linear ODE") + "; the condition fixes the arbitrary function", kind: "first", tv: Yv, spec: { u: uS }, check: firstCheck(a, b, d, q, X, Yv, uS, pv0) }, P, paramNames, pv0, dep, mode);
     }
     function firstCheck(a, b, d, q, X, Yv, uS, pv0) {
       var f = fn2(DE.sub(uS, (function () { var m = {}; m[Yv] = "t"; return m; })()), pv0), sw = function (s) { var m = {}; m[Yv] = "t"; return fn2(DE.sub(s, m), pv0); };
@@ -25812,7 +25818,8 @@ function MAIN() {
       var uS = DE.simp("(" + DE.sub(ic[0].rhsS, { x: "(x-(" + cS + ")*" + tv + ")" }) + ")" + (damp ? "*exp(-(" + dS + ")*" + tv + ")" : ""));
       var spec = { u: uS, tv: tv };
       var build = function (pv) { var c = M.compile(uS); return { eval: function (x, t) { var e = Object.assign({}, pv, { x: x }); e[tv] = t; var r; try { r = c.evaluate(e); } catch (er) { return NaN; } return typeof r === "number" ? r : NaN; } }; };
-      return finish({ build: build, lat: dep + "(x," + tv + ")=" + E(uS), how: "characteristics: along x − " + cS + "·" + tv + " = const the equation is an ODE, so " + dep + " = f(x − c" + tv + ")" + (damp ? "·e^{−d" + tv + "/b}" : ""), kind: "first", a: a, b: b, d: d, tv: tv, spec: spec }, P, paramNames, pv0, dep, mode);
+      var wkF = null; try { wkF = wkFirstConst(a, b, d, tv, ic[0].rhsS, dep, dep + "(x," + tv + ")=" + E(uS)); } catch (eWk) { }
+      return finish({ work: wkF, build: build, lat: dep + "(x," + tv + ")=" + E(uS), how: "characteristics: along x − " + cS + "·" + tv + " = const the equation is an ODE, so " + dep + " = f(x − c" + tv + ")" + (damp ? "·e^{−d" + tv + "/b}" : ""), kind: "first", a: a, b: b, d: d, tv: tv, spec: spec }, P, paramNames, pv0, dep, mode);
     }
     // register, verify, and hand back what the row needs
     function safeD(s, v) {
@@ -26551,6 +26558,167 @@ function MAIN() {
       var hf = fn2(h, pv0), a0 = numv(aS, pv0), Lv = numv(Ls, pv0), q = gl(function (x) { return hf(x, 0); }, a0, a0 + Lv, 64) / Lv;
       return Math.abs(numv(s, pv0) - q) <= 1e-10 * (1 + Math.abs(q)) ? s : null;
     }
+    // ---- the working, as it is written on paper: separation of variables, d'Alembert, the heat kernel, characteristics.
+    // Each step is a formula (m, LaTeX) and a reason (t); the data, the constants and the interval are filled in, and the
+    // last step is the solution that was checked (finish() verifies it against the equation and every condition).
+    // a coefficient in front of a symbol: nothing for 1, "−" for −1, brackets round a sum
+    function wkCo(c) {
+      var e = E(c);
+      if (e === "1") return ""; if (e === "-1") return "-";
+      var body = e.replace(/^-/, "");
+      var simple = !/[+\-]/.test(body.replace(/\{[^{}]*\}/g, "")) || /^\\frac\{[^{}]*\}\{[^{}]*\}$/.test(body);
+      return simple ? e : "\\left(" + e + "\\right)";
+    }
+    // e^{c·ln a} → a^c, and a polynomial argument of a function multiplied out (sin(−3(t − x/3)) → sin(x − 3t));
+    // kept only where the result agrees with the original numerically
+    function wkTidy(str, pv0) {
+      var out;
+      try {
+        out = math.parse(str).transform(function (q) {
+          if (q.isFunctionNode && q.fn && q.fn.name === "exp" && q.args.length === 1) {
+            var a = q.args[0], sg = 1; while (a.isParenthesisNode) a = a.content;
+            if (a.isOperatorNode && a.fn === "unaryMinus") { sg = -1; a = a.args[0]; while (a.isParenthesisNode) a = a.content; }
+            var co = null, lg = null;
+            if (a.isFunctionNode && a.fn.name === "log" && a.args.length === 1) { co = 1; lg = a; }
+            else if (a.isOperatorNode && a.fn === "multiply" && a.args[0].isConstantNode && a.args[1].isFunctionNode && a.args[1].fn.name === "log" && a.args[1].args.length === 1) { co = Number(a.args[0].value); lg = a.args[1]; }
+            if (lg) return math.parse("(" + lg.args[0].toString() + ")^(" + (sg * co) + ")");
+          }
+          if (q.isFunctionNode && q.fn && q.args.length === 1 && /^(sin|cos|tan|exp|sinh|cosh|tanh)$/.test(q.fn.name)) {
+            var as = q.args[0].toString();
+            if (as.length < 60 && /[a-z]/.test(as)) {
+              try { var r = math.rationalize(as); if (r && !(r.isOperatorNode && r.fn === "divide")) return math.parse(q.fn.name + "(" + r.toString() + ")"); } catch (eR) { }
+            }
+          }
+          return q;
+        }).toString();
+      } catch (eT) { return str; }
+      return out !== str && sameFn(str, out, pv0) ? out : str;
+    }
+    function wkJoin(terms) { return terms.filter(function (q) { return q; }).join("+").replace(/\+-/g, "-") || "0"; }
+    function wkSq(cS) { return wkCo("(" + cS + ")^2"); }
+    function wkArg(num, Ls) { return E(num + "/(" + Ls + ")"); }   // a fraction like nπ(x − a)/L, simplified
+    function wkSide(f, v) { var m = {}; m[v] = "s"; return PE(DE.sub(f, m)); }
+    function wkShift(c, v) { return wkJoin([v, "-" + wkCo(c) + "t"]).replace(/--/g, "+"); }   // x − ct
+    function wkShiftP(c, v) { return wkJoin([v, wkCo(c) + "t"]); }   // x + ct
+    function wkWave(spec, dep, lat) {
+      var c = spec.c, w = [], u = dep, f = spec.f, g = spec.g, gz = DE.simp(g) === "0";
+      if (spec.kind === "line" || spec.kind === "halfodd") {
+        var a = spec.a, xm = wkShift(c, "x"), xp = wkShiftP(c, "x");
+        w.push({ m: "\\xi=" + xm + ",\\ \\ \\eta=" + xp, t: "new variables along the two families of characteristics $x \\pm ct = $ const" });
+        w.push({ m: u + "_{tt}-" + wkSq(c) + u + "_{xx}=-4" + (wkSq(c) ? "\\cdot " + wkSq(c) : "") + u + "_{\\xi\\eta}=0", t: "the chain rule: $u_t = c(u_\\eta - u_\\xi)$, $u_x = u_\\xi + u_\\eta$, so the wave operator becomes $-4c^2\\,\\partial_\\xi\\partial_\\eta$" });
+        w.push({ m: u + "=F(\\xi)+G(\\eta)=F\\left(" + xm + "\\right)+G\\left(" + xp + "\\right)", t: "$u_{\\xi\\eta} = 0$: integrate in $\\eta$, then in $\\xi$ — a wave moving right plus one moving left" });
+        w.push({ m: "F(x)+G(x)=" + E(f) + ",\\ \\ " + (wkCo(c) ? wkCo(c) + "\\left(G'(x)-F'(x)\\right)" : "G'(x)-F'(x)") + "=" + E(g), t: "the initial position $u(x,0) = f$ and velocity $u_t(x,0) = g$" });
+        w.push({ m: "G(x)-F(x)=" + (gz ? "K" : wkCo("1/(" + c + ")") + "\\int_{0}^{x}" + wkSide(g, "x") + "\\,ds+K"), t: "integrate the second equation; with the first it gives $F$ and $G$ separately (the constant $K$ cancels in $u$)" });
+        w.push({ m: u + "(x,t)=\\frac{f\\left(" + xm + "\\right)+f\\left(" + xp + "\\right)}{2}" + (gz ? "" : "+" + wkCo("1/(2*(" + c + "))") + "\\int_{" + xm + "}^{" + xp + "}g(s)\\,ds"), t: "d'Alembert's formula" });
+        if (spec.kind === "halfodd") w.push({ m: "f(" + E(a) + "-s)=-f(" + E(a) + "+s)" + (gz ? "" : ",\\ \\ g(" + E(a) + "-s)=-g(" + E(a) + "+s)"), t: "the fixed end $u(a,t) = 0$: extend the data oddly about $x = a$; the solution on the whole line is then odd about $a$, so it is 0 there for all $t$ (method of images)" });
+        w.push({ m: lat, t: spec.kind === "halfodd" ? "with the odd extensions of the data" : "with the data filled in" });
+        return w;
+      }
+      // fixed ends a, b: separation of variables
+      var a0 = spec.a, b0 = spec.b, Ls = DE.simp("(" + b0 + ")-(" + a0 + ")"), xA = "n*pi*(x-(" + a0 + "))", tA = "n*pi*(" + c + ")*t";
+      var cs = wkSq(c), sX = "\\sin\\left(" + wkArg(xA, Ls) + "\\right)", cT = "\\cos\\left(" + wkArg(tA, Ls) + "\\right)", sT = "\\sin\\left(" + wkArg(tA, Ls) + "\\right)";
+      w.push({ m: u + "(x,t)=X(x)\\,T(t)", t: "separate the variables: look for solutions that are a product" });
+      w.push({ m: "X\\,T''=" + cs + "X''\\,T\\ \\Rightarrow\\ \\frac{T''}{" + cs + "T}=\\frac{X''}{X}=-\\lambda", t: "substitute and divide by $c^2XT$: the left side depends only on $t$, the middle only on $x$, so both are one constant $-\\lambda$" });
+      w.push({ m: "X''+\\lambda X=0,\\ \\ X(" + E(a0) + ")=X(" + E(b0) + ")=0", t: "the fixed ends: $u(a,t) = X(a)T(t) = 0$ for every $t$ forces $X(a) = 0$, and the same at $b$" });
+      w.push({ m: "\\lambda_{n}=" + wkSq("n*pi/(" + Ls + ")") + ",\\ \\ X_{n}=" + sX + ",\\ \\ n=1,2,3,\\ldots", t: "$\\lambda \\le 0$ leaves only $X \\equiv 0$; for $\\lambda > 0$, $X = \\sin\\sqrt\\lambda\\,(x-a)$, and $X(b) = 0$ needs $\\sqrt\\lambda\\,L = n\\pi$ (here $L = " + E(Ls) + "$)" });
+      w.push({ m: "T_{n}''+" + cs + "\\lambda_{n}T_{n}=0\\ \\Rightarrow\\ T_{n}=A_{n}" + cT + "+B_{n}" + sT, t: "each mode oscillates in time at its own frequency $n\\pi c/L$" });
+      w.push({ m: u + "=\\sum_{n=1}^{\\infty}\\left(A_{n}" + cT + "+B_{n}" + sT + "\\right)" + sX, t: "the equation and the end conditions are linear: superpose the products" });
+      w.push({ m: "\\sum_{n=1}^{\\infty}A_{n}" + sX + "=" + E(f) + "\\ \\Rightarrow\\ A_{n}=" + wkCo("2/(" + Ls + ")") + "\\int_{" + E(a0) + "}^{" + E(b0) + "}" + wkSide(f, "x") + "\\sin\\left(" + wkArg(DE.sub(xA, { x: "s" }), Ls) + "\\right)ds", t: "at $t = 0$: $A_n$ are the Fourier sine coefficients of $f$ (multiply by $\\sin(m\\pi(x-a)/L)$ and integrate: the sines are orthogonal)" });
+      w.push({ m: "\\sum_{n=1}^{\\infty}B_{n}\\cdot " + wkArg("n*pi*(" + c + ")", Ls) + sX + "=" + E(g) + (gz ? "\\ \\Rightarrow\\ B_{n}=0" : "\\ \\Rightarrow\\ B_{n}=" + wkCo("2/(n*pi*(" + c + "))") + "\\int_{" + E(a0) + "}^{" + E(b0) + "}" + wkSide(g, "x") + "\\sin\\left(" + wkArg(DE.sub(xA, { x: "s" }), Ls) + "\\right)ds"), t: "the initial velocity $u_t(x,0) = g$, the same way" });
+      w.push({ m: lat, t: spec.closed ? "the integrals worked out: only finitely many $A_n, B_n$ are nonzero, so the series ends" : "the coefficients worked out" });
+      return w;
+    }
+    function wkHeat(spec, k, dep, lat) {
+      var w = [], u = dep, f = spec.f, kc = wkCo(k);
+      if (spec.kind === "line") {
+        w.push({ m: "\\hat{" + u + "}(\\omega,t)=\\int_{-\\infty}^{\\infty}" + u + "(x,t)\\,e^{-i\\omega x}dx", t: "Fourier transform in $x$ (the line has no ends to match)" });
+        w.push({ m: "\\hat{" + u + "}_{t}=-" + kc + "\\omega^{2}\\hat{" + u + "}\\ \\Rightarrow\\ \\hat{" + u + "}=\\hat{f}(\\omega)\\,e^{-" + kc + "\\omega^{2}t}", t: "$\\partial_x \\to i\\omega$, so each frequency decays on its own (an ODE in $t$)" });
+        w.push({ m: "\\Phi(x,t)=" + E("1/sqrt(4*pi*(" + k + ")*t)") + "e^{-\\frac{x^{2}}{" + E("4*(" + k + ")*t") + "}}", t: "the inverse transform of $e^{-k\\omega^2t}$: a Gaussian, the heat kernel" });
+        w.push({ m: u + "(x,t)=\\int_{-\\infty}^{\\infty}f(s)\\,\\Phi(x-s,t)\\,ds", t: "a product of transforms is the transform of a convolution" });
+        w.push({ m: lat, t: "with $f(x) = " + E(f) + "$" + (spec.closed ? ", integrated in closed form" : "") });
+        return w;
+      }
+      if (spec.kind === "halfodd" || spec.kind === "halfeven") {
+        var a = spec.a, odd = spec.kind === "halfodd", A = odd ? spec.lv : "0", Anz = odd && DE.simp(A) !== "0";
+        if (Anz) w.push({ m: "v=" + u + "-" + PE(A), t: "subtract the end value: $v$ solves the same equation with $v(a,t) = 0$" });
+        w.push({ m: "f(" + E(a) + "-s)=" + (odd ? "-" : "") + "f(" + E(a) + "+s)", t: odd ? "extend the data oddly about $x = a$: the solution on the whole line stays odd, so it is 0 at $a$ for all $t$ (method of images)" : "extend the data evenly about $x = a$: the solution on the whole line stays even, so $u_x = 0$ at $a$ (method of images)" });
+        var refl = DE.simp("2*(" + a + ")") === "0" ? "x+s" : "x+s-" + PE("2*(" + a + ")");
+        w.push({ m: u + "(x,t)=" + (Anz ? E(A) + "+" : "") + "\\int_{" + E(a) + "}^{\\infty}" + (Anz ? "\\left(f(s)-" + PE(A) + "\\right)" : "f(s)") + "\\left(\\Phi(x-s,t)" + (odd ? "-" : "+") + "\\Phi(" + refl + ",t)\\right)ds", t: "the heat kernel on the whole line, folded back onto $x > a$" });
+        w.push({ m: lat, t: "with $f(x) = " + E(f) + "$" });
+        return w;
+      }
+      var a0 = spec.a, b0 = spec.b, Ls = DE.simp("(" + b0 + ")-(" + a0 + ")"), xA = "n*pi*(x-(" + a0 + "))", odd2 = spec.kind === "odd", fk = odd2 ? "\\sin" : "\\cos";
+      var wS = odd2 ? DE.simp("(" + spec.lv + ")+((" + spec.rv + ")-(" + spec.lv + "))*(x-(" + a0 + "))/(" + Ls + ")") : "0", hasW = odd2 && wS !== "0";
+      if (hasW) {
+        w.push({ m: "w''=0,\\ \\ w(" + E(a0) + ")=" + E(spec.lv) + ",\\ \\ w(" + E(b0) + ")=" + E(spec.rv) + "\\ \\Rightarrow\\ w(x)=" + E(wS), t: "the steady state: the solution that doesn't change in time" });
+        w.push({ m: "v=" + u + "-w:\\ \\ v_{t}=" + kc + "v_{xx},\\ \\ v(" + E(a0) + ",t)=v(" + E(b0) + ",t)=0,\\ \\ v(x,0)=" + E("(" + f + ")-(" + wS + ")"), t: "what is left has zero end values" });
+      }
+      var vn = hasW ? "v" : u, xd = odd2 ? "" : "'";
+      w.push({ m: vn + "(x,t)=X(x)\\,T(t)\\ \\Rightarrow\\ \\frac{T'}{" + kc + "T}=\\frac{X''}{X}=-\\lambda", t: "separate the variables: each side depends on one variable only, so both are one constant" });
+      w.push({ m: "X''+\\lambda X=0,\\ \\ X" + xd + "(" + E(a0) + ")=X" + xd + "(" + E(b0) + ")=0", t: odd2 ? "the fixed ends" : "the insulated ends ($u_x = 0$)" });
+      w.push({ m: "\\lambda_{n}=" + wkSq("n*pi/(" + Ls + ")") + ",\\ \\ X_{n}=" + fk + "\\left(" + wkArg(xA, Ls) + "\\right),\\ \\ n=" + (odd2 ? "1,2,3" : "0,1,2") + ",\\ldots", t: odd2 ? "only sines vanish at both ends" : "cosines have zero slope at both ends ($n = 0$: the constant)" });
+      w.push({ m: "T_{n}'=-" + kc + "\\lambda_{n}T_{n}\\ \\Rightarrow\\ T_{n}=e^{" + E("-(" + k + ")*(n*pi/(" + Ls + "))^2*t") + "}", t: "each mode decays at its own rate; high frequencies die fastest" });
+      var cN = odd2 ? "b_{n}" : "a_{n}", dataL = hasW ? E("(" + f + ")-(" + wS + ")") : E(f), integrand = hasW ? "\\left(f(s)-w(s)\\right)" : wkSide(f, "x");
+      w.push({ m: (odd2 ? "" : "a_{0}+") + "\\sum_{n=1}^{\\infty}" + cN + fk + "\\left(" + wkArg(xA, Ls) + "\\right)=" + dataL + "\\ \\Rightarrow\\ " + cN + "=" + wkCo("2/(" + Ls + ")") + "\\int_{" + E(a0) + "}^{" + E(b0) + "}" + integrand + fk + "\\left(" + wkArg(DE.sub(xA, { x: "s" }), Ls) + "\\right)ds" + (odd2 ? "" : ",\\ \\ a_{0}=" + wkCo("1/(" + Ls + ")") + "\\int_{" + E(a0) + "}^{" + E(b0) + "}" + wkSide(f, "x") + "\\,ds"), t: "at $t = 0$: the Fourier " + (odd2 ? "sine" : "cosine") + " coefficients of the data (orthogonality)" });
+      w.push({ m: lat, t: (spec.closed ? "the integrals worked out: finitely many modes, so the series ends" : "the coefficients worked out") + (hasW ? ", and $u = w + v$" : "") });
+      return w;
+    }
+    function wkLaplace(spec, dep, lat, extra) {
+      var w = [], u = dep, a = DE.simp("(" + spec.x1 + ")-(" + spec.x0 + ")"), b = DE.simp("(" + spec.y1 + ")-(" + spec.y0 + ")");
+      if (extra) w.push({ m: u + "=p+h,\\ \\ \\Delta p=" + E(extra.q) + "\\ \\Rightarrow\\ p=" + E(extra.p), t: "Poisson's equation: a particular solution $p$, then a harmonic $h$ with the data minus $p$ on the sides" });
+      var nm = { bottom: "y=" + E(spec.y0), top: "y=" + E(spec.y1), left: "x=" + E(spec.x0), right: "x=" + E(spec.x1) };
+      if (spec.sides.length > 1) w.push({ m: u + "=" + spec.sides.map(function (sd) { return u + "_{\\text{" + sd.which + "}}"; }).join("+"), t: "split by linearity: one harmonic function for each side with data, zero on the other three sides" });
+      spec.sides.forEach(function (sd, i) {
+        var horiz = sd.which === "bottom" || sd.which === "top", len = horiz ? a : b, oth = horiz ? b : a, al = horiz ? "x" : "y", ac = horiz ? "y" : "x", s0 = horiz ? spec.x0 : spec.y0, s1 = horiz ? spec.x1 : spec.y1;
+        var zeroAt = sd.which === "top" ? spec.y0 : sd.which === "bottom" ? spec.y1 : sd.which === "right" ? spec.x0 : spec.x1;
+        var dist = sd.which === "top" || sd.which === "right" ? "(" + ac + "-(" + zeroAt + "))" : "((" + zeroAt + ")-" + ac + ")";
+        var sArg = wkArg("n*pi*(" + al + "-(" + s0 + "))", len), hArg = wkArg("n*pi*" + dist, len), hFull = wkArg("n*pi*(" + oth + ")", len);
+        var U = spec.sides.length > 1 ? u + "_{\\text{" + sd.which + "}}" : u, A1 = horiz ? "X" : "Y", A2 = horiz ? "Y" : "X";
+        if (i === 0) {
+          w.push({ m: U + "=X(x)\\,Y(y)\\ \\Rightarrow\\ \\frac{" + A1 + "''}{" + A1 + "}=-\\frac{" + A2 + "''}{" + A2 + "}=-\\lambda", t: "separate the variables in $u_{xx} + u_{yy} = 0$" });
+          w.push({ m: A1 + "''+\\lambda " + A1 + "=0,\\ \\ " + A1 + "(" + E(s0) + ")=" + A1 + "(" + E(s1) + ")=0\\ \\Rightarrow\\ " + A1 + "_{n}=\\sin\\left(" + sArg + "\\right),\\ \\ \\lambda_{n}=" + wkSq("n*pi/(" + len + ")"), t: "on the two sides that meet the data side, $" + U + " = 0$: a sine that vanishes at both ends (length $" + E(len) + "$)" });
+          w.push({ m: A2 + "_{n}''=\\lambda_{n}" + A2 + "_{n},\\ \\ " + A2 + "_{n}(" + E(zeroAt) + ")=0\\ \\Rightarrow\\ " + A2 + "_{n}=\\sinh\\left(" + hArg + "\\right)", t: "across the rectangle the sign is opposite: exponentials, combined into the sinh that is 0 on the opposite side" });
+        }
+        w.push({ m: U + "=\\sum_{n=1}^{\\infty}c^{\\text{" + sd.which + "}}_{n}\\sin\\left(" + sArg + "\\right)\\frac{\\sinh\\left(" + hArg + "\\right)}{\\sinh\\left(" + hFull + "\\right)},\\ \\ c^{\\text{" + sd.which + "}}_{n}=" + wkCo("2/(" + len + ")") + "\\int_{" + E(s0) + "}^{" + E(s1) + "}" + wkSide(sd.f, sd.v) + "\\sin\\left(" + wkArg("n*pi*(s-(" + s0 + "))", len) + "\\right)ds", t: "on the " + sd.which + " side ($" + nm[sd.which] + "$) the sinh ratio is 1, so $c_n$ are the sine coefficients of the data there" + (i ? " (the same steps, with the roles of the sides exchanged)" : "") });
+      });
+      w.push({ m: lat, t: spec.sides.length > 1 ? "the coefficients worked out and the pieces added" : "the coefficients worked out" });
+      return w;
+    }
+    function wkFirstConst(a, b, d, tv, f, dep, lat) {
+      var w = [], u = dep, cS = DE.simp("(" + a + ")/(" + b + ")"), dS = DE.simp("(" + d + ")/(" + b + ")"), xi = wkJoin(["x", "-" + wkCo(cS) + tv]).replace(/--/g, "+");
+      w.push({ m: "\\frac{dx}{d" + tv + "}=" + E(cS) + "\\ \\Rightarrow\\ " + xi + "=\\xi", t: "characteristics: on these lines the left side is $b$ times the derivative of $u$ along the line" });
+      w.push({ m: "\\frac{d}{d" + tv + "}" + u + "\\left(\\xi+" + wkCo(cS) + tv + "," + tv + "\\right)=" + wkJoin([wkCo(cS) + u + "_{x}", u + "_{" + tv + "}"]) + "=" + (dS === "0" ? "0" : "-" + wkCo(dS) + u), t: "the chain rule, then the equation divided by $b$" });
+      w.push({ m: u + "=F(\\xi)" + (dS === "0" ? "" : "\\,e^{" + E("-(" + dS + ")*" + tv) + "}"), t: dS === "0" ? "$u$ is constant along each line" : "an ODE along each line: exponential decay or growth" });
+      w.push({ m: u + "(x,0)=F(x)=" + E(f), t: "at $" + tv + " = 0$, $\\xi = x$: the initial data is $F$" });
+      w.push({ m: lat, t: "$F$ evaluated at $\\xi = " + xi + "$" });
+      return w;
+    }
+    function wkGenFirst(a, b, d, q, X, Yv, U, cond, dep, lat) {
+      var w = [], u = dep, along = a !== "0" ? X : Yv, lead = a !== "0" ? "a" : "b";
+      w.push({ m: wkJoin([a === "0" ? "" : wkCo(a) + u + "_{" + X + "}", b === "0" ? "" : wkCo(b) + u + "_{" + Yv + "}", DE.simp(d) === "0" ? "" : wkCo(d) + u]) + "=" + E(q), t: "the equation as $a\\,u_" + X + " + b\\,u_" + Yv + " + d\\,u = q$" });
+      if (a !== "0" && b !== "0") w.push({ m: "\\frac{d" + Yv + "}{d" + X + "}=" + E("(" + b + ")/(" + a + ")") + "\\ \\Rightarrow\\ \\eta=" + E(U.eta) + "=\\text{const}", t: "the characteristic curves: along them $a\\,u_" + X + " + b\\,u_" + Yv + " = a\\,du/d" + X + "$" });
+      else w.push({ m: "\\eta=" + E(U.eta), t: "only one derivative appears: the other variable is a parameter" });
+      var trivialMu = DE.simp(U.mu) === "1" && DE.simp(U.P) === "0";
+      if (trivialMu) w.push({ m: u + "=F(\\eta)", t: "no $u$-term and no source: $u$ is constant along each characteristic, a different constant on each — an arbitrary function of $\\eta$" });
+      else {
+        w.push({ m: "\\mu=" + E(U.mu) + ",\\ \\ \\frac{d}{d" + along + "}\\left(\\mu " + u + "\\right)=\\frac{\\mu q}{" + lead + "}", t: "along each curve it is a linear first-order ODE: integrating factor $\\mu = e^{\\int d/" + lead + "}$" });
+        w.push({ m: u + "=\\frac{" + (DE.simp(U.P) === "0" ? "" : E(U.P) + "+") + "F(\\eta)}{\\mu}", t: "integrate; the constant of integration may differ from curve to curve: an arbitrary function $F(\\eta)$" });
+      }
+      if (cond) w.push({ m: cond, t: "the condition fixes $F$" });
+      w.push({ m: lat, t: cond ? "$F$ substituted" : "the general solution" });
+      return w;
+    }
+    // long lines: "… ⇒ …" and "…, cₙ = …" split onto their own lines so each formula fits the panel
+    function wkSplit(w) {
+      var out = [];
+      (w || []).forEach(function (st) {
+        var m = st.m || "", k;
+        if (m.length > 110 && (k = m.lastIndexOf("\\ \\Rightarrow\\ ")) > 0) { out.push({ m: m.slice(0, k), t: st.t }); out.push({ m: "\\Rightarrow\\ " + m.slice(k + 15), t: "" }); return; }
+        if (m.length > 110 && (k = m.indexOf(",\\ \\ c^{")) > 0) { out.push({ m: m.slice(0, k), t: st.t }); out.push({ m: m.slice(k + 6), t: "" }); return; }
+        out.push(st);
+      });
+      return out;
+    }
     function finish(sol, P, paramNames, pv0, dep, mode) {
       var id = NEXT++, cacheKey = null, cacheSol = null;
       STORE[id] = { build: sol.build, params: paramNames, get: function (vals) {
@@ -26604,7 +26772,7 @@ function MAIN() {
       }
       var fails = verify({ eval: inst.eval, box: box, residual: residual, condChecks: condChecks }, P, pv0);
       if (fails.length) return { err: "A solution was found but it failed its own check (" + fails[0] + "), so it isn't shown" };
-      return { id: id, box: sol.kind === "laplace" ? [numv(sp.x0, pv0), numv(sp.x1, pv0), numv(sp.y0, pv0), numv(sp.y1, pv0)] : null, lat: sol.lat, how: sol.how, kind: sol.kind, params: paramNames, tv: sol.tv || (sol.kind === "laplace" ? "y" : "t"), closed: sol.closed || (sol.spec && sol.spec.closed) };
+      return { work: sol.work ? wkSplit(sol.work) : null, id: id, box: sol.kind === "laplace" ? [numv(sp.x0, pv0), numv(sp.x1, pv0), numv(sp.y0, pv0), numv(sp.y1, pv0)] : null, lat: sol.lat, how: sol.how, kind: sol.kind, params: paramNames, tv: sol.tv || (sol.kind === "laplace" ? "y" : "t"), closed: sol.closed || (sol.spec && sol.spec.closed) };
     }
     function pdeEval() {
       var a = Array.prototype.slice.call(arguments).map(function (q) { return typeof q === "number" ? q : (q && typeof q.re === "number" ? q.re : +q); });
@@ -26673,6 +26841,7 @@ function MAIN() {
     if (sol.err) { if (sol.undef) { row._undefVars = sol.undef; } return { err: sol.err }; }
     row.odeOK = true; row.isOdeSolved = !sol.general;
     row.odeLatex = sol.lat;
+    row.odeWork = sol.work && sol.work.length > 1 ? sol.work : null;
     if (sol.general) {
       row.kind = "odeinfo"; row.odeNote = sol.how; row.vars = new Set();
       if (sol.expr) {   // a general solution with its arbitrary function(s) chosen: drawn so there's something to see
@@ -45278,5 +45447,18 @@ setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["\\sqrt
 var lg=[],ok=true;C.forEach(function(c){var got="?",hw="";try{var r=__cs({},__sp("\\operatorname{check}\\left("+c[0]+"\\right)"));var d=document.createElement("div");d.innerHTML=r.html;var e=d.querySelector(".stepRow");hw=(d.querySelector(".stepHow")||{}).textContent||"";got=e.classList.contains("ok")?"ok":e.classList.contains("dom")?"dom":e.classList.contains("num")?"num":"bad";}catch(e){got="err";}var g=got===c[1];if(!g)ok=false;lg.push((g?"✓ ":"✗ ")+c[0].replace(/\\left|\\right|\\operatorname/g,"")+" → "+got+(g?"":" (expected "+c[1]+": "+hw.slice(0,160)+")"));});
 var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:520px;white-space:pre-wrap";d.textContent="STEP CHECKER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},15000);
 }catch(e){document.title="ERR "+e.message;}},7500);});
-</script></body>
+</script><script>
+window.addEventListener("load",function(){setTimeout(function(){try{
+var C=[["u_{tt}=4u_{xx},u\\left(x,0\\right)=\\sin\\left(\\pi x\\right),u_{t}\\left(x,0\\right)=0,u\\left(0,t\\right)=0,u\\left(1,t\\right)=0","\\lambda_{n}","\\sin\\left(\\pi x\\right)\\cos\\left(2\\pi t\\right)"],
+["u_{tt}=u_{xx},u\\left(x,0\\right)=e^{-x^{2}},u_{t}\\left(x,0\\right)=0","u_{\\xi\\eta}=0","e^{-\\left(x - t\\right)^{2}}"],
+["u_{xx}+u_{yy}=0,u\\left(0,y\\right)=0,u\\left(1,y\\right)=0,u\\left(x,0\\right)=0,u\\left(x,1\\right)=\\sin\\left(\\pi x\\right)","\\sinh","\\sinh"],
+["u_{t}=2u_{xx},u\\left(x,0\\right)=x,u\\left(0,t\\right)=0,u\\left(\\pi,t\\right)=0","T_{n}","b_{n}"],
+["u_{t}+3u_{x}=0,u\\left(x,0\\right)=\\sin x","F(z)","\\sin\\left(x - 3t\\right)"]];
+var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
+setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i],w=r&&r.odeWork,ws=w?w.map(function(q){return q.m;}).join(" | "):"";
+var g=!!(w&&w.length>=4&&ws.indexOf(c[1])>=0&&w[w.length-1].m.indexOf(c[2])>=0);if(!g)ok=false;lg.push((g?"✓ ":"✗ ")+c[0].slice(0,34)+(g?"":" → "+(r&&r.err||"")+" "+ws.slice(-160)));});
+var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;bottom:10px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="PDE WORKING "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},9000);
+}catch(e){document.title="ERR "+e.message;}},18000);});
+</script>
+</body>
 </html>
