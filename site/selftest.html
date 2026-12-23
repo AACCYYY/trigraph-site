@@ -1112,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.0</span>
     </div>
   </header>
 
@@ -12970,9 +12970,16 @@ function MAIN() {
   // ===== derivative notations of a defined function, rewritten to pdv(f, spec, args) before parsing =====
   // f′, f″, f‴, f^{(n)}, f_x, f_{xy}, ∂f/∂x, ∂²f/∂x∂y, df/dx, d²f/dx², d/dx f, ∂/∂x f, ∂_x f, ∂_{xy} f, ∂_x² f, D_x f, Dⁿ f, ḟ, f̈ —
   // with or without arguments (arguments other than the parameters mean "evaluated there"). spec: the parameters' 1-based indices.
+  // the letter an ODE row's solution is shown under: w″ = −w is solved internally as y(x) but shown (and called) as w(t)
+  function odeShownDep(row) {
+    var m = /^\{?([A-Za-z])\}?\\left\(/.exec(row.odeLatex || "");   // {w}\left(t\right)= … (the shadow solver's y shown as w)
+    if (m) return m[1];
+    var d = String(row.odeDep || "").replace(/^\{|\}$/g, "");
+    return /^[A-Za-z]$/.test(d) ? d : row.def.name;
+  }
   function derivRewrite(L, defs, taken) {
     // a solved PDE's u on another line: u(x, 0.5), u(1, t), or u alone, call its solution
-    var pdeAl = defs.some(function (d) { return d.alias && /^U_\{p/.test(d.alias); });
+    var pdeAl = defs.some(function (d) { return d.alias && /^(?:U_\{p|Y_\{o)/.test(d.alias); });
     if (!L || !defs.length || (!pdeAl && !/'|\\prime|\\frac|_|\\partial|D|\\dot|\\ddot|\^\{\s*(?:\\left)?\(/.test(L))) return L;
     var aliasOf = {}; defs.forEach(function (d) { if (d.alias) aliasOf[d.name] = d.alias; });
     taken = taken || {};
@@ -13099,6 +13106,10 @@ function MAIN() {
           a = readArgs(s, i + n.length);
           if (a && splitTopC(a.inner).length === P3.length) { out += aliasOf[n] + "\\left(" + a.inner + "\\right)"; i = a.end; continue; }
           if (!a) { out += aliasOf[n] + "\\left(" + P3.join(",") + "\\right)"; i += n.length; continue; }
+        }
+        if (aliasOf[n] && /^Y_\{o/.test(aliasOf[n])) {   // a solved ODE's y called: y(x), y(2), y(x) + 1 (bare y stays the coordinate)
+          a = readArgs(s, i + n.length);
+          if (a && splitTopC(a.inner).length === P3.length) { out += aliasOf[n] + "\\left(" + a.inner + "\\right)"; i = a.end; continue; }
         }
         out += n; i += n.length; continue;
       }
@@ -13873,7 +13884,10 @@ function MAIN() {
             if (r === row) return;
             var nm = null, P0 = null, al = null;
             if (r._dAlias && !r.err && r.compiled) { nm = r._dAlias.dep; P0 = r._dAlias.params; al = r._dAlias.latexName; }
-            if (!nm || nm === lhsName || defs.some(function (d) { return d.name === nm && !d.alias && !d.near; })) return;
+            // y = y(x)²: the left y is the coordinate, the called y(x) the solution — only when the line has no derivative of y
+            // (y = y′ + x is an ODE for y itself)
+            var callOnlyL = nm && nm === lhsName && al && /^Y_\{o/.test(al) && !/'|\\prime|\\frac\{d|\\dot/.test(orig || "") && new RegExp("=[\\s\\S]*\\b" + nm + "\\s*(?:\\\\left)?\\(").test(orig || "");
+            if (!nm || (nm === lhsName && !callOnlyL) || defs.some(function (d) { return d.name === nm && !d.alias && !d.near; })) return;
             var ex = defs.filter(function (d) { return d.name === nm; })[0], near = Math.abs(k - myIx);
             if (ex && ex.near !== undefined && ex.near <= near) return;
             if (ex) defs.splice(defs.indexOf(ex), 1);
@@ -13907,8 +13921,19 @@ function MAIN() {
     // z = (an expression in x and y) on the 2D tab: z is the 3D tab's height, so this is a function of x and y — shown
     // exactly (derivatives worked out), not an error; with x alone it is read as z(x) = … and graphed
     try {
+      var odeAl0 = row._dAlias && /^Yo/.test(row._dAlias.name) ? row._dAlias.s : null;
       if (!row.err && row.kind === "def" && row.isOdeSolved && row.def && row.def.params && row.def.params.length === 1 && row.s && !row._dAlias)   // a solved ODE's y
-        row._dAlias = { dep: row.def.name, params: row.def.params.slice(), latexName: "Y_{o" + row.id + "}", name: "Yo" + row.id, s: row.s };
+        row._dAlias = { dep: odeShownDep(row), params: row.def.params.slice(), latexName: "Y_{o" + row.id + "}", name: "Yo" + row.id, s: row.s };
+      // the alias is made after parseRow0core's own cascade: rows calling y(…) are parsed again now, so y(x) on another
+      // line becomes this solution (not y·x in an implicit curve)
+      // (also when this parse is itself part of a cascade or a deferred solve: it fires only when the solution changes)
+      if (row._dAlias && /^Yo/.test(row._dAlias.name) && row._dAlias.s !== odeAl0 && !parseRow0._inAl) {
+        var depN = row._dAlias.dep, reCall = new RegExp("(?:^|[^A-Za-z\\\\])" + depN + "\\s*(?:\\\\left)?\\(");
+        parseRow0._inAl = true;
+        try { (S[mode].rows || []).forEach(function (r) { if (r !== row && r.kind !== "def" && !r.isOdeSolved && reCall.test(r.latex || "") && !/'|\\prime|\\frac\{d|\\dot/.test(r.latex || "")) { try { parseRow(r, mode, true); } catch (eRp) { } } }); }
+        finally { parseRow0._inAl = false; }
+        markDirty(mode, false);
+      }
       if (!row.err && row.kind === "plot" && row.sub === "explicit" && row.s && !row._dAlias && !/\b(pdeEval)\(/.test(row.s)) {
         if (mode === "cart" && /^\s*y\s*=/.test(orig || "")) row._dAlias = { dep: "y", params: ["x"], latexName: "Y_{c" + row.id + "}", name: "Yc" + row.id, s: row.s };
         else if (mode === "threed" && /^\s*z\s*=/.test(orig || "")) row._dAlias = { dep: "z", params: ["x", "y"], latexName: "Z_{c" + row.id + "}", name: "Zc" + row.id, s: row.s };
@@ -46784,6 +46809,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["\\frac{dy}{dx}=\\frac{1}{1-\\sinh x}","\\sqrt{2}\\ln"],
 ["\\frac{dy}{dx}=\\frac{1}{2+\\cos x}","\\operatorname{floor}"],
 ["\\int\\frac{\\sin x}{1+\\sin x}dx","x + \\frac{2}{\\tan"],
+["w''=-w,w\\left(0\\right)=1,w'\\left(0\\right)=0","\\cos"],
+["w\\left(x\\right)+1","",1.955336489125606],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
 setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
