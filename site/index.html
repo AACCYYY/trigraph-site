@@ -1111,7 +1111,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.7</span>
     </div>
   </header>
 
@@ -14530,6 +14530,14 @@ function MAIN() {
         try { astR = casParse(res.s); } catch (eP) { astR = null; }
         var solO = null, certO = null;
         try { solO = astR ? solveODE(astR, res.indep, res.dep, constName) : null; } catch (eSO) { solO = null; }
+        // y′ = y(3 − y): multiplied out (3y − y²) it is a Bernoulli equation, which this solver writes explicitly
+        if ((!solO || !solO.y || /\blog\(/.test(String(solO.y)) && !/\blog\(/.test(res.s)) && res.s && res.s.length < 200) {
+          try {
+            var rzS = math.rationalize(res.s).toString(), astZ = rzS !== res.s ? casParse(rzS) : null;
+            var solZ = astZ ? solveODE(astZ, res.indep, res.dep, constName) : null;
+            if (solZ && solZ.y && (!solO || !/\blog\(/.test(String(solZ.y)))) { solO = solZ; astR = astZ; }
+          } catch (eRZ) { }
+        }
         if (solO) {
           try { solO.y = casTidyDist(solO.y); } catch (eCo) { }
           certO = certifyODE1(astR, solO.y, res.indep, res.dep);
@@ -21748,7 +21756,19 @@ function MAIN() {
     }
     function branchesOf(E, v, scope, keep) { SCOPE = scopeWithout(scope, keep || []); SEED = 5; try { return branches(E, v); } catch (e) { return { list: [], note: {} }; } }
     function budgeted(fn) { var own = !DE_DL; if (own) { DE_DL = 1; DE_WORK = 0; } try { return fn(); } catch (e) { return null; } finally { if (own) DE_DL = 0; } }
-    function first(F, x, y, C, scope) { SCOPE = scopeWithout(scope, [x, y, C]); SEED = 7; return budgeted(function () { return solve1(F, x, y, C, 0); }); }
+    function first(F, x, y, C, scope) {
+      SCOPE = scopeWithout(scope, [x, y, C]); SEED = 7;
+      var r = budgeted(function () { return solve1(F, x, y, C, 0); });
+      // only an implicit answer (y′ = y(3 − y) as separable, with logs): multiplied out, the same equation is a Bernoulli
+      // one, and that gives y explicitly
+      if (r && !r.y && r.G && String(F).length < 200) {
+        try {
+          var Fx = M.rationalize(F).toString();
+          if (Fx && Fx !== F) { SCOPE = scopeWithout(scope, [x, y, C]); SEED = 7; var r2 = budgeted(function () { return solve1(Fx, x, y, C, 0); }); if (r2 && r2.y) r = r2; }
+        } catch (eRz) { }
+      }
+      return r;
+    }
     function second(E, x, Cs, scope) { SCOPE = scopeWithout(scope, [x].concat(Cs)); SEED = 11; return budgeted(function () { return solve2(E, x, Cs); }); }
     return { same: same, isConstIn: isConstIn, branches: branchesOf, derivSp: derivSp, first: first, second: second, lat: lat, simpSurd: simpSurd, simp: simp, sub: sub, ev: ev, certExplicitN: certExplicitN, linearParts: linearParts, varParams: varParams, anti: anti,
       explicitTop: function (E, v) { try { return explicitTop(E, v, {}); } catch (e) { return null; } }, ratStr: ratStr, isolate: isolate, logCombine: logCombine, _solve2: solve2, _solve1: solve1, _g: function () { return { guessY1: guessY1, expOf: expOf, tidy: tidy, anti: anti, simp: simp, certExplicitN: certExplicitN }; } };
@@ -21776,6 +21796,17 @@ function MAIN() {
     var A = Conv.exprOf(lhs), B = Conv.exprOf(rhs);
     if ((A.bank && A.bank.length) || (B.bank && B.bank.length)) return null;
     var E = "(" + A.s + ")-(" + B.s + ")";
+    // the unknown before a bracket: P(t) is its value, anything else (P(1 − P/K), mP(…)) a product
+    try {
+      E = math.parse(E).transform(function (q) {
+        if (q.isFunctionNode && q.fn && q.fn.name === "ap" && q.args.length === 2 && q.args[0].isSymbolNode && (q.args[0].name === dep || q.args[0].name === dep + "d1" || /^[a-zA-Z]d\d$/.test(q.args[0].name) && q.args[0].name.charAt(0) === dep)) {
+          var ar = q.args[1]; while (ar.isParenthesisNode) ar = ar.content;
+          if (ar.isSymbolNode && ar.name === ind) return q.args[0];
+          return new math.OperatorNode("*", "multiply", [q.args[0], new math.ParenthesisNode(q.args[1])]);
+        }
+        return q;
+      }).toString();
+    } catch (eAp) { }
     var map = {}; map[dep] = "y"; for (var k = 1; k <= 6; k++) map[dep + "d" + k] = "yd" + k;
     if (dep !== "y") E = DE.sub(E, map);
     return { E: E, dep: dep, ind: ind, order: order };
@@ -21784,8 +21815,38 @@ function MAIN() {
   function odeImplicitMul(l, mode) {
     var fns = {};
     (S[mode].rows || []).forEach(function (r) { if (r.def && r.def.name && r.def.params && r.def.params.length && !r.isOdeSolved) fns[r.def.name] = 1; });
-    var mL = /\\frac\{d(?:\^\{?\d\}?)?\s*([a-zA-Z])\}\{d\s*([a-zA-Z])/.exec(l), dep = mL ? mL[1] : "y";
-    return l.replace(/(^|[^a-zA-Z\\_^])([a-zA-Z])(?=\\left\()/g, function (m, pre, L) { return fns[L] || L === dep ? m : pre + L + "\\cdot "; });
+    var mL = /\\frac\{d(?:\^\{?\d\}?)?\s*([a-zA-Z])\}\{d\s*([a-zA-Z])/.exec(l), dep = mL ? mL[1] : "y", ind = mL ? mL[2] : "x";
+    // the unknown itself before "(": a value P(t), P(0), P(2) when the bracket holds the variable or a number;
+    // otherwise a product, P(1 − P/K) = P·(1 − P/K)
+    var argAt = function (k) {   // the text inside \left( … \right) starting at k
+      var d = 0;
+      for (var j = k; j < l.length; j++) {
+        if (l.substr(j, 6) === "\\left(") { d++; j += 5; continue; }
+        if (l.substr(j, 7) === "\\right)") { d--; if (!d) return l.slice(k + 6, j); j += 6; }
+      }
+      return null;
+    };
+    // P(t) in the equation is just P (so P(t)(3 − P(t)) is a product, like y(3 − y))
+    if (!fns[dep]) l = l.replace(new RegExp("(^|[^a-zA-Z\\\\])" + dep + "\\\\left\\(\\s*" + ind + "\\s*\\\\right\\)", "g"), function (m, pre) { return pre + dep; });
+    // the unknown right after another letter (mP(1 − P/K), rN(…)): the same rule; commands (\sin …) are skipped whole
+    if (!fns[dep]) {
+      l = l.replace(new RegExp("(\\\\[a-zA-Z]+)|" + dep + "(?=\\\\left\\()", "g"), function (m, cmd, off) {
+        if (cmd) return m;
+        if (off > 0 && !/[a-zA-Z]/.test(l[off - 1])) return m;   // the general rule below handles it
+        var arg = argAt(off + 1), bare = arg === null ? null : arg.replace(/\\[,;! ]|\s/g, "");
+        if (bare === null || bare === ind || /^-?(\d+(\.\d*)?|\.\d+|\\frac\{-?\d+\}\{\d+\}|\\pi|\d*\\pi)$/.test(bare)) return m;
+        return dep + "\\cdot ";
+      });
+    }
+    return l.replace(/(^|[^a-zA-Z\\_^])([a-zA-Z])(?=\\left\()/g, function (m, pre, L, off) {
+      if (fns[L]) return m;
+      if (L === dep) {
+        var arg = argAt(off + m.length);
+        var bare = arg === null ? null : arg.replace(/\\[,;! ]|\s/g, "");
+        if (bare === null || bare === ind || /^-?(\d+(\.\d*)?|\.\d+|\\frac\{-?\d+\}\{\d+\}|\\pi|\d*\\pi)$/.test(bare)) return m;
+      }
+      return pre + L + "\\cdot ";
+    });
   }
   function deLooksODE(l) { return /\\frac\{d|'|\\prime/.test(l || ""); }
   // a number the solver found numerically, recognised as (p/q)·√k (k square-free ≤ 50, q ≤ 200), so 0.7071… shows as √2/2
@@ -21887,6 +21948,41 @@ function MAIN() {
   function deIC(ys, consts, x, ics, scope, noSlide) {
     var n = consts.length;
     if (ics.length !== n) return { err: "this solution has " + n + " constant" + (n === 1 ? "" : "s") + " (" + consts.join(", ") + "), so it needs " + n + " condition" + (n === 1 ? "" : "s") };
+    // letters kept as constants (m, K in P′ = mP(1 − P/K)) and one value condition: the constant solved for symbolically,
+    // then checked with the letters at sample values
+    var lettersIn = (function () { var o = {}; try { math.parse(ys).traverse(function (q, pth, par) { if (q.isSymbolNode && !(par && par.isFunctionNode && par.fn === q) && q.name !== x && consts.indexOf(q.name) < 0 && !/^(pi|e|i)$/.test(q.name) && !(scope && typeof scope[q.name] === "number")) o[q.name] = 1; }); } catch (eL) { } return Object.keys(o); })();
+    try { math.parse(Conv.exprOf(ics[0].v).s).traverse(function (q, pth, par) { if (q.isSymbolNode && !(par && par.isFunctionNode && par.fn === q) && !/^(pi|e|i)$/.test(q.name) && lettersIn.indexOf(q.name) < 0 && !(scope && typeof scope[q.name] === "number")) lettersIn.push(q.name); }); } catch (eLv) { }
+    if (lettersIn.length && n === 1 && ics[0].k === 0) {
+      try {
+        var x0s = Conv.exprOf(ics[0].x0).s, vS = Conv.exprOf(ics[0].v).s, sb = {}; sb[x] = "(" + x0s + ")";
+        var lhs0 = DE.simp(DE.sub(ys, sb)), cS = DE.isolate(lhs0, "(" + vS + ")", consts[0], consts[0]);
+        // the constant entering linearly in the value or in its reciprocal (1/(1/K + C) = 2): C from α + βC = target
+        var C0 = consts[0], linIn = function (F) {
+          var ok = true;
+          [[1.37, 0.83, 2.1], [0.61, 1.9, 1.3]].forEach(function (vv) {
+            var e = Object.assign({}, scope || {}); lettersIn.forEach(function (L, i) { e[L] = vv[i % 3] + 0.1 * i; });
+            var f = function (c) { var e2 = Object.assign({}, e); e2[C0] = c; return DE.ev(F, e2); }, a0 = f(0.3), a1 = f(1.1), a2 = f(1.9);
+            if (!(isFinite(a0) && isFinite(a1) && isFinite(a2)) || Math.abs(a2 - 2 * a1 + a0) > 1e-9 * (1 + Math.abs(a0) + Math.abs(a2))) ok = false;
+          });
+          return ok;
+        };
+        [[lhs0, "(" + vS + ")"], [DE.simp("1/(" + lhs0 + ")"), "1/(" + vS + ")"]].forEach(function (pr) {
+          if (cS || !linIn(pr[0])) return;
+          var z = {}; z[C0] = "0"; var o = {}; o[C0] = "1";
+          var al = DE.simp(DE.sub(pr[0], z)), be = DE.simp("(" + DE.sub(pr[0], o) + ")-(" + al + ")");
+          if (be !== "0") cS = DE.simp("((" + pr[1] + ")-(" + al + "))/(" + be + ")");
+        });
+        if (cS) {
+          cS = DE.simp(cS);
+          var okS = [[1.37, 0.83, 2.1], [0.61, 1.9, 1.3], [2.4, 1.15, 0.7]].every(function (vv) {
+            var e = Object.assign({}, scope || {}); lettersIn.forEach(function (L, i) { e[L] = vv[i % 3] + 0.1 * i; });
+            var cv0 = DE.ev(cS, e); if (!isFinite(cv0)) return false; e[consts[0]] = cv0;
+            var lv = DE.ev(lhs0, e), want = DE.ev(vS, e); return isFinite(lv) && Math.abs(lv - want) <= 1e-9 * (1 + Math.abs(want));
+          });
+          if (okS) { var mS = {}; mS[consts[0]] = "(" + cS + ")"; var yS = DE.simp(DE.sub(ys, mS)); return { y: yS, vals: [consts[0] + " = " + (texPlain(DE.lat(cS)) || cS)] }; }
+        }
+      } catch (eSym) { }
+    }
     var conds = ics.map(function (q) {
       var x0 = DE.ev(Conv.exprOf(q.x0).s, scope || {}), v = DE.ev(Conv.exprOf(q.v).s, scope || {}), d = ys;
       for (var k = 0; k < q.k && d; k++) d = deDerivIC(d, x);
