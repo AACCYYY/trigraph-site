@@ -1111,7 +1111,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.3</span>
     </div>
   </header>
 
@@ -29526,6 +29526,189 @@ function MAIN() {
     });
     return bad ? null : { ineq: ineq, neq: neq };
   }
+  // ---- "true when …": the conditions under which a statement L = R that is proved where both sides are defined holds.
+  // Every condition either side needs (a denominator ≠ 0, ≥ 0 under a root, > 0 under ln …) is kept only if it really
+  // restricts: it fails somewhere where the others hold (found by domainLoss, exactly for polynomials). Each is then written
+  // as simply as it can be checked to be: x ≠ 0, ±√2; x ≥ 1/3; x ≠ kπ; otherwise the expression itself.
+  function trueWhen(Ls, Rs, vars, sc0, refPt, defs) {
+    var dl = domConds(Ls, defs), dr = domConds(Rs, defs);
+    if (!dl || !dr || !vars.length) return null;
+    var conds = [], seen = {};
+    var add = function (kind, e, op) { var key = kind + "|" + e.replace(/\s+/g, "") + "|" + (op || ""); if (seen[key]) return; seen[key] = 1; conds.push({ kind: kind, e: e, op: op }); };
+    [dl, dr].forEach(function (d) { d.ineq.forEach(function (c) { add("i", c.e, c.op); }); d.neq.forEach(function (e) { add("n", e); }); });
+    var fake = function (c) { return c.kind === "n" ? "1/(" + c.e + ")" : c.op === ">" ? "log(" + c.e + ")" : "sqrt(" + c.e + ")"; };
+    // a condition counts if, with all the others kept, it fails somewhere (≠ 0 tested first: 1/(√x + 1) needs x ≥ 0, which
+    // the √ already says, and √x + 1 ≠ 0 always). A removed one is checked again against what is finally kept, since the
+    // test of a ≠ 0 brings in the denominator's own conditions
+    conds.sort(function (p, q) { return (p.kind === "n" ? 0 : 1) - (q.kind === "n" ? 0 : 1); });
+    var baseOf = function (list) { return list.map(function (q) { return "0*(" + fake(q) + ")"; }).concat(["0"]).join("+"); };
+    var fails = function (c, list) { var b = baseOf(list), lost = null; try { lost = domainLoss(b, b + "+0*(" + fake(c) + ")", vars, sc0, refPt, null); } catch (eL) { lost = null; } return !!lost; };
+    var keep = conds.slice(), dropped = [];
+    for (var i = 0; i < keep.length; i++) {
+      if (!fails(keep[i], keep.filter(function (q, j) { return j !== i; }))) { dropped.push(keep[i]); keep.splice(i, 1); i--; }
+    }
+    for (var pass = 0; pass < 4; pass++) {
+      var back = dropped.filter(function (c) { return fails(c, keep); });
+      if (!back.length) break;
+      back.forEach(function (c) { keep.push(c); dropped.splice(dropped.indexOf(c), 1); });
+    }
+    if (!keep.length) return [];
+    var K, env = {};
+    try { K = makeProofKernel(math, {}); } catch (e) { return null; }
+    var polyOf = function (str, v) { try { var sd = { s: str, bank: [] }; K.prepare([sd], env); var f = K.buildSide(sd, env); return polyCoeffs(K, f, v); } catch (e) { return null; } };
+    var evalQ = function (p, x) { var r = PQ.q(0); for (var k = p.length - 1; k >= 0; k--) r = PQ.add(PQ.mul(r, x), p[k]); return r; };
+    var qS = function (q) { var n = Number(q.n), d = Number(q.d); return (n < 0 ? "−" : "") + Math.abs(n) + (d === 1 ? "" : "/" + d); };
+    var sup = { "2": "²", "3": "³", "4": "⁴" };
+    var show = function (t) { var r; try { r = math.simplify(t, {}, { exactFractions: true }).toString().replace(/\d+(\.\d+)?e\+\d+/g, function (m) { return String(Number(m)); }).replace(/\s+/g, "").replace(/\*/g, "·").replace(/-/g, "−"); } catch (eS) { r = t.replace(/\s+/g, ""); } return r.replace(/\blog\(/g, "ln(").replace(/\^([234])(?![0-9])/g, function (m, d) { return sup[d]; }).replace(/\+−/g, "−"); };
+    var oneVar = function (e) { var vs = vars.filter(function (v) { return new RegExp("\\b" + v + "\\b").test(e); }); return vs.length === 1 ? vs[0] : null; };
+    // the real zeros of a polynomial in v, each as an exact number (rational, or ±√(p/q) checked exactly), or null
+    var exactZeros = function (e, v) {
+      var p = polyOf(e, v); if (!p || PQ.deg(p) < 1 || PQ.deg(p) > 12) return null;
+      var n = PQ.realRoots(p); if (!n) return [];
+      var lead = PQ.num(p[p.length - 1]), Rb = 1; for (var k = 0; k < p.length - 1; k++) Rb = Math.max(Rb, 1 + Math.abs(PQ.num(p[k]) / lead));
+      // numeric roots by sign changes on a fine grid (refined by bisection), then each recognised exactly
+      var xs = [], N = 20000, prev = null;
+      var fv = function (x) { var r = 0; for (var k = p.length - 1; k >= 0; k--) r = r * x + PQ.num(p[k]); return r; };
+      for (var j = 0; j <= N; j++) { var x = -Rb - 1 + (2 * Rb + 2) * j / N, y = fv(x); if (y === 0) xs.push(x); else if (prev !== null && prev[1] !== 0 && prev[1] * y < 0) { var lo = prev[0], hi = x; for (var b = 0; b < 80; b++) { var md = (lo + hi) / 2; if (fv(lo) * fv(md) <= 0) hi = md; else lo = md; } xs.push((lo + hi) / 2); } prev = [x, y]; }
+      if (xs.length !== n) return null;   // a double root the grid can't see: not written out
+      var out = [];
+      for (var i = 0; i < xs.length; i++) {
+        var r = xs[i], got = null;
+        for (var d = 1; d <= 1000 && !got; d++) { var nn = Math.round(r * d); if (Math.abs(nn / d - r) < 1e-9 * (1 + Math.abs(r))) { var q = PQ.q(BigInt(nn), BigInt(d)); if (evalQ(p, q).n === BigInt(0)) got = { s: qS(q), v: nn / d }; } }
+        if (!got) {
+          for (var d2 = 1; d2 <= 200 && !got; d2++) { var n2 = Math.round(r * r * d2); if (n2 > 0 && Math.abs(n2 / d2 - r * r) < 1e-9 * (1 + r * r)) {
+            var sq = (r < 0 ? "-" : "") + "sqrt(" + n2 + "/" + d2 + ")";
+            try { var sd = { s: e.replace(new RegExp("\\b" + v + "\\b", "g"), "(" + sq + ")"), bank: [] }; K.prepare([sd], env); if (K.isZero(K.buildSide(sd, env))) {
+              var g = 1; for (var t = Math.floor(Math.sqrt(n2)); t > 1; t--) if (n2 % (t * t) === 0) { g = t; break; }
+              var inner = n2 / (g * g), dd = d2, rt = (r < 0 ? "−" : "") + (g > 1 ? g : "") + "√" + inner + (dd === 1 ? "" : "/√" + dd);
+              if (inner === 1) rt = (r < 0 ? "−" : "") + g + (dd === 1 ? "" : "/√" + dd);
+              got = { s: rt, v: r };
+            } } catch (eQ) { }
+          } }
+        }
+        if (!got) return null;
+        out.push(got);
+      }
+      return out;
+    };
+    var strip = function (n) { return n.transform(function (q) { return q.isParenthesisNode ? q.content : q; }); };
+    var bare = function (e) { var t = e; try { t = strip(math.parse(e)).toString(); } catch (eB) { } return t.replace(/\s+/g, ""); };
+    var isC = function (n) { try { var f = false; n.traverse(function (q) { if (q.isSymbolNode && vars.indexOf(q.name) >= 0) f = true; }); if (f) return false; var v = n.evaluate(Object.assign({}, sc0)); return typeof v === "number" && isFinite(v); } catch (e) { return false; } };
+    // A ≠ 0 rewritten into simpler pieces with the same zeros: constant factors dropped, a product split,
+    // ln A → A − 1, arcosh A → A − 1, √A, ∛A, |A|, sinh A, arsinh A, artanh A, arcsin A, arctan A → A
+    var splitNeq = function (e) {
+      var out = [], n; try { n = strip(math.parse(e)); } catch (eP) { return [{ e: e }]; }
+      (function go(q) {
+        if (q.isOperatorNode && q.fn === "multiply") { q.args.forEach(function (a) { if (!isC(a)) go(a); }); return; }
+        if (q.isOperatorNode && q.fn === "divide") { if (!isC(q.args[0])) go(q.args[0]); return; }
+        if (q.isOperatorNode && q.fn === "unaryMinus") { go(q.args[0]); return; }
+        if (q.isOperatorNode && q.fn === "pow" && isC(q.args[1])) { var pv = Number(q.args[1].evaluate()); if (pv > 0) { go(q.args[0]); return; } }
+        if (q.isFunctionNode && q.fn && q.args.length === 1) {
+          var nm = q.fn.name, A = q.args[0];
+          if (nm === "log" || nm === "acosh") { go(strip(math.parse("(" + A.toString() + ")-1"))); return; }
+          if (/^(sqrt|cbrt|abs|sinh|asinh|atanh|asin|atan|tanh)$/.test(nm)) { go(A); return; }
+        }
+        // x − y: x ≠ y
+        if (q.isOperatorNode && q.fn === "subtract" && q.args[0].isSymbolNode && q.args[1].isSymbolNode && vars.indexOf(q.args[0].name) >= 0 && vars.indexOf(q.args[1].name) >= 0) { out.push({ txt: q.args[0].name + " ≠ " + q.args[1].name, v: q.args[0].name }); return; }
+        // ln A − c: A ≠ e^c
+        if (q.isOperatorNode && q.fn === "subtract" && q.args[0].isFunctionNode && q.args[0].fn.name === "log" && q.args[0].args.length === 1 && isC(q.args[1])) {
+          var A1 = strip(q.args[0].args[0]);
+          if (A1.isSymbolNode && vars.indexOf(A1.name) >= 0) { out.push({ txt: A1.name + " ≠ e^" + q.args[1].toString(), v: A1.name }); return; }
+        }
+        // e^A − c (c > 0): A ≠ ln c
+        var isExp = function (z) { return z.isFunctionNode && z.fn.name === "exp" ? z.args[0] : z.isOperatorNode && z.fn === "pow" && z.args[0].isSymbolNode && z.args[0].name === "e" ? z.args[1] : null; };
+        if (q.isOperatorNode && q.fn === "subtract" && isExp(q.args[0]) && isC(q.args[1])) {
+          var cv = Number(q.args[1].evaluate(Object.assign({}, sc0)));
+          if (cv > 0) { var A2 = strip(isExp(q.args[0])); if (A2.isSymbolNode && vars.indexOf(A2.name) >= 0) { out.push({ txt: A2.name + " ≠ " + (cv === 1 ? "0" : "ln " + q.args[1].toString()), v: A2.name }); return; } go(strip(math.parse("(" + A2.toString() + ")-log(" + q.args[1].toString() + ")"))); return; }
+          if (cv <= 0) return;   // e^A − c with c ≤ 0 is never 0
+        }
+        // sin(a·v), cos(a·v)
+        if (q.isFunctionNode && q.fn && (q.fn.name === "sin" || q.fn.name === "cos") && q.args.length === 1) {
+          var A3 = strip(q.args[0]), v3 = null, a3 = null;
+          if (A3.isSymbolNode && vars.indexOf(A3.name) >= 0) { v3 = A3.name; a3 = "1"; }
+          else if (A3.isOperatorNode && A3.fn === "multiply" && A3.args.length === 2 && isC(A3.args[0]) && A3.args[1].isSymbolNode && vars.indexOf(A3.args[1].name) >= 0) { v3 = A3.args[1].name; a3 = A3.args[0].toString(); }
+          if (v3) { var per = q.fn.name === "sin" ? "kπ" : "π/2 + kπ"; out.push({ txt: v3 + " ≠ " + (a3 === "1" ? per : "(" + per + ")/" + a3) + " (k an integer)", v: v3 }); return; }
+        }
+        out.push({ e: q.toString() });
+      })(n);
+      return out;
+    };
+    var pieces = [];   // { kind: "n"/"i", e, op } or { txt }
+    var pkey = {};
+    var addP = function (p) { var k = p.txt || (p.kind + "|" + bare(p.e) + "|" + (p.op || "")); if (pkey[k]) return; pkey[k] = 1; pieces.push(p); };
+    keep.forEach(function (c) {
+      if (c.kind !== "n") { addP(c); return; }
+      // ln x ≠ 0 becomes x ≠ 1, so the x > 0 that ln x itself needs is written out too
+      var own = domConds(c.e, null);
+      if (own) { own.ineq.forEach(function (q) { addP({ kind: "i", e: q.e, op: q.op }); }); own.neq.forEach(function (q) { if (bare(q) !== bare(c.e)) splitNeq(q).forEach(function (p) { addP(p.txt ? p : { kind: "n", e: p.e }); }); }); }
+      splitNeq(c.e).forEach(function (p) { addP(p.txt ? p : { kind: "n", e: p.e }); });
+    });
+    // one variable and all polynomials: the exact set as a union of intervals
+    var allV = {}; pieces.forEach(function (p) { if (p.e) vars.forEach(function (v) { if (new RegExp("\\b" + v + "\\b").test(p.e)) allV[v] = 1; }); else if (p.v) allV[p.v] = 1; });
+    var vOnly = Object.keys(allV);
+    if (vOnly.length === 1 && pieces.every(function (p) { return p.e; })) {
+      var v = vOnly[0], polys = pieces.map(function (p) { return polyOf(p.e, v); });
+      if (polys.every(function (p) { return p && PQ.deg(p) >= 0; })) {
+        var zs = pieces.map(function (p, k) { return PQ.deg(polys[k]) < 1 ? [] : exactZeros(p.e, v); });
+        if (zs.every(function (z) { return z; })) {
+          var pts = []; zs.forEach(function (z) { z.forEach(function (r) { if (!pts.some(function (q) { return Math.abs(q.v - r.v) < 1e-12 * (1 + Math.abs(r.v)); })) pts.push(r); }); });
+          pts.sort(function (a, b) { return a.v - b.v; });
+          var fv = function (p, x) { var r = 0; for (var k = p.length - 1; k >= 0; k--) r = r * x + PQ.num(p[k]); return r; };
+          var holdsAt = function (x, isRoot) {
+            return pieces.every(function (p, k) {
+              var zero = isRoot && zs[k].some(function (r) { return Math.abs(r.v - x) < 1e-12 * (1 + Math.abs(x)); });
+              var val = zero ? 0 : fv(polys[k], x);
+              return p.kind === "n" ? val !== 0 : p.op === ">" ? val > 0 : val >= 0;
+            });
+          };
+          // segments: (−∞, p₁), {p₁}, (p₁, p₂), …, {pₙ}, (pₙ, ∞)
+          var seg = [];
+          var mid = function (a, b) { return a === null ? b - 1 - Math.abs(b) : b === null ? a + 1 + Math.abs(a) : (a + b) / 2; };
+          for (var k = 0; k <= pts.length; k++) {
+            seg.push({ open: true, lo: k ? pts[k - 1] : null, hi: k < pts.length ? pts[k] : null, ok: holdsAt(mid(k ? pts[k - 1].v : null, k < pts.length ? pts[k].v : null), false) });
+            if (k < pts.length) seg.push({ pt: pts[k], ok: holdsAt(pts[k].v, true) });
+          }
+          if (seg.every(function (q) { return q.ok; })) return [];
+          if (seg.every(function (q) { return q.open ? q.ok : true; })) return [v + " ≠ " + seg.filter(function (q) { return !q.open && !q.ok; }).map(function (q) { return q.pt.s; }).join(", ")];
+          // runs of true pieces → intervals
+          var ivs = [], cur = null;
+          seg.forEach(function (q, k) {
+            if (q.ok) { if (!cur) cur = { start: k }; cur.end = k; }
+            else if (cur) { ivs.push(cur); cur = null; }
+          });
+          if (cur) ivs.push(cur);
+          if (!ivs.length) return ["never (the two sides are never both defined)"];
+          var desc = ivs.map(function (iv) {
+            var a = seg[iv.start], b = seg[iv.end];
+            var lo = a.open ? (a.lo ? { s: a.lo.s, cl: false } : null) : { s: a.pt.s, cl: true };
+            var hi = b.open ? (b.hi ? { s: b.hi.s, cl: false } : null) : { s: b.pt.s, cl: true };
+            var inner = []; for (var k = iv.start; k <= iv.end; k++) if (!seg[k].open && !seg[k].ok) inner.push(seg[k].pt.s);
+            var s0;
+            if (!lo && !hi) s0 = "any " + v;
+            else if (!lo) s0 = v + (hi.cl ? " ≤ " : " < ") + hi.s;
+            else if (!hi) s0 = v + (lo.cl ? " ≥ " : " > ") + lo.s;
+            else if (lo.s === hi.s) s0 = v + " = " + lo.s;
+            else s0 = lo.s + (lo.cl ? " ≤ " : " < ") + v + (hi.cl ? " ≤ " : " < ") + hi.s;
+            return s0;
+          });
+          return [desc.join(" or ")];
+        }
+      }
+    }
+    // otherwise condition by condition
+    return pieces.map(function (p) {
+      if (p.txt) return p.txt;
+      var v = oneVar(p.e);
+      if (p.kind === "n") {
+        var z = v ? exactZeros(p.e, v) : null;
+        if (z && !z.length) return null;
+        if (z) { z.sort(function (a, b) { return a.v - b.v; }); return v + " ≠ " + z.map(function (q) { return q.s; }).join(", "); }
+        return show(p.e) + " ≠ 0";
+      }
+      if (v) { var pl = polyOf(p.e, v); if (pl && PQ.deg(pl) === 1) { var a = pl[1], b = pl[0], neg = a.n < BigInt(0), val = PQ.div(PQ.q(-b.n, b.d), a); return v + " " + (p.op === ">" ? (neg ? "<" : ">") : (neg ? "≤" : "≥")) + " " + qS(val); } }
+      return show(p.e) + (p.op === ">" ? " > 0" : " ≥ 0");
+    }).filter(function (q) { return q; });
+  }
   function domainLoss(Ls, Rs, vars, sc0, refPt, defs) {
     var dl = domConds(Ls, defs), dr = domConds(Rs, defs);
     if (!dl || !dr || !vars.length) return null;
@@ -30262,17 +30445,25 @@ function MAIN() {
       // not found by sampling: searched for exactly — a lost interval by interval arithmetic, a lost point by Sturm's theorem
       if (!domPt && pf.status === "proved" && !upToC && !ind && vlist.length) { try { domPt = domainLoss(sides[i].s, sides[i + 1].s, vlist, sc0, pts[0], kdefs); } catch (eDL) { domPt = null; } }
       var dropDom = !!domPt;
+      // the plain verdict: "true when x ≠ 0", "true for all real x"
+      var tw = null;
+      if (pf.status === "proved" && !upToC && !ind && vlist.length && !pf.rounded) { try { tw = trueWhen(sides[i].s, sides[i + 1].s, vlist, sc0, pts[0], kdefs); } catch (eTW) { tw = null; } }
+      if (dropDom && tw && !tw.length) tw = null;   // a lost point but no condition written out: the long form below
+      var wholeN = (caveat.match(/for whole numbers[^·]*/) || [""])[0].trim();
       var how;
-      if (dropDom) how = "equal only where both sides are defined: at " + vlist.map(function (v) { return v + (domPt.approx === v ? " ≈ " + +domPt.p[v].toPrecision(Math.max(8, Math.ceil(Math.log10(Math.abs(domPt.p[v]) + 1)) + 4)) : " = " + (domPt.exactS && domPt.exactS.v === v ? domPt.exactS.s : domPt.exact && v === Object.keys(domPt.p).filter(function (q) { return vlist.indexOf(q) >= 0; })[0] ? String(Math.round(domPt.p[v])) : fmtNum(domPt.p[v], 6))); }).join(", ") + " the left side is " + fmtV(domPt.v) + " but the right side isn't defined" + (domPt.how ? " (" + domPt.how + ")" : "") + ", so this step loses part of the left side's domain";
-      else if (pf.status === "proved") how = (pf.rounded ? "proved: equal to the decimals shown" : "proved" + (pf.upToC ? ", up to a constant" : "") + (vlist.length && !caveat ? " for all real " + vlist.join(", ") : "")) + caveat;
-      else if (pf.status === "refuted") how = "refuted: " + (vlist.length ? "at " + vlist.map(function (v) { return v + " = " + pf.pt[v]; }).join(", ") + ": " : "") + pf.why;
-      else if (bad) how = "not equal (numerically): " + atPt(bad.k) + "left = " + fmtV(bad.a) + ", right = " + fmtV(bad.b) + (upToC ? " (they differ by more than a constant)" : "") + " · not certified: " + (pf.why || "");
+      if (tw) how = (tw.length ? "true when " + tw.join(" and ") : "true for all real " + vlist.join(", ")) + (wholeN ? " · " + wholeN : "");
+      else if (dropDom) how = "equal only where both sides are defined: at " + vlist.map(function (v) { return v + (domPt.approx === v ? " ≈ " + +domPt.p[v].toPrecision(Math.max(8, Math.ceil(Math.log10(Math.abs(domPt.p[v]) + 1)) + 4)) : " = " + (domPt.exactS && domPt.exactS.v === v ? domPt.exactS.s : domPt.exact && v === Object.keys(domPt.p).filter(function (q) { return vlist.indexOf(q) >= 0; })[0] ? String(Math.round(domPt.p[v])) : fmtNum(domPt.p[v], 6))); }).join(", ") + " the left side is " + fmtV(domPt.v) + " but the right side isn't defined" + (domPt.how ? " (" + domPt.how + ")" : "") + ", so this step loses part of the left side's domain";
+      else if (pf.status === "proved") how = (pf.rounded ? "true to the decimals shown" : "true" + (pf.upToC ? " up to a constant" : "") + (vlist.length && !caveat ? " for all real " + vlist.join(", ") : "")) + caveat;
+      else if (pf.status === "refuted") how = "false " + (vlist.length ? "at " + vlist.map(function (v) { return v + " = " + String(pf.pt[v]).replace(/^-/, "−"); }).join(", ") + " (" + String(pf.why || "").replace(/\s*∈\s*\[([^,\]]+),\s*\1\]/, " = $1").replace(/, which excludes 0/, "").replace(/∈\s*\[/, "∈ [") + ")" : "(" + pf.why + ")"); else if (false) how = "false " + (vlist.length ? "at " + vlist.map(function (v) { return v + " = " + pf.pt[v]; }).join(", ") + ": " : "") + pf.why;
+      else if (bad) how = "false: " + atPt(bad.k) + "left = " + fmtV(bad.a) + ", right = " + fmtV(bad.b) + (upToC ? " (they differ by more than a constant)" : "") + " · not certified: " + (pf.why || "");
       else if (pf.why && /diverges/.test(pf.why)) how = "false: " + pf.why.replace(/^.*?(the series diverges)/, "$1") + ", so the left side is not a number";
       else if (undecidedC) how = "not decided: the value couldn't be computed numerically, and not proved: " + (pf.why || "");
       else if (!both) how = "couldn't be evaluated (undefined at every test value)";
       else how = "unverified: not proved (" + (pf.why || "outside what the prover handles") + ")" + (free.length ? "; the two sides only agree at " + both + " test values" + (upToC ? " up to a constant" : "") : "; the values agree numerically") + (oneSided ? " · one side is undefined at " + oneSided + " of them" : "");
-      if (ind) how = ind.how;
-      steps.push({ i: i, ok: ok, how: how, st: dropDom ? "domain" : pf.status, why: ind ? ind.why : stepWhy(pf, caveat) });
+      if (ind) how = String(ind.how).replace(/^proved \(sums in closed form, each by induction\) for /, "true for ").replace(/^proved by induction for /, "true for ");
+      // a single check(a = b) that holds under a condition is a true statement with that condition: ✓, not ⚠
+      var oneCheck = sides.length === 2 && dropDom && tw && tw.length;
+      steps.push({ cond: tw, i: i, ok: ok, how: how, st: dropDom && !oneCheck ? "domain" : pf.status, why: ind ? ind.why : stepWhy(pf, caveat) });
     }
     var lk = "L" + (Math.random() * 1e9 | 0);
     var nPro = steps.filter(function (st) { return st.st === "proved"; }).length;
@@ -30280,18 +30471,19 @@ function MAIN() {
       var cls = st.ok ? (st.st === "proved" ? "ok" : st.st === "domain" ? "dom" : "num") : "bad", mark = st.ok ? (st.st === "proved" ? "✓" : st.st === "domain" ? "⚠" : "?") : "✗";
       return "<div class=\"stepRow " + cls + "\"><span class=\"stepMark\" title=\"" + (cls === "ok" ? "proved" : cls === "dom" ? "equal only where both sides are defined: the step loses part of the domain" : cls === "num" ? "unverified: not proved, only tested at sample values" : st.st === "refuted" ? "refuted (certified)" : "not equal") + "\">" + mark + "</span>" +
         "<span data-tex=\"" + mqDisplayForm(sides[st.i].show).replace(/"/g, "&quot;") + "\"></span><span class=\"stepEq\">=</span><span data-tex=\"" + mqDisplayForm(sides[st.i + 1].show).replace(/"/g, "&quot;") + "\"></span>" +
-        "<span class=\"stepHow\">" + escHtmlK(st.how) + "</span>" +
+        "<span class=\"stepHow\">" + escHtmlK(st.how.charAt(0).toUpperCase() + st.how.slice(1)) + "</span>" +
         (st.why && st.why.length ? "<span class=\"stepWhyBtn\" title=\"Show how this was checked\">why?</span><div class=\"stepWhy\" hidden><ul>" + st.why.map(function (w) { return "<li>" + escHtmlK(w) + "</li>"; }).join("") + "</ul></div>" : "") + "</div>";
     }).join("") + "</div>" +
       "<div class=\"stepSum\">" + (function () {
         // a letter another row defines means that row's definition here (y as your y(x)), not a free variable: said so
         var fromRows = Array.from(uses).filter(function (n) { return n !== "C" && S.cart.rows.some(function (r) { return r !== row && !r.err && ((r.kind === "def" && r.def && r.def.name === n) || (r.kind === "listdef" && r.ldef && r.ldef.name === n)); }); });
         var tail = fromRows.length ? " · " + fromRows.join(", ") + (fromRows.length > 1 ? " are" : " is") + " taken from " + (fromRows.length > 1 ? "their definitions" : "its definition") + " in another row" : "";
-        if (!allOk) return "Step " + (firstBad + 1) + " is where it goes wrong" + tail;
+        if (!allOk) return steps.length === 1 ? tail.replace(/^ · /, "") : "Step " + (firstBad + 1) + " is where it goes wrong" + tail;
         var nDom = steps.filter(function (st) { return st.st === "domain"; }).length, nUn = steps.length - nPro - nDom, one = steps.length === 1;
-        if (nPro === steps.length) return (one ? "Proved" : "All " + steps.length + " steps proved") + tail;
+        if (one) return tail.replace(/^ · /, "");   // the row itself already says it
+        if (nPro === steps.length) return "All " + steps.length + " steps proved" + tail;
         var parts = [];
-        if (nDom) parts.push(one ? "Holds only where both sides are defined" : nDom + " step" + (nDom > 1 ? "s hold" : " holds") + " only where both sides are defined");
+        if (nDom) steps.forEach(function (st, k) { if (st.st === "domain") parts.push("step " + (k + 1) + " holds only " + (st.cond && st.cond.length ? "when " + st.cond.join(" and ") : "where both sides are defined")); });
         if (nUn) parts.push(one ? "Unverified: not proved, only tested numerically" : nUn + " unverified (only tested numerically)");
         return (one ? "" : nPro + " of " + steps.length + " proved · ") + parts.join(" · ") + tail;
       })() + "</div>";
