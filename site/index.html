@@ -738,6 +738,9 @@ body.hiContrast .rowWrap, body.hiContrast input, body.hiContrast button { border
 .emptyHint.show { opacity: 1; max-height: 220px; pointer-events: auto; }
 .emptyHint b { color: var(--tx2); font-size: 15px; font-weight: 600; }
 .emptyHint span { font-size: 12.5px; max-width: 260px; }
+.emptyHint .emptyEx { margin-top: 8px; padding: 5px 12px; border-radius: 14px; border: 1px solid var(--bd, rgba(0,0,0,0.15)); background: transparent;
+  color: var(--accent, #2d70b3); font: inherit; font-size: 12.5px; cursor: pointer; }
+.emptyHint .emptyEx:hover { background: rgba(45,112,179,0.08); }
 
 /* presentation mode: hide chrome, enlarge what remains */
 body.presenting #panel, body.presenting .topbar, body.presenting #app > header, body.presenting .tabBar { display: none !important; }
@@ -1115,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.0</span>
     </div>
   </header>
 
@@ -1134,17 +1137,17 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
       <div class="lists">
         <div class="exprList active" data-mode="cart">
           <div class="modeHint">Plot <b>y&nbsp;=&nbsp;f(x)</b> &nbsp;·&nbsp; type <b>a=1</b> for a slider</div>
-          <div class="emptyHint" data-empty="cart"><b>Nothing graphed yet</b><span>Type an expression below, like y=sin(x) or a=1, to get started.</span></div>
+          <div class="emptyHint" data-empty="cart"><b>Nothing graphed yet</b><span>Type an expression below, like y=sin(x) or a=1, to get started.</span><button class="emptyEx" type="button">or open an example</button></div>
           <button class="addRow"><span>+</span>add expression</button>
         </div>
         <div class="exprList" data-mode="cplx">
           <div class="modeHint">Domain coloring of <b>f(z)</b> &nbsp;·&nbsp; one function at a time</div>
-          <div class="emptyHint" data-empty="cplx"><b>Nothing graphed yet</b><span>Type a function of z, like z^3-1, to see its domain coloring.</span></div>
+          <div class="emptyHint" data-empty="cplx"><b>Nothing graphed yet</b><span>Type a function of z, like z^3-1, to see its domain coloring.</span><button class="emptyEx" type="button">or open an example</button></div>
           <button class="addRow"><span>+</span>add expression</button>
         </div>
         <div class="exprList" data-mode="threed">
           <div class="modeHint">Surfaces <b>z&nbsp;=&nbsp;f(x,&nbsp;y)</b> over a square domain</div>
-          <div class="emptyHint" data-empty="threed"><b>Nothing graphed yet</b><span>Type z=f(x,y), like z=x*y/4, to see a surface.</span></div>
+          <div class="emptyHint" data-empty="threed"><b>Nothing graphed yet</b><span>Type z=f(x,y), like z=x*y/4, to see a surface.</span><button class="emptyEx" type="button">or open an example</button></div>
           <button class="addRow"><span>+</span>add expression</button>
         </div>
       </div>
@@ -12571,7 +12574,10 @@ function MAIN() {
     row._odeFree = (row._odeFree || []).concat(names.filter(function (v) { return (row._odeFree || []).indexOf(v) < 0; }));
     row._odeDefaults = Object.assign({}, row._odeDefaults || {}, m);
     var nmT = function (v) { return texPlain(DE.lat(v)) || v; }, dT = {}; names.forEach(function (v) { dT[nmT(v)] = dflt[v]; });
-    row.odeNote = "(" + names.map(nmT).join(", ") + " kept as constant" + (names.length > 1 ? "s" : "") + "; graphed with " + deDefaultsText(names.map(nmT), dT) + " \u2014 add a slider to vary) " + (row.odeNote || "");
+    // one note for all the free numbers: "(m, K kept as constants; graphed with m, K = 1, C = 1 — add sliders below to vary them)"
+    var restN = row.odeNote || "", mG = /^\((?:graphed with )(.+?) (?:\u2014|—) add (?:a )?sliders? below to explore other solutions\) /.exec(restN);
+    row.odeNote = "(" + names.map(nmT).join(", ") + " kept as constant" + (names.length > 1 ? "s" : "") + "; graphed with " + deDefaultsText(names.map(nmT), dT) +
+      (mG ? ", " + mG[1] + " \u2014 add sliders below to vary them) " : " \u2014 add a slider to vary) ") + (mG ? restN.slice(mG[0].length) : restN);
     try { if (row.el) syncRowUI(row, mode); } catch (eSU) { }
   }
   function parseRow(row, mode, noCascade) {
@@ -45646,7 +45652,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     g("setEmbed").addEventListener("click", function () {
       stateToHashZ().then(function (h) {
         if (!h) return;
-        var src = location.origin + location.pathname + "#embed&" + h.replace(/^#/, "");
+        // the public site's address, unless this copy is itself served from the web (a local file would only work here)
+        var base = /^https?:$/.test(location.protocol) && !/^(localhost|127\.|\[::1\])/.test(location.hostname) ? location.origin + location.pathname : "https://trigraph.pages.dev/";
+        var src = base + "#embed&" + h.replace(/^#/, "");
         var code = '<iframe src="' + src + '" width="640" height="420" style="border:0;border-radius:8px" loading="lazy" title="TriGraph graph"></iframe>';
         g("setJsonArea").value = code; g("setJsonArea").select();
         if (navigator.clipboard && navigator.clipboard.writeText)
@@ -45922,6 +45930,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       el("td", null, tr).textContent = rw[1];
     });
   }
+  document.addEventListener("click", function (e) { var t = e.target && e.target.closest && e.target.closest(".emptyEx"); if (t) { try { openHelp(); } catch (eH) { } } });
   function helpOpenEx(it) {
     var st = { settings: {}, modes: {} };
     st.modes[it.m] = { rows: it.r.map(function (l) { return { latex: l, on: true }; }) };
