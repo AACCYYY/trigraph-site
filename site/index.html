@@ -1111,7 +1111,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.1</span>
     </div>
   </header>
 
@@ -18248,8 +18248,12 @@ function MAIN() {
       if ((name === "max" || name === "min") && A.length >= 1) {
         var best = null;
         A.forEach(function (q) {
-          var f = build(q, env); if (fHasAnyVar(f) || hasI(f)) throw KErr(name + " of a variable", true);
+          var f = build(q, env); if (hasI(f)) throw KErr(name + " of a complex number", true);
           if (best === null) { best = f; return; }
+          if (fHasAnyVar(f) || fHasAnyVar(best)) {   // max(a, b) = (a + b + |a − b|)/2, min(a, b) = (a + b − |a − b|)/2 (exact)
+            var ad = unary("abs", fSub(f, best)), sm = fAdd(f, best);
+            best = fMul(fConst(Q(1, 2)), name === "max" ? fAdd(sm, ad) : fSub(sm, ad)); return;
+          }
           var df = fSub(f, best); if (isZero(df)) return;
           var Id = ivF(df, {}, {}); if (!Id || (Id.lo <= 0 && Id.hi >= 0)) throw KErr(name, true);
           if ((name === "max") === (Id.lo > 0)) best = f;
@@ -29718,21 +29722,27 @@ function MAIN() {
         // arithmetic, so it has no interior; both sides being continuous where defined, equality on the cases with interior
         // covers everywhere both are defined
         var absA = K.atoms.filter(function (q) { return q.kind === "abs" && K.fHasAnyVar(q.arg); });
-        if (absA.length && absA.length <= 5) {
-          var allCases = true, tCase = Date.now(), vNames = K.atoms.filter(function (q) { return q.kind === "var" && q.name !== "C"; }).map(function (q) { return q.name; });
-          for (var cmask = 0; cmask < (1 << absA.length) && allCases; cmask++) {
-            var sgs = {}, condS = [];
-            absA.forEach(function (q, j) { var sg = (cmask >> j) & 1 ? -1 : 1; sgs[K.fKey(q.arg)] = sg; condS.push((sg < 0 ? "-(" : "(") + K.fStr(q.arg).replace(/\u00B7/g, "*").replace(/\u2212/g, "-") + ")"); });
-            var okCase = false;
+        if (absA.length && absA.length <= 12) {
+          // depth-first over the signs of |A₁|, |A₂|, …: a partial choice whose region {sᵢAᵢ > 0} is already proved empty
+          // is cut with everything under it, so in one variable only the few sign patterns that really occur (about one
+          // per interval between the zeros) reach the kernel, not all 2ⁿ
+          var tCase = Date.now(), vNames = K.atoms.filter(function (q) { return q.kind === "var" && q.name !== "C"; }).map(function (q) { return q.name; });
+          var condOf = function (q, sg) { return (sg < 0 ? "-(" : "(") + K.fStr(q.arg).replace(/\u00B7/g, "*").replace(/\u2212/g, "-") + ")"; };
+          var leafOK = function (sgArr) {
+            var sgs = {}; absA.forEach(function (q, j) { sgs[K.fKey(q.arg)] = sgArr[j]; });
             try {
               var K3 = makeProofKernel(math, { antideriv: casAntideriv, absSigns: sgs, rootL: rootL, sqrtSplit: sqSplit, posKeys: posKeys }), env3 = { defs: opt.defs, upToC: false };
               K3.prepare([L, R], env3);
-              if (K3.isZero(K3.fSub(K3.buildSide(L, env3), K3.buildSide(R, env3)))) okCase = true;
-            } catch (eC3) { }
-            if (!okCase) okCase = strictRegionEmpty(condS, vNames);
-            if (!okCase || Date.now() - tCase > 4000) allCases = okCase && allCases && cmask === (1 << absA.length) - 1;
-          }
-          if (allCases) return { status: "proved", K: K, a: a, b: b, cases: absA.length };
+              return K3.isZero(K3.fSub(K3.buildSide(L, env3), K3.buildSide(R, env3)));
+            } catch (eC3) { return false; }
+          };
+          var dfs = function (sgArr) {   // true: every sign pattern extending sgArr is proved (or empty)
+            if (Date.now() - tCase > 10000) return false;
+            if (sgArr.length && strictRegionEmpty(sgArr.map(function (sg, j) { return condOf(absA[j], sg); }), vNames)) return true;
+            if (sgArr.length === absA.length) return leafOK(sgArr);
+            return dfs(sgArr.concat([1])) && dfs(sgArr.concat([-1]));
+          };
+          if (dfs([])) return { status: "proved", K: K, a: a, b: b, cases: absA.length };
         }
         if (Object.keys(rootL).length || Object.keys(sqSplit).length || posKeys.length) {
           try {
