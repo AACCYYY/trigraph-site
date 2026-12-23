@@ -740,9 +740,13 @@ body.hiContrast .rowWrap, body.hiContrast input, body.hiContrast button { border
 .emptyHint span { font-size: 12.5px; max-width: 260px; }
 
 /* presentation mode: hide chrome, enlarge what remains */
-body.presenting #panel, body.presenting .topbar, body.presenting .tabBar { display: none !important; }
+body.presenting #panel, body.presenting .topbar, body.presenting #app > header, body.presenting .tabBar { display: none !important; }
 body.presenting .pane { position: fixed; inset: 0; }
 body.presenting #presExit { display: flex !important; }
+#embedOpen { display: none; }
+body.embedMode #presExit { display: none !important; }
+body.embedMode #embedOpen { display: block; position: fixed; right: 10px; bottom: 10px; z-index: 50; padding: 5px 10px; border-radius: 8px;
+  font: 12px/1.3 -apple-system, system-ui, sans-serif; color: #333; background: rgba(255,255,255,0.88); border: 1px solid rgba(0,0,0,0.12); text-decoration: none; }
 #presExit { display: none; position: fixed; top: 14px; right: 14px; z-index: 300;
   background: rgba(20,24,32,.72); color: #fff; border-radius: 8px; padding: 7px 12px;
   font-size: 12.5px; align-items: center; gap: 6px; cursor: pointer; }
@@ -1111,7 +1115,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.9</span>
     </div>
   </header>
 
@@ -1293,6 +1297,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="mGridTitle">Share</div>
     <div class="mRowB">
       <button id="setLink" class="mBtn accent">Copy share link</button>
+      <button id="setEmbed" class="mBtn">Copy embed code</button>
       <button id="setJson" class="mBtn">Copy graph JSON</button>
       <button id="setLoad" class="mBtn">Load JSON</button>
       <button id="setPresent" class="mBtn">Presentation mode</button>
@@ -1314,6 +1319,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
   </div>
 </div>
 <div id="presExit"><span>Presentation mode</span><span>Esc to exit</span></div>
+<a id="embedOpen" target="_blank" rel="noopener">Open in TriGraph ↗</a>
 <div id="cmdkOverlay" class="cmdkOverlay">
   <div class="cmdkBox">
     <input id="cmdkInput" type="text" placeholder="Search functions, examples, commands, saved graphs…" autocomplete="off">
@@ -45205,7 +45211,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     document.getElementById("undoBtn").addEventListener("click", doUndo);
     document.getElementById("redoBtn").addEventListener("click", doRedo);
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && document.body.classList.contains("presenting")) {
+      if (e.key === "Escape" && document.body.classList.contains("presenting") && !document.body.classList.contains("embedMode")) {
         document.body.classList.remove("presenting");
         return;
       }
@@ -45366,7 +45372,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   /* ---------------- local persistence (best-effort; falls back silently if storage is unavailable) ---------------- */
   var LOCAL_KEY = "trigraph_autosave_v1";
   var _saveTimer = null;
+  // an embedded graph never touches the visitor's own saved TriGraph state
+  var EMBED = /[#&]embed\b/.test(location.hash || "");
   function saveLocalState() {
+    if (EMBED) return;
     clearTimeout(_saveTimer);
     _saveTimer = setTimeout(function () {
       try {
@@ -45631,6 +45640,18 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     });
     g("setLink").addEventListener("click", function () {
       stateToHashZ().then(function (h) { shareLink(h); });
+    });
+    // <iframe> code: the same compressed link with #embed in front (graph only, no panel; the visitor's own TriGraph
+    // state is left alone)
+    g("setEmbed").addEventListener("click", function () {
+      stateToHashZ().then(function (h) {
+        if (!h) return;
+        var src = location.origin + location.pathname + "#embed&" + h.replace(/^#/, "");
+        var code = '<iframe src="' + src + '" width="640" height="420" style="border:0;border-radius:8px" loading="lazy" title="TriGraph graph"></iframe>';
+        g("setJsonArea").value = code; g("setJsonArea").select();
+        if (navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(code).then(function () { libToast("Embed code copied"); }).catch(function () { });
+      });
     });
     function shareLink(h) {
       if (!h) return;
@@ -47137,6 +47158,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     } else {
       try { window.localStorage.setItem(RESTORE_FLAG_KEY, "1"); } catch (eSf2) { }
     }
+    if (EMBED) {   // #embed: the graph alone, full-frame, for an <iframe> on another site
+      document.body.classList.add("presenting", "embedMode");
+      var openA = document.getElementById("embedOpen");
+      if (openA) openA.href = location.href.replace(/([#&])embed(&|$)/, function (m0, a, b) { return b ? a : ""; });
+    }
     var SHARED = wantsSafeMode ? null : hashToState();
     var SHAREDZ = wantsSafeMode ? null : hashToStateZ();
     if (SHAREDZ) {   // compressed link: decoded asynchronously, then applied over whatever was restored
@@ -47147,7 +47173,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     }
     if (SHARED) {
       try { restoreState(SHARED); } catch (eSh) { }
-    } else if (!wantsSafeMode) {
+    } else if (!wantsSafeMode && !EMBED) {
       var LOCAL = loadLocalState();
       if (LOCAL) {
         try {
