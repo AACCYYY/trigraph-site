@@ -1111,7 +1111,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.5</span>
     </div>
   </header>
 
@@ -13932,6 +13932,21 @@ function MAIN() {
         try { (S[mode].rows || []).forEach(function (r) { if (r !== row && r.kind !== "def" && !r.isOdeSolved && reCall.test(r.latex || "") && !/'|\\prime|\\frac\{d|\\dot/.test(r.latex || "")) { try { parseRow(r, mode, true); } catch (eRp) { } } }); }
         finally { parseRow0._inAl = false; }
         markDirty(mode, false);
+      }
+      // u(x, y) alone in the 2D tab, u a solved PDE: its level curves (as the PDE line draws them), not the curve y = u(x, y)
+      if (!row.err && mode === "cart" && row.kind === "plot" && row.sub === "implicit" && !/=/.test(orig || "") && /^\(y\)-\(/.test(row.s || "") && /\bUp\d+\b/.test(row.s)) {
+        try {
+          var uE2 = row.s.replace(/^\(y\)-\(/, "").replace(/\)$/, ""), cU2 = math.compile(uE2), sc2 = makeScope(mode), mn2 = Infinity, mx2 = -Infinity;
+          for (var i2 = 0; i2 <= 20; i2++) for (var j2 = 0; j2 <= 20; j2++) { sc2.x = -5 + i2 / 2; sc2.y = -5 + j2 / 2; var uv2; try { uv2 = rnum(cU2.evaluate(sc2)); } catch (eU2) { uv2 = NaN; } if (isFinite(uv2) && Math.abs(uv2) < 1e6) (sc2.__v = sc2.__v || []).push(uv2); }
+          // the middle 80% of the values sets the levels (a few huge values, like e^{−y} far down, would crowd them)
+          var vs2 = (sc2.__v || []).sort(function (a, b) { return a - b; }); if (vs2.length > 10) { mn2 = vs2[Math.floor(vs2.length * 0.1)]; mx2 = vs2[Math.floor(vs2.length * 0.9)]; }
+          if (mx2 > mn2) {
+            var dl2 = (mx2 - mn2) / 12, fm2 = function (v) { return String(+v.toPrecision(3)); };
+            // exactly 12 levels: outside them the phase is held at a quarter period, so no extra curves pile up where u is huge
+            row.s = "sin(pi*min(max(((" + uE2 + ")-(" + (mn2 + dl2 / 2) + "))/(" + dl2 + "),-0.25),11.75))"; row.compiled = math.compile(row.s);
+            row.odeNote = "level curves of " + (orig || "u").replace(/\\left|\\right/g, "") + " (u = " + fm2(mn2 + dl2 / 2) + ", " + fm2(mn2 + 1.5 * dl2) + ", … every " + fm2(dl2) + ") · the 3D tab draws it as a surface";
+          }
+        } catch (eLv) { }
       }
       if (!row.err && row.kind === "plot" && row.sub === "explicit" && row.s && !row._dAlias && !/\b(pdeEval)\(/.test(row.s)) {
         if (mode === "cart" && /^\s*y\s*=/.test(orig || "")) row._dAlias = { dep: "y", params: ["x"], latexName: "Y_{c" + row.id + "}", name: "Yc" + row.id, s: row.s };
@@ -26864,7 +26879,19 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       } else { hom = "F(" + X + ")+G(" + Yv + ")"; kind = "hyperbolic"; how = "only u_xy: integrate in x and in y"; }
       if (Math.abs(av) > 1e-14 && Math.abs(bv) < 1e-14 && Math.abs(cv) < 1e-14) { hom = "F(" + Yv + ")+" + X + "*G(" + Yv + ")"; how = "only u_xx: integrate twice in x"; kind = "parabolic"; }
       var uS = (p !== "0" ? "(" + p + ")+" : "") + hom;
-      var homL = hom.replace(/\b([FG])\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, function (m0, fn, arg) { return "\u0001" + fn + "\\left(" + E(arg) + "\\right)\u0002"; });
+      // F(…), G(…) with their arguments typeset (brackets matched at any depth)
+      var homL = (function (h) {
+        var out = "", i = 0;
+        while (i < h.length) {
+          var m = /^[FG]\(/.exec(h.slice(i));
+          if (m && !/[A-Za-z]/.test(h[i - 1] || "")) {
+            var d = 1, j = i + 2; for (; j < h.length && d; j++) { if (h[j] === "(") d++; else if (h[j] === ")") d--; }
+            out += "\u0001" + h[i] + "\\left(" + E(h.slice(i + 2, j - 1)) + "\\right)\u0002"; i = j; continue;
+          }
+          out += h[i]; i++;
+        }
+        return out;
+      })(hom);
       homL = homL.replace(/\u0001|\u0002/g, "").replace(/\*/g, "").replace(/\+/g, "+");
       var lat = dep + "(" + X + "," + Yv + ")=" + (p !== "0" ? E(p) + "+" : "") + homL;
       var plot = kind !== "elliptic" ? (p !== "0" ? "(" + p + ")+" : "") + hom.replace(/\bF\(/g, "sin(").replace(/\bG\(/g, "0*cos(") : null;
@@ -27986,6 +28013,28 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       row.kind = "odeinfo"; row.odeNote = sol.how; row.vars = new Set();
       // a family with free numbers (λ, A, B): drawn, and callable as u(x, t) on other lines, with those numbers as
       // sliders (λ = 1, A = 1, B = 0 until sliders are added)
+      // a chosen member that still has letters of its own (c in u_yy = c²u_xx): those become sliders, through the family path
+      if (sol.expr && !sol.family) {
+        try {
+          var gtv0 = sol.tv || "y", badS = {};
+          math.parse(sol.expr).traverse(function (n, pth, par) { if (n.isSymbolNode && !(par && par.isFunctionNode && par.fn === n) && !/^(x|y|t|pi|e|i)$/.test(n.name)) badS[n.name] = 1; });
+          if (Object.keys(badS).length) { var mT0 = {}; mT0[gtv0] = "t"; sol.family = { expr: gtv0 === "t" ? sol.expr : DE.sub(sol.expr, mT0), names: [], dflt: {} }; sol.tv = gtv0; if (sol.exprNote) sol.how = sol.exprNote + " " + sol.how; sol.expr = null; }
+        } catch (eB) { }
+      }
+      // any other general answer with arbitrary functions F, G (d'Alembert, characteristics): F = G = sin, its other
+      // letters as sliders — a member to draw and to call as u(x, t)
+      if (!sol.family && !sol.expr && P.dep) {
+        try {
+          var mG = new RegExp("^\\s*" + P.dep + "\\s*\\(x,\\s*([a-z])\\)\\s*=([\\s\\S]+)$").exec(sol.lat || "");
+          var plainG = mG && !/\\/.test(mG[2]) && /\b[FG]\(/.test(mG[2]);   // (some solvers hand back plain math: F(y + x/c) + G(…))
+          if (plainG) { try { sol.lat = P.dep + "(x," + mG[1] + ")=" + DE.lat(mG[2]); row.odeLatex = sol.lat; } catch (eL) { } }
+          if (mG && (plainG || (!/\\sum|\\int|\\quad|=/.test(mG[2]) && /\b[FG]\\left\(/.test(mG[2])))) {
+            var exG = plainG ? mG[2].replace(/\b([FG])\(/g, "sin(") : Conv.exprOf(mG[2].replace(/\b([FG])\\left\(/g, "\\sin\\left(")).s;
+            if (exG && !/\b(F|G)\b/.test(exG)) sol.family = { expr: mG[1] === "t" ? exG : DE.sub(exG, (function () { var o = {}; o[mG[1]] = "t"; return o; })()), names: [], dflt: {} };
+            if (sol.family && !sol.tv) sol.tv = mG[1];
+          }
+        } catch (eG) { }
+      }
       if (sol.family && !sol.expr) {
         var fam = sol.family, slF = sliderNames(mode, row), tvF = sol.tv || "t", mT = {}; if (tvF !== "t") mT.t = tvF;
         var exF = Object.keys(mT).length ? DE.sub(fam.expr, mT) : fam.expr;
