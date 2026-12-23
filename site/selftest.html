@@ -1112,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.5</span>
     </div>
   </header>
 
@@ -20914,6 +20914,11 @@ function MAIN() {
       if (rest.length) { var rs = simp(rest.join("+")); if (rs !== "0") fac.push("exp(" + rs + ")"); }
       return fac.length ? fac.join("*") : "1";
     }
+    function simpSurd(e) {   // √2 inside a Bessel function's argument stays √2 (simplifying would write 1.41421…)
+      if (!/bessel[jyik]\(/.test(e) || !/sqrt\(\d+\)/.test(e)) return simp(e);
+      var rs = [], z = simp(e.replace(/sqrt\((\d+)\)/g, function (m0, n0) { if (rs.indexOf(n0) < 0) rs.push(n0); return "Zqr" + rs.indexOf(n0); }));
+      return z.replace(/Zqr(\d+)/g, function (m0, i0) { return "sqrt(" + rs[+i0] + ")"; });
+    }
     function lat(s) {
       // ln|u| is how the CAS writes ln already: log(abs(u)) → log(u) so it isn't "ln|abs(u)|"
       // ln of what is written: log(|u|) is the CAS's ln (shown ln|u|); a bare log(u) is ln(u), defined for u > 0 only (shown without bars)
@@ -20922,7 +20927,7 @@ function MAIN() {
       var t = null;
       try { var a = casSimp(casParse(s)); t = casToLatex(a); if (!t || t.indexOf("?") >= 0) t = null; } catch (e) { t = null; }
       if (!t) {
-        try { t = P(simp(s)).toTex({ parenthesis: "auto", implicit: "hide" }).replace(/\\mathrm\{([A-Za-z]+)\}/g, "\\operatorname{$1}").replace(/\\cdot\s*(?=[a-zA-Z\\(])/g, " "); } catch (e2) { return s; }
+        try { t = P(simpSurd(s)).toTex({ parenthesis: "auto", implicit: "hide" }).replace(/\\mathrm\{([A-Za-z]+)\}/g, "\\operatorname{$1}").replace(/\\cdot\s*(?=[a-zA-Z\\(])/g, " "); } catch (e2) { return s; }
       }
       for (var ab = t.indexOf("\\operatorname{abs}\\left("); ab >= 0; ab = t.indexOf("\\operatorname{abs}\\left(")) {   // abs(u) → |u|
         var st = ab + "\\operatorname{abs}\\left(".length, dep = 1, k2 = st;
@@ -21485,7 +21490,18 @@ function MAIN() {
           if (same(p, "1/(" + x + ")") && isConstIn(nu2, x)) {
             var n2 = ev(nu2, mk(x, 1.1)), nu = Math.sqrt(Math.max(0, n2)), nuS = ratStr(nu) || String(+nu.toFixed(12));
             if (n2 >= -1e-12) { basis = ["besselj(" + nuS + "," + x + ")", "bessely(" + nuS + "," + x + ")"]; how = "Bessel's equation of order ν = " + nuS + ": y = A·J_ν(x) + B·Y_ν(x)"; }
+            else basis = null;
           } else if (same(p, "0") && same(q, "-(" + x + ")")) { basis = ["mairyai(" + x + ")", "mairybi(" + x + ")"]; how = "Airy's equation: y = A·Ai(x) + B·Bi(x)"; }
+        }
+        if (!basis && same(p, "1/(" + x + ")")) {   // y″ + y′/x + (k − ν²/x²)y = 0, k ≠ 1: J, Y of √k·x (k > 0), I, K of √(−k)·x (k < 0)
+          var qA = ev(q, mk(x, 1)), qB = ev(q, mk(x, 2)), kB = (4 * qB - qA) / 3, nB = kB - qA, kS = isFinite(kB) ? ratStr(kB) || String(+kB.toPrecision(14)) : "0";
+          if (Math.abs(nB) < 1e-10) nB = 0;
+          if (isFinite(kB) && Math.abs(kB) > 1e-10 && nB >= 0 && same(q, "(" + kB + ")-(" + nB + ")/(" + x + ")^2")) {
+            var ab = String(kS).replace(/^\(?-/, function (m) { return m.charAt(0) === "(" ? "(" : ""; }), rt = ratStr(Math.sqrt(Math.abs(kB))) || "sqrt(" + ab + ")", nB2 = ratStr(Math.sqrt(nB)) || String(+Math.sqrt(nB).toFixed(12));
+            var ag = rt === "1" ? x : rt + "*" + x, J1 = kB > 0 ? "besselj(" : "besseli(", Y1 = kB > 0 ? "bessely(" : "besselk(";
+            basis = [J1 + nB2 + "," + ag + ")", Y1 + nB2 + "," + ag + ")"];
+            how = (kB > 0 ? "Bessel's equation" : "the modified Bessel equation") + " of order ν = " + nB2 + (rt === "1" ? "" : " in s·x, s = " + rt.replace(/^sqrt\((.*)\)$/, "√$1")) + ": y = " + (kB > 0 ? "A·J_ν" : "A·I_ν") + (rt === "1" ? "(x)" : "(sx)") + (kB > 0 ? " + B·Y_ν" : " + B·K_ν") + (rt === "1" ? "(x)" : "(sx)");
+          }
         }
         if (basis) {
           basis = basis.map(function (bz) { return tidy(bz); });
@@ -21726,7 +21742,7 @@ function MAIN() {
     function budgeted(fn) { var own = !DE_DL; if (own) { DE_DL = 1; DE_WORK = 0; } try { return fn(); } catch (e) { return null; } finally { if (own) DE_DL = 0; } }
     function first(F, x, y, C, scope) { SCOPE = scopeWithout(scope, [x, y, C]); SEED = 7; return budgeted(function () { return solve1(F, x, y, C, 0); }); }
     function second(E, x, Cs, scope) { SCOPE = scopeWithout(scope, [x].concat(Cs)); SEED = 11; return budgeted(function () { return solve2(E, x, Cs); }); }
-    return { same: same, isConstIn: isConstIn, branches: branchesOf, derivSp: derivSp, first: first, second: second, lat: lat, simp: simp, sub: sub, ev: ev, certExplicitN: certExplicitN, linearParts: linearParts, varParams: varParams, anti: anti,
+    return { same: same, isConstIn: isConstIn, branches: branchesOf, derivSp: derivSp, first: first, second: second, lat: lat, simpSurd: simpSurd, simp: simp, sub: sub, ev: ev, certExplicitN: certExplicitN, linearParts: linearParts, varParams: varParams, anti: anti,
       explicitTop: function (E, v) { try { return explicitTop(E, v, {}); } catch (e) { return null; } }, ratStr: ratStr, isolate: isolate, logCombine: logCombine, _solve2: solve2, _solve1: solve1, _g: function () { return { guessY1: guessY1, expOf: expOf, tidy: tidy, anti: anti, simp: simp, certExplicitN: certExplicitN }; } };
   })();
   // ---- the DE engine wired into rows ----
@@ -21813,7 +21829,7 @@ function MAIN() {
       var calls = [], names = { besselj: 1, bessely: 1, besseli: 1, besselk: 1, mairyai: 1, mairybi: 1, mairyaip: 1, mairybip: 1 };
       var t = math.parse(s).transform(function (nd) {
         if (!nd.isFunctionNode || !names[nd.fn.name]) return nd;
-        calls.push({ f: nd.fn.name, a: nd.args.map(String) }); return new math.SymbolNode("Zq_" + (calls.length - 1));
+        calls.push({ f: nd.fn.name, a: nd.args.map(String) }); return new math.SymbolNode("Zqb" + (calls.length - 1));
       });
       if (!calls.length) return null;
       var parts = ["(" + math.derivative(t, x).toString() + ")"];
@@ -21826,17 +21842,32 @@ function MAIN() {
         else if (/p$/.test(c.f)) v = "((" + u + ")*" + c.f.slice(0, -1) + "(" + u + "))";
         else v = c.f + "p(" + u + ")";
         var du = deDerivIC(u, x); if (!du) throw 0;
-        parts.push("(" + math.derivative(t, "Zq_" + i).toString() + ")*" + v + "*(" + du + ")");
+        parts.push("(" + math.derivative(t, "Zqb" + i).toString() + ")*" + v + "*(" + du + ")");
       });
-      return parts.join("+").replace(/Zq_(\d+)\b/g, function (m, i) { return "(" + calls[+i].f + "(" + calls[+i].a.join(",") + "))"; });
+      return parts.join("+").replace(/Zqb(\d+)\b/g, function (m, i) { return "(" + calls[+i].f + "(" + calls[+i].a.join(",") + "))"; });
     } catch (e) { return null; }
+  }
+  // 0·(anything) → 0, structurally: 0·Y₀(√2x) has to go even at x = 0, where Y₀ is infinite
+  function deDropZero(e) {
+    var isZ = function (n) { return n.isConstantNode && Number(n.value) === 0; }, Z = function () { return new math.ConstantNode(0); };
+    return (function go(n) {
+      if (n.isParenthesisNode) { var c = go(n.content); return isZ(c) ? c : new math.ParenthesisNode(c); }
+      if (!n.isOperatorNode) return n;
+      var a = n.args.map(go);
+      if (n.op === "*" && a.some(isZ)) return Z();
+      if (n.op === "/" && isZ(a[0]) && !isZ(a[1])) return Z();
+      if (n.op === "+" && a.length === 2) { if (isZ(a[0])) return a[1]; if (isZ(a[1])) return a[0]; }
+      if (n.op === "-" && a.length === 2 && isZ(a[1])) return a[0];
+      if (n.op === "-" && a.length === 1 && isZ(a[0])) return Z();
+      return new math.OperatorNode(n.op, n.fn, a, n.implicit);
+    })(math.parse(e)).toString();
   }
   // two conditions at a singular point (x = 0 in Bessel's equation): one basis function blows up there, so its constant
   // must be 0 and the other one has to meet both conditions
   function deICSing(conds, consts, x, scope) {
     for (var j = 0; j < 2; j++) {
       var keep = consts[1 - j], o = {}; o[consts[j]] = "0";
-      var f = conds.map(function (c) { var q = DE.simp(DE.sub(c.d, o)); return function (k) { var e = Object.assign({}, scope); e[x] = c.x0; e[keep] = k; return DE.ev(q, e) - c.v; }; });
+      var f = conds.map(function (c) { var q = deDropZero(DE.sub(c.d, o)); return function (k) { var e = Object.assign({}, scope); e[x] = c.x0; e[keep] = k; return DE.ev(q, e) - c.v; }; });
       var a = f.map(function (g) { return g(0); }), s = f.map(function (g, i) { return g(1) - a[i]; });
       if (!a.concat(s).every(isFinite)) continue;
       var b = Math.abs(s[0]) >= Math.abs(s[1]) ? 0 : 1; if (Math.abs(s[b]) < 1e-12) return { err: "the conditions don't fix the constants" };
@@ -21930,7 +21961,7 @@ function MAIN() {
     consts.forEach(function (cn, j) { m[cn] = vals[j]; });
     var yIC = DE.sub(ys, m), yS = null;
     if (vals.some(function (q) { return /sqrt|pi|e\b/.test(q); })) { try { yS = astToJs(casTidyDist(casSimp(casParse(yIC)))); } catch (eY) { yS = null; } }
-    return { y: yS || DE.simp(yIC), vals: consts.map(function (cn, j) { return cn + " = " + (/^\(.*\)$/.test(vals[j]) && !/^\(?-?\d+(\/\d+)?\)?$/.test(vals[j]) ? texPlain(DE.lat(vals[j])) || vals[j] : vals[j]); }) };
+    return { y: yS || DE.simpSurd(yIC), vals: consts.map(function (cn, j) { return cn + " = " + (/^\(.*\)$/.test(vals[j]) && !/^\(?-?\d+(\/\d+)?\)?$/.test(vals[j]) ? texPlain(DE.lat(vals[j])) || vals[j] : vals[j]); }) };
   }
   // values to graph the free constants with: 1, unless the solution is then undefined on the whole view (y = ln(−1/(eˣ + C)) needs C < 0)
   function deDefaultsText(names, d) {
@@ -21953,6 +21984,11 @@ function MAIN() {
     var icNote = "";
     if (row.odeIC) {
       var ic = deIC(ys, consts, q.ind, row.odeIC, scope);
+      if (!ic.y && consts.length === 2 && /bessel[yk]\(/.test(ys) && row.odeIC.every(function (z) { return DE.ev(Conv.exprOf(z.x0).s, scope || {}) < 0; })) {
+        // conditions at x < 0, where Y and K aren't real: the same functions of −x, when that also solves the equation
+        var mR = {}; mR[q.ind] = "(-" + q.ind + ")"; var ysR = DE.sub(ys, mR);
+        if (DE.certExplicitN(q.E, ysR, q.ind, 2)) { var icR = deIC(ysR, consts, q.ind, row.odeIC, scope); if (icR.y) ic = icR; }
+      }
       if (ic.y) { ys = ic.y; consts = []; icNote = "with " + row.odeIC.map(function (z) { return texPlain(z.tex) || z.tex; }).join(", ") + " (" + ic.vals.join(", ") + ") · "; }
       else icNote = "⚠ " + ic.err + " · ";
     }
@@ -28802,6 +28838,14 @@ function MAIN() {
     var pc = pcF.map(function (c) { return serShift(c.map(brFromFrac), X0); });
     var ordinary = !brZ(pc[2][0]);
     if (ordinary && brZ(X0) && pc[2].length === 1 && pc[1].length === 1 && brZ(pc[1][0]) && pc[0].length <= 2) return false;   // Airy about 0: Ai, Bi
+    // conditions at an ordinary point x₀ ≠ 0 with a singular point elsewhere: the series only reaches that far, so a closed
+    // form meeting the conditions is better when the solver has one; the series otherwise
+    if (ordinary && !brZ(X0) && ics.length === 2 && pc[2].length > 1) {
+      var origC = row.latex;
+      SER.skip = true;
+      try { parseRow0core(row, mode, true); } catch (ePc) { } finally { SER.skip = false; row.latex = origC; }
+      if (row.kind === "def" && !row.err && !/power series|⚠/.test(row.odeNote || "") && !/\\int|\\frac\{\d{8,}\}/.test(row.odeLatex || "") && (row.odeLatex || "").length <= 170) return true;
+    }
     if (!ordinary) {
       // the solver's own closed forms first (Bessel, Euler–Cauchy, …); Frobenius when it has none
       var orig = row.latex, done = false;
