@@ -805,6 +805,8 @@ body.presenting #presExit { display: flex !important; }
 .stepHow { color: var(--tx3); font-size: 11.5px; }
 .stepRow.bad .stepHow { color: #a33; }
 .stepRow.num .stepMark { color: #c58a1a; }
+.stepRow.dom .stepMark { color: #d9822b; }
+.stepRow.dom { background: rgba(217,130,43,.07); border-radius: 4px; }
 .stepWhyBtn { font-size: 11px; color: var(--accent, #2f6feb); cursor: pointer; user-select: none; }
 .stepWhyBtn:hover { text-decoration: underline; }
 .stepWhy { flex-basis: 100%; margin: 2px 0 6px 20px; font-size: 11.5px; color: var(--tx2); }
@@ -1109,7 +1111,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.7</span>
     </div>
   </header>
 
@@ -17562,9 +17564,54 @@ function MAIN() {
         var nk = NEST[fKey(B)];
         if (nk) return fPowInt(build(math.parse(nk), {}), Number(q.n));
       }
-      var qd = Number(q.d), id = qd === 2 ? atom("sqrt", fKey(B), { arg: B, argPoly: B.n }) : atom("root", qd + ":" + fKey(B), { arg: B, argPoly: B.n, q: qd });
+      var qd = Number(q.d);
+      // a monomial under the root: ᵠ√(c·a^{qk}·r) = a^k·ᵠ√(c·r) for odd q (odd roots are multiplicative over ℝ), |a|^k for
+      // even q, so ∛(x³) = x, ⁴√(x⁴y) = |x|·⁴√y
+      if (B.n.size === 1 && pIsConst(B.d) && qStr(pConstVal(B.d)) === "1") {
+        var mt0 = B.n.values().next().value;
+        if (qStr(mt0.c) === "1" && mt0.m.length === 1 && mt0.m[0][1] < qd && atoms[mt0.m[0][0]].kind === "var") {
+          var e0 = mt0.m[0][1], g0 = Number(bgcd(BigInt(e0), BigInt(qd)));
+          // (a^e)^{1/q} = |a|^{e/q} for even e (a^e ≥ 0), = a^{e/q} for odd e (then g is odd too, and the sign is kept)
+          if (g0 > 1) { var base0 = e0 % 2 ? fAtom(mt0.m[0][0]) : unary("abs", fAtom(mt0.m[0][0])); return fPowInt(powOf(fPowInt(base0, e0 / g0), fConst(Q(1, qd / g0))), Number(q.n)); }
+        }
+      }
+      if (B.n.size === 1 && pIsConst(B.d)) {
+        var mt = B.n.values().next().value, outM = fConst(Q(1)), restM = [], moved = false;
+        mt.m.forEach(function (pr) {
+          var kq = Math.floor(pr[1] / qd);
+          if (kq > 0 && (atoms[pr[0]].kind === "var" || atoms[pr[0]].kind === "pi")) {
+            moved = true;
+            outM = fMul(outM, qd % 2 ? fPowInt(fAtom(pr[0]), kq) : fPowInt(unary("abs", fAtom(pr[0])), kq));
+            if (pr[1] - kq * qd) restM.push([pr[0], pr[1] - kq * qd]);
+          } else restM.push(pr);
+        });
+        if (moved) {
+          var restF = fDiv(F(pAtom0Scaled(restM, mt.c)), F(B.d));
+          return fPowInt(fMul(outM, isOneF(restF) ? fConst(Q(1)) : powOf(restF, fConst(Q(1, qd)))), Number(q.n));
+        }
+      }
+      // √(x·y) = √x·√y, only when the step itself writes √ of all but one of the factors (see proveStep): wherever those
+      // are defined they are ≥ 0, and then √(xy) defined makes the last factor ≥ 0 too
+      if (qd === 2 && opts.sqrtSplit && opts.sqrtSplit[fKey(B)] && B.n.size === 1 && pIsConst(B.d)) {
+        var mt2 = B.n.values().next().value;
+        if (mt2.c.n > Z && mt2.m.length >= 2) {
+          var sgm = opts.sqrtSplit[fKey(B)], prodS = powOf(fConst(qDiv(mt2.c, pConstVal(B.d))), fConst(Q(1, 2)));
+          // √(x·y) = √(s₁x)·√(s₂y) with s₁s₂ = 1 (√(−x)·√(−y) when x, y ≤ 0)
+          mt2.m.forEach(function (pr) { var sg = (sgm && sgm[pr[0]]) || 1; prodS = fMul(prodS, powOf(fMul(fConst(Q(sg)), F(pAtom(pr[0], pr[1]))), fConst(Q(1, 2)))); });
+          return fPowInt(prodS, Number(q.n));
+        }
+      }
+      // several roots of the same base in one step (√x · ∛x): all as powers of one root of index L = lcm, so they combine.
+      // Sound: L is even only when an even root of B appears, and then B ≥ 0 wherever the step is defined
+      var Lr = opts.rootL && opts.rootL[fKey(B)];
+      if (Lr && Lr !== qd && Lr % qd === 0) {
+        var idL = atom("root", Lr + ":" + fKey(B), { arg: B, argPoly: B.n, q: Lr });
+        return fPowInt(fAtom(idL), Number(q.n) * (Lr / qd));
+      }
+      var id = qd === 2 ? atom("sqrt", fKey(B), { arg: B, argPoly: B.n }) : atom("root", qd + ":" + fKey(B), { arg: B, argPoly: B.n, q: qd });
       return fPowInt(fAtom(id), Number(q.n));
     }
+    function isOneF(f) { return fIsConst(f) && qStr(fConstVal(f)) === "1"; }
     function unary(name, A) {
       // the argument in reduced form first ((√2)² − 1 is 1, so ln of it is 0, not an opaque ln(1) atom)
       try { if (!fIsConst(A)) { var An0 = reduce(A.n), Ad0 = reduce(A.d); if (pIsConst(An0) && pIsConst(Ad0)) A = fDiv(F(An0), F(Ad0)); } } catch (eR) { }
@@ -18181,6 +18228,7 @@ function MAIN() {
       if (name === "dg" && A.length === 1) return fMul(build(A[0], env), fDiv(PIF(), fConst(Q(180))));
       if (/^(floor|ceil|round|sign)$/.test(name) && A.length === 1) {   // of a constant: decided exactly (interval away from the jumps)
         var aF = build(A[0], env);
+        if (name === "sign" && fHasAnyVar(aF) && !hasI(aF)) { notes.push({ kind: "sign", conds: [fStr(aF).replace(/\u00B7/g, "") + " ≠ 0"] }); return fDiv(aF, unary("abs", aF)); }
         if (fHasAnyVar(aF) || hasI(aF)) throw KErr(name + " of a variable", true);
         var IF = ivF(aF, {}, {}); if (!IF) throw KErr(name, true);
         var fn = name === "floor" ? Math.floor : name === "ceil" ? Math.ceil : name === "round" ? function (x) { return Math.floor(x + 0.5); } : Math.sign;
@@ -18351,6 +18399,11 @@ function MAIN() {
         case "acos": return fNeg(fDiv(deriv(a.arg, v), powOf(fSub(fConst(Q(1)), fMul(a.arg, a.arg)), fConst(Q(1, 2)))));
         case "atan": return fDiv(deriv(a.arg, v), fAdd(fConst(Q(1)), fMul(a.arg, a.arg)));
         case "kconst": case "i": case "cyc": return fConst(Q(0));
+        case "indef": {   // d/dv ∫ f dv = f; with respect to another letter in f it isn't worked out
+          if (a.v === v) return a.arg;
+          if (fHasVar(a.arg, v)) throw KErr("∂/∂" + v + " of an integral with " + v + " inside", true);
+          return fConst(Q(0));
+        }
         case "gpow": return fAdd(a.v === v ? fMul(fAtom(id), unary("log", a.base)) : fConst(Q(0)), fMul(fMul(fAtom(id), fAtom(a.varId)), fDiv(deriv(a.base, v), a.base)));
         case "cpow": if (a.v !== v) return fConst(Q(0)); if (!(a.b.n > Z)) throw KErr("d/d" + v + " of a negative base to a power", true); return fMul(fAtom(id), unary("log", fConst(a.b)));
       }
@@ -18509,6 +18562,12 @@ function MAIN() {
         var subT = Object.assign({}, env.sub || {}); delete subT[v];
         var tv = tableIntegral(bodyNode, v, aNode, bNode, Object.assign({}, env, { sub: subT }));
         if (tv) return tv;
+        // ∫ f dx in a step "up to a constant": only its derivative is needed, and that is f (fundamental theorem)
+        var bN = bNode; while (bN && bN.isParenthesisNode) bN = bN.content;
+        if (env.upToC && bN && bN.isSymbolNode && bN.name === v) {
+          var fB = build(bodyNode, env);
+          return fAtom(atom("indef", v + ":" + fKey(fB), { arg: fB, v: v }));
+        }
         throw KErr("no closed-form antiderivative", true);
       }
       var f = build(bodyNode, env), Fr = build(math.parse(Fs), env);
@@ -18619,6 +18678,7 @@ function MAIN() {
       if (a.kind === "cyc") return "ζ" + a.N;
       if (a.kind === "kconst") return a.tex.replace(/\\zeta/, "ζ").replace(/\\beta/, "β").replace(/\\Gamma\\left\(\\frac\{(\d+)\}\{(\d+)\}\\right\)/, "Γ($1/$2)");
       if (a.kind === "fact") return "(" + fStr(a.base) + ")!";
+      if (a.kind === "indef") return "∫(" + fStr(a.arg) + ")d" + a.v;
       return a.kind + "(" + (a.arg ? fStr(a.arg) : "?") + ")";
     }
     function pStr(p) {
@@ -18832,10 +18892,11 @@ function MAIN() {
       }
       collecting = false;
       atoms.length = 0; atomByKey = {}; GRID = null; NEST = null; POS = {};
+      if (opts.posKeys) opts.posKeys.forEach(function (k) { POS[k] = 1; });   // known ≥ 0 wherever the step is defined (a √ or ln of it is written)
     }
     function buildSide(sd, env) { return build(math.parse(sd.s), Object.assign({}, env, { bank: sd.bank })); }
     return {
-      prepare: prepare, buildSide: buildSide, limitSide: limitSide, fCancel: fCancel, substitute: substitute, build: build, fScale: function (f, n, d) { return fMul(f, fConst(Q(n, d))); }, mpGcd: mpGcd, mpFrom: mpFrom, mpDivExact: mpDivExact, isZero: isZero, fSub: fSub, deriv: deriv, ivF: ivF, fStr: fStr, notes: notes,
+      prepare: prepare, buildSide: buildSide, limitSide: limitSide, fCancel: fCancel, substitute: substitute, build: build, fScale: function (f, n, d) { return fMul(f, fConst(Q(n, d))); }, mpGcd: mpGcd, mpFrom: mpFrom, mpDivExact: mpDivExact, isZero: isZero, fSub: fSub, fKey: fKey, deriv: deriv, ivF: ivF, fStr: fStr, notes: notes,
       usedKinds: usedKinds, reduce: reduce, pStr: pStr, atoms: atoms, fTex: fTex, fHasAnyVar: fHasAnyVar, hasI: hasI, reIm: reIm, hasCyc: hasCyc, cycNonzero: cycNonzero,
       // L − R reduced numerator, as text, for showing what was proved
       diffNumerator: function (f) { return pStr(reduce(f.n)); }
@@ -29219,6 +29280,8 @@ function MAIN() {
     catch (e) { return /^hp: (non-finite|\/0)/.test(e && e.message || ""); }
     finally { HP.D = keep; }
   }
+  function pIsConstK(p) { return p.size === 0 || (p.size === 1 && p.has("")); }
+  function gcdN(a, b) { while (b) { var t = a % b; a = b; b = t; } return Math.abs(a); }
   function proveStep(L, R, opt) {
     // first a quick kernel that doesn't expand sin/cos of sums; only its "proved" is used (see trig), then the full one
     if (opt.decTol === null && !opt.upToC && !opt.noQuick) {
@@ -29261,6 +29324,36 @@ function MAIN() {
       } else {
         proved = K.isZero(d);
         if (proved) return { status: "proved", K: K, a: a, b: b };
+        // roots of one base with different indices (√x·∛x vs x^{5/6}): again, every root as a power of the lcm root
+        var rootL = {}, idx = {};
+        K.atoms.forEach(function (q) { if (q.kind === "sqrt" || q.kind === "root") { var kk = K.fKey(q.arg), qq = q.kind === "sqrt" ? 2 : q.q; (idx[kk] = idx[kk] || {})[qq] = 1; } });
+        Object.keys(idx).forEach(function (kk) { var qs = Object.keys(idx[kk]).map(Number); if (qs.length > 1) rootL[kk] = qs.reduce(function (l, q2) { return l / gcdN(l, q2) * q2; }, 1); });
+        // √ of a product next to √ of its factors (√(xy) vs √x·√y): split, when all factors but one have their own √ in the step
+        var sqSplit = {}, single = {};
+        K.atoms.forEach(function (q) { if (q.kind === "sqrt" && q.arg.n.size === 1 && pIsConstK(q.arg.d)) { var t = q.arg.n.values().next().value; if (t.m.length === 1 && t.m[0][1] === 1 && K.atoms[t.m[0][0]].kind === "var") { var sgS = t.c.n > BigInt(0) ? 1 : -1; if (single[t.m[0][0]] && single[t.m[0][0]] !== sgS) single[t.m[0][0]] = 2; else single[t.m[0][0]] = sgS; } } });   // √(c·x): x ≥ 0 (c > 0) or x ≤ 0 (c < 0) wherever it is defined
+        K.atoms.forEach(function (q) {
+          if (q.kind !== "sqrt" || q.arg.n.size !== 1 || !pIsConstK(q.arg.d)) return;
+          var t = q.arg.n.values().next().value; if (t.m.length < 2) return;
+          var miss = t.m.filter(function (pr) { return !(pr[1] === 1 && (single[pr[0]] === 1 || single[pr[0]] === -1)); });
+          if (miss.length > 1 || t.c.n <= BigInt(0)) return;
+          // the signs: each written factor's own, the missing one whatever makes the product ≥ 0
+          var sgn = {}, prodSg = 1;
+          t.m.forEach(function (pr) { if (miss.indexOf(pr) < 0) { sgn[pr[0]] = single[pr[0]]; prodSg *= single[pr[0]]; } });
+          miss.forEach(function (pr) { sgn[pr[0]] = pr[1] % 2 ? prodSg : 1; prodSg = 1; });
+          if (prodSg !== 1) return;   // an odd number of factors forced ≤ 0 and none left free: √ of a product that is ≤ 0
+          sqSplit[K.fKey(q.arg)] = sgn;
+        });
+        // |A| next to √A or ln A anywhere in the step: A ≥ 0 wherever the step is defined, so |A| = A (built in either order)
+        var posKeys = [], hasAbs = K.atoms.some(function (q) { return q.kind === "abs"; });
+        if (hasAbs) K.atoms.forEach(function (q) { if (q.kind === "sqrt" || q.kind === "ln" || (q.kind === "root" && q.q % 2 === 0)) posKeys.push(K.fKey(q.arg)); });
+        if (Object.keys(rootL).length || Object.keys(sqSplit).length || posKeys.length) {
+          try {
+            var K2 = makeProofKernel(math, { antideriv: casAntideriv, rootL: rootL, sqrtSplit: sqSplit, posKeys: posKeys }), env2 = { defs: opt.defs, upToC: false };
+            K2.prepare([L, R], env2);
+            var a2 = K2.buildSide(L, env2), b2 = K2.buildSide(R, env2);
+            if (K2.isZero(K2.fSub(a2, b2))) return { status: "proved", K: K2, a: a2, b: b2 };
+          } catch (eRL) { }
+        }
       }
       // not reduced to 0: look for an interval-certified counterexample among the test points
       var pts = opt.pts;
@@ -29471,20 +29564,24 @@ function MAIN() {
     var vals = sides.map(function (sd) { return pts.map(function (p) { return val(sd, p); }); });
     var steps = [], allOk = true, firstBad = -1;
     for (var i = 0; i + 1 < sides.length; i++) {
-      var A = vals[i], B = vals[i + 1], both = 0, bad = null, oneSided = 0, upToC = sides[i].indef || sides[i + 1].indef, off = null;
+      var A = vals[i], B = vals[i + 1], both = 0, bad = null, oneSided = 0, upToC = sides[i].indef || sides[i + 1].indef, off = null, lOnly = -1;
       // a plain decimal like 0.3333 is a rounded value: equal to within half its last digit
       var decTol = null;
       [sides[i], sides[i + 1]].forEach(function (sd) { var md = /^\s*-?\d+\.(\d+)\s*$/.exec(sd.lat); if (md) decTol = Math.max(decTol || 0, 0.5 * Math.pow(10, -md[1].length)); });
       for (var k2 = 0; k2 < pts.length; k2++) {
         var a = A[k2], b = B[k2];
         if (!fin(a) && !fin(b)) continue;
-        if (fin(a) !== fin(b)) { oneSided++; continue; }
+        if (fin(a) !== fin(b)) { oneSided++; if (fin(a) && lOnly < 0) lOnly = k2; continue; }
         both++;
         if (upToC && typeof a === "number" && typeof b === "number") {
           if (off === null) { off = a - b; continue; }
           if (Math.abs((a - b) - off) > 1e-7 * (1 + Math.abs(a) + Math.abs(b))) { bad = bad || { k: k2, a: a, b: b }; }
         } else if (decTol !== null && typeof a === "number" && typeof b === "number") { if (Math.abs(a - b) > decTol * (1 + 1e-9)) bad = bad || { k: k2, a: a, b: b }; }
-        else if (!sameV(a, b, 1e-8)) { bad = bad || { k: k2, a: a, b: b }; }
+        else if (!sameV(a, b, 1e-8)) {
+          // (√x)² at x < 0 evaluates through complex numbers to x; in real arithmetic it isn't defined
+          if (!stmtI && (sideUndefAt(sides[i].s, pts[k2]) || sideUndefAt(sides[i + 1].s, pts[k2]))) { both--; oneSided++; if (!sideUndefAt(sides[i].s, pts[k2]) && lOnly < 0) lOnly = k2; continue; }
+          bad = bad || { k: k2, a: a, b: b };
+        }
       }
       // a proof, not a test: the kernel reduces left − right to 0 exactly, or an interval computation certifies a counterexample
       var kdefs = {};
@@ -29517,6 +29614,16 @@ function MAIN() {
         { upToC: upToC, decTol: decTol, defs: kdefs, pts: bad ? [pts[bad.k]].concat(pts) : pts,
           okPt: (bad ? [true] : []).concat(pts.map(function (p0, k3) { return fin(A[k3]) && fin(B[k3]); })) });
       // proved, but the two sides were never both defined at a test value: possibly a vacuous identity (ln(−x) = ln x)
+      // no sample point had both sides defined: try every sign pattern of the variables before giving up (√(xy) = √(−x)·√(−y)
+      // needs x, y < 0 together)
+      if (!ind && pf.status === "proved" && !both && !upToC) {
+        var vl2 = free.filter(function (v) { return v !== "C"; });
+        if (vl2.length && vl2.length <= 4) for (var msk2 = 0; msk2 < (1 << vl2.length) && !both; msk2++) {
+          var pq = {}; free.forEach(function (v) { pq[v] = 0; }); vl2.forEach(function (v, j) { pq[v] = ((msk2 >> j) & 1 ? -1 : 1) * (0.73 + 0.64 * j); });
+          var la = val(sides[i], pq), lb = val(sides[i + 1], pq);
+          if (fin(la) && fin(lb) && !sideUndefAt(sides[i].s, pq) && !sideUndefAt(sides[i + 1].s, pq)) { both = 1; if (!sameV(la, lb, 1e-8)) bad = { k: 0, a: la, b: lb }; }
+        }
+      }
       if (!ind && pf.status === "proved" && !both && free.filter(function (v) { return v !== "C"; }).length) { pf = { status: "numeric", why: "the two sides were never both defined at a test value, so the identity may hold only vacuously", K: pf.K }; }
       if (ind) { bad = ind.bad ? { k: 0, a: NaN, b: NaN } : null; both = Math.max(both, 1); }
       var caveat = "", seenN = {}, vlist0 = free.filter(function (v) { return v !== "C"; });
@@ -29557,27 +29664,51 @@ function MAIN() {
       if (!ok) allOk = false;
       var vlist = free.filter(function (v) { return v !== "C"; });
       var atPt = function (k) { return vlist.length && pts[k] ? "at " + vlist.map(function (v) { return v + " = " + fmtNum(pts[k][v], 6); }).join(", ") + ": " : ""; };
+      // proved where both sides are defined, but the left side is also defined where the right isn't (ln x² → 2 ln x at
+      // x < 0): the step loses part of the left side, so it is not a valid step as written
+      // (defined in real arithmetic, exactly: e^{2 ln x} at x < 0 is not defined even though complex rounding gives x²)
+      // probed at the sample points and at every sign pattern of the variables (±0.73, ±1.37, …), so a domain lost only
+      // where several variables are negative together (ln(xy) → ln x + ln y) is found too
+      var domPt = null;
+      if (pf.status === "proved" && !upToC && !ind && vlist.length) {
+        var probe = pts.slice();
+        if (vlist.length <= 4) for (var msk = 0; msk < (1 << vlist.length); msk++) { var pp = {}; free.forEach(function (v, j) { pp[v] = pts[0][v]; }); vlist.forEach(function (v, j) { pp[v] = ((msk >> j) & 1 ? -1 : 1) * (0.73 + 0.64 * j); }); probe.push(pp); }
+        for (var k5 = 0; k5 < probe.length && !domPt; k5++) {
+          var lv = val(sides[i], probe[k5]);
+          if (fin(lv) && !sideUndefAt(sides[i].s, probe[k5]) && (sideUndefAt(sides[i + 1].s, probe[k5]) || !fin(val(sides[i + 1], probe[k5])))) domPt = { p: probe[k5], v: lv };
+        }
+      }
+      var dropDom = !!domPt;
       var how;
-      if (pf.status === "proved") how = (pf.rounded ? "proved: equal to the decimals shown" : "proved" + (pf.upToC ? ", up to a constant" : "") + (vlist.length && !caveat ? " for all real " + vlist.join(", ") : "")) + caveat;
+      if (dropDom) how = "equal only where both sides are defined: at " + vlist.map(function (v) { return v + " = " + fmtNum(domPt.p[v], 6); }).join(", ") + " the left side is " + fmtV(domPt.v) + " but the right side isn't defined, so this step loses part of the left side's domain";
+      else if (pf.status === "proved") how = (pf.rounded ? "proved: equal to the decimals shown" : "proved" + (pf.upToC ? ", up to a constant" : "") + (vlist.length && !caveat ? " for all real " + vlist.join(", ") : "")) + caveat;
       else if (pf.status === "refuted") how = "refuted: " + (vlist.length ? "at " + vlist.map(function (v) { return v + " = " + pf.pt[v]; }).join(", ") + ": " : "") + pf.why;
       else if (bad) how = "not equal (numerically): " + atPt(bad.k) + "left = " + fmtV(bad.a) + ", right = " + fmtV(bad.b) + (upToC ? " (they differ by more than a constant)" : "") + " · not certified: " + (pf.why || "");
       else if (pf.why && /diverges/.test(pf.why)) how = "false: " + pf.why.replace(/^.*?(the series diverges)/, "$1") + ", so the left side is not a number";
       else if (undecidedC) how = "not decided: the value couldn't be computed numerically, and not proved: " + (pf.why || "");
       else if (!both) how = "couldn't be evaluated (undefined at every test value)";
-      else how = "tested numerically only" + (free.length ? " (" + both + " test values" + (upToC ? ", up to a constant" : "") + ")" : "") + " · not proved: " + (pf.why || "") + (oneSided ? " · one side is undefined at " + oneSided + " of them" : "");
+      else how = "unverified: not proved (" + (pf.why || "outside what the prover handles") + ")" + (free.length ? "; the two sides only agree at " + both + " test values" + (upToC ? " up to a constant" : "") : "; the values agree numerically") + (oneSided ? " · one side is undefined at " + oneSided + " of them" : "");
       if (ind) how = ind.how;
-      steps.push({ i: i, ok: ok, how: how, st: pf.status, why: ind ? ind.why : stepWhy(pf, caveat) });
+      steps.push({ i: i, ok: ok, how: how, st: dropDom ? "domain" : pf.status, why: ind ? ind.why : stepWhy(pf, caveat) });
     }
     var lk = "L" + (Math.random() * 1e9 | 0);
     var nPro = steps.filter(function (st) { return st.st === "proved"; }).length;
     var html = "<div class=\"stepList\">" + steps.map(function (st) {
-      var cls = st.ok ? (st.st === "proved" ? "ok" : "num") : "bad", mark = st.ok ? (st.st === "proved" ? "✓" : "≈") : "✗";
-      return "<div class=\"stepRow " + cls + "\"><span class=\"stepMark\" title=\"" + (cls === "ok" ? "proved" : cls === "num" ? "tested numerically only" : st.st === "refuted" ? "refuted (certified)" : "not equal") + "\">" + mark + "</span>" +
+      var cls = st.ok ? (st.st === "proved" ? "ok" : st.st === "domain" ? "dom" : "num") : "bad", mark = st.ok ? (st.st === "proved" ? "✓" : st.st === "domain" ? "⚠" : "?") : "✗";
+      return "<div class=\"stepRow " + cls + "\"><span class=\"stepMark\" title=\"" + (cls === "ok" ? "proved" : cls === "dom" ? "equal only where both sides are defined: the step loses part of the domain" : cls === "num" ? "unverified: not proved, only tested at sample values" : st.st === "refuted" ? "refuted (certified)" : "not equal") + "\">" + mark + "</span>" +
         "<span data-tex=\"" + mqDisplayForm(sides[st.i].show).replace(/"/g, "&quot;") + "\"></span><span class=\"stepEq\">=</span><span data-tex=\"" + mqDisplayForm(sides[st.i + 1].show).replace(/"/g, "&quot;") + "\"></span>" +
         "<span class=\"stepHow\">" + escHtmlK(st.how) + "</span>" +
         (st.why && st.why.length ? "<span class=\"stepWhyBtn\" title=\"Show how this was checked\">why?</span><div class=\"stepWhy\" hidden><ul>" + st.why.map(function (w) { return "<li>" + escHtmlK(w) + "</li>"; }).join("") + "</ul></div>" : "") + "</div>";
     }).join("") + "</div>" +
-      "<div class=\"stepSum\">" + (allOk ? (nPro === steps.length ? (steps.length > 1 ? "All " + steps.length + " steps proved" : "Proved") : nPro + " of " + steps.length + " proved, the rest tested numerically" + (free.length ? " (" + free.join(", ") + " varied)" : "")) : "Step " + (firstBad + 1) + " is where it goes wrong") + "</div>";
+      "<div class=\"stepSum\">" + (function () {
+        if (!allOk) return "Step " + (firstBad + 1) + " is where it goes wrong";
+        var nDom = steps.filter(function (st) { return st.st === "domain"; }).length, nUn = steps.length - nPro - nDom, one = steps.length === 1;
+        if (nPro === steps.length) return one ? "Proved" : "All " + steps.length + " steps proved";
+        var parts = [];
+        if (nDom) parts.push(one ? "Holds only where both sides are defined" : nDom + " step" + (nDom > 1 ? "s hold" : " holds") + " only where both sides are defined");
+        if (nUn) parts.push(one ? "Unverified: not proved, only tested numerically" : nUn + " unverified (only tested numerically)");
+        return (one ? "" : nPro + " of " + steps.length + " proved · ") + parts.join(" · ");
+      })() + "</div>";
     return { html: html, allOk: allOk, uses: Array.from(uses) };
   }
 
@@ -35370,7 +35501,14 @@ function MAIN() {
           if (node.fn === "subtract") return fin(a[0].minus(a[1]));
           if (node.fn === "multiply") return fin(a[0].times(a[1]));
           if (node.fn === "divide") { if (a[1].isZero()) throw new Error("hp: /0"); return fin(a[0].div(a[1])); }
-          if (node.fn === "pow") return fin(a[0].pow(a[1]));
+          if (node.fn === "pow") {
+            // a negative base to p/q with q odd is the real odd root, (−8)^{1/3} = −2 (TriGraph's convention everywhere)
+            if (a[0].isNeg() && !a[1].isInteger()) {
+              var ef = a[1].toNumber();
+              for (var qd = 3; qd < 100; qd += 2) { var pn = Math.round(ef * qd); if (Math.abs(pn - ef * qd) < 1e-12 * qd) { var mag = fin(a[0].neg().pow(a[1])); return pn % 2 ? mag.neg() : mag; } }
+            }
+            return fin(a[0].pow(a[1]));
+          }
         }
         throw new Error("hp: op " + node.fn);
       }
@@ -44467,7 +44605,7 @@ function MAIN() {
       } finally { S.cart.rows.splice(S.cart.rows.indexOf(fakeT), 1); }
     });
     chk("mathquill", function () { return !!(window.MathQuill && MathQuill.getInterface); });
-    window.__S = S; window.__addRow = addRow; window.__ev = evalAt; window.__ms = makeScope; window.__dv = deepVars; window.__lb = liveBounds;
+    window.__S = S; window.__addRow = addRow; window.__ev = evalAt; window.__ms = makeScope; window.__dv = deepVars; window.__lb = liveBounds; window.__cs = checkSteps; window.__sp = stepChainParts;
     window.TRIGRAPH_SELFTEST = { ok: fails.length === 0, fails: fails, full: !!full, skipped: skipped };
     return window.TRIGRAPH_SELFTEST;
     if (fails.length) {
@@ -44717,6 +44855,10 @@ R[n3+1].slider.val=3;__lb("threed");
 ck("c → 3: v's range [0, 3]",R[n3+3].pdoms.v.t1===3);
 ck("c → 3: u's range ±√3",Math.abs(R[n3+4].pdoms.u.t1-Math.sqrt(3))<1e-9&&R[n3+4].pdoms.u.s1==="√(3)");
 var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SLIDERS/RANGES "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},2500);},9000);
+
+setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["\\ln\\left(x^{2}\\right)=2\\ln x","dom"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","dom"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"]];
+var lg=[],ok=true;C.forEach(function(c){var got="?",hw="";try{var r=__cs({},__sp("\\operatorname{check}\\left("+c[0]+"\\right)"));var d=document.createElement("div");d.innerHTML=r.html;var e=d.querySelector(".stepRow");hw=(d.querySelector(".stepHow")||{}).textContent||"";got=e.classList.contains("ok")?"ok":e.classList.contains("dom")?"dom":e.classList.contains("num")?"num":"bad";}catch(e){got="err";}var g=got===c[1];if(!g)ok=false;lg.push((g?"✓ ":"✗ ")+c[0].replace(/\\left|\\right|\\operatorname/g,"")+" → "+got+(g?"":" (expected "+c[1]+": "+hw.slice(0,160)+")"));});
+var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:520px;white-space:pre-wrap";d.textContent="STEP CHECKER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},15000);
 }catch(e){document.title="ERR "+e.message;}},7500);});
 </script></body>
 </html>
