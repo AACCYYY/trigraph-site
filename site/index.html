@@ -1111,7 +1111,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 13.9</span>
     </div>
   </header>
 
@@ -6478,7 +6478,7 @@ function MAIN() {
   // ---- evaluate AST numerically (for verification) ----
   function casEval(ast, env) {
     if (ast.t === "num") return fNum(ast.v);
-    if (ast.t === "sym") return env[ast.n];
+    if (ast.t === "sym") return env[ast.n] !== undefined ? env[ast.n] : ast.n === "pi" ? Math.PI : ast.n === "e" ? Math.E : env[ast.n];
     if (ast.t === "neg") return -casEval(ast.a, env);
     if (ast.t === "add") return casEval(ast.a, env) + casEval(ast.b, env);
     if (ast.t === "mul") return casEval(ast.a, env) * casEval(ast.b, env);
@@ -20089,7 +20089,7 @@ function MAIN() {
         var F = null; try { F = casAntideriv(body, v); } catch (eF0) { F = null; }
         if (F) {
           try {
-            var sF = { s: F, bank: [] }, sB = { s: body, bank: [] }, envF = { defs: {} };
+            var sF = { s: floorFree(F), bank: [] }, sB = { s: body, bank: [] }, envF = { defs: {} };
             K.prepare([sF, sB], envF);
             if (!K.isZero(K.fSub(K.deriv(K.buildSide(sF, envF), v), K.buildSide(sB, envF)))) F = null;
           } catch (eF1) { F = null; }
@@ -20847,7 +20847,7 @@ function MAIN() {
     function anti1(f, v) {
       var F = null;
       try { F = casAntideriv(f, v); } catch (e) { F = null; }
-      if (F) { var dF = deriv(F, v); if (dF && same(dF, f)) return F; }
+      if (F) { var dF = deriv(floorFree(F), v); if (dF && same(dF, f)) return F; }
       return tabAnti(f, v);
     }
     function terms(s) {
@@ -29993,6 +29993,12 @@ function MAIN() {
     var notes = ["Frobenius series at the regular singular point $x = " + (hasShift ? x0L : "0") + "$: indicial roots $" + brLat(r1) + (Nint === 0 ? "$ (double)" : "$, $" + brLat(r2) + "$")];
     return serFrobFinish(row, { c1: c1n, c2: c2n, r1: r1n, r2: r2n, k: kn, R: R, x0: brNum(X0), frob: true }, pc, ics, w, notes, y1L, y2L.replace(/y_\{1\}/, brZ(r1) ? y1L : "\\left(" + y1L + "\\right)"), hasShift ? x0L : "0");
   }
+  // for checking F′ = f: the step terms c·⌊(x + π)/(2π)⌋ that keep a tan(x/2) antiderivative continuous have derivative 0
+  // wherever they don't jump, and they jump exactly where the tan(x/2) part jumps the other way (extraInt's weierInt)
+  function floorFree(F) {
+    if (!/floor\(/.test(F)) return F;
+    try { return math.parse(F).transform(function (q) { return q.type === "FunctionNode" && q.fn && q.fn.name === "floor" ? new math.ConstantNode(0) : q; }).toString(); } catch (e) { return F; }
+  }
   function casAntideriv(body, v) {
 
       try {
@@ -30025,7 +30031,8 @@ function MAIN() {
     var fs = function (f) { f = fr(f); var n = Number(f.n) * f.s, d = Number(f.d); return d === 1 ? "(" + n + ")" : "(" + n + "/" + d + ")"; };
     var isZ = function (f) { return Number(fr(f).n) === 0; };
     function polyOf(q) {   // rational coefficients, ascending; null unless a polynomial / rational function in v alone
-      var r = math.rationalize(q, {}, true);
+      var r; try { r = math.rationalize(q, {}, true); } catch (eR) { return ratForm(q); }   // rationalize refuses (a/b)/(c/d) nests
+      if (r.variables.length !== 1 || r.variables[0] !== v) return null;
       if (r.variables.length !== 1 || r.variables[0] !== v) return null;
       var num = r.coefficients.map(function (c) { return fr(c); });
       var den = [fr(1)];
@@ -30033,6 +30040,33 @@ function MAIN() {
       return { n: num, d: den };
     }
     var trim = function (p) { p = p.slice(); while (p.length > 1 && isZ(p[p.length - 1])) p.pop(); return p; };
+    // N/D by walking the tree (+, −, ·, /, integer powers, rational constants, v): what rationalize does, for any nesting
+    function ratForm(q) {
+      var padd = function (a, b) { var c = []; for (var i = 0; i < Math.max(a.length, b.length); i++) c.push(math.add(a[i] || fr(0), b[i] || fr(0))); return trim(c); };
+      var neg = function (a) { return a.map(function (c) { return math.multiply(c, -1); }); };
+      var go = function (z) {
+        z = strip(z);
+        if (z.type === "ConstantNode") return { n: [fr(z.value)], d: [fr(1)] };
+        if (z.type === "SymbolNode") { if (z.name !== v) throw 0; return { n: [fr(0), fr(1)], d: [fr(1)] }; }
+        if (z.type === "OperatorNode") {
+          if (z.fn === "unaryMinus") { var u = go(z.args[0]); return { n: neg(u.n), d: u.d }; }
+          if (z.fn === "unaryPlus") return go(z.args[0]);
+          if (z.fn === "pow") {
+            var e = math.evaluate(z.args[1].toString()); if (!Number.isInteger(e) || Math.abs(e) > 40) throw 0;
+            var b = go(z.args[0]), r = { n: [fr(1)], d: [fr(1)] };
+            for (var i = 0; i < Math.abs(e); i++) r = { n: pmul(r.n, b.n), d: pmul(r.d, b.d) };
+            return e < 0 ? { n: r.d, d: r.n } : r;
+          }
+          var A = go(z.args[0]), B = go(z.args[1]);
+          if (z.fn === "add") return { n: padd(pmul(A.n, B.d), pmul(B.n, A.d)), d: pmul(A.d, B.d) };
+          if (z.fn === "subtract") return { n: padd(pmul(A.n, B.d), neg(pmul(B.n, A.d))), d: pmul(A.d, B.d) };
+          if (z.fn === "multiply") return { n: pmul(A.n, B.n), d: pmul(A.d, B.d) };
+          if (z.fn === "divide") return { n: pmul(A.n, B.d), d: pmul(A.d, B.n) };
+        }
+        throw 0;
+      };
+      try { var r = go(q); return { n: trim(r.n), d: trim(r.d) }; } catch (eF) { return null; }
+    }
     var pmul = function (a, b) { var c = []; for (var i = 0; i < a.length + b.length - 1; i++) c.push(fr(0)); a.forEach(function (x, i) { b.forEach(function (y, j) { c[i + j] = math.add(c[i + j], math.multiply(x, y)); }); }); return trim(c); };
     var pdiv = function (a, b) {   // quotient and remainder
       a = trim(a); b = trim(b); var q = [], r = a.slice(), db = b.length - 1;
@@ -30045,6 +30079,13 @@ function MAIN() {
     function ratInt() {
       var P = polyOf(node); if (!P) return null;
       var N = trim(P.n), D = trim(P.d);
+      // cancel the common factor first (tan(x/2) substitutions leave (1 + t²)ᵏ above and below)
+      if (D.length > 1 && N.length > 1 && !(N.length === 1 && isZ(N[0]))) {
+        var ga = N.slice(), gb = D.slice();
+        for (var it = 0; it < 40 && !(gb.length === 1 && isZ(gb[0])); it++) { var rr = pdiv(ga, gb).r; ga = gb; gb = trim(rr); }
+        ga = trim(ga);
+        if (ga.length > 1) { N = trim(pdiv(N, ga).q); D = trim(pdiv(D, ga).q); }
+      }
       if (D.length < 2) return null;
       var lead = D[D.length - 1]; D = D.map(function (c) { return math.divide(c, lead); }); N = N.map(function (c) { return math.divide(c, lead); });
       var out = [];
@@ -30116,12 +30157,17 @@ function MAIN() {
             if (k === 1 && Number(a2) < 0) {   // real irrational roots: (1/(2d))·ln|(u − d)/(u + d)|, d = √(p²/4 − s)
               var dd = "sqrt(" + fs(math.multiply(a2, -1)) + ")";
               if (!isZ(B)) out.push(fs(math.divide(B, 2)) + "*log(abs(" + qs + "))");
-              if (!isZ(Cp)) out.push(fs(Cp) + "/(2*" + dd + ")*log(abs((" + u + "-" + dd + ")/(" + u + "+" + dd + ")))");
+              // Cp/(2√m) written as (Cp/(2m))·√m
+              if (!isZ(Cp)) out.push(fs(math.divide(Cp, math.multiply(2, math.multiply(a2, -1)))) + "*" + dd + "*log(abs((" + u + "-" + dd + ")/(" + u + "+" + dd + ")))");
             } else if (k === 1) {
               if (!isZ(B)) out.push(fs(math.divide(B, 2)) + "*log(" + qs + ")");
-              // (C − Bp/2)·(2/√Δ)·arctan((2x + p)/√Δ), Δ = 4s − p²
-              var D4 = fs(math.multiply(a2, 4));
-              if (!isZ(Cp)) out.push(fs(math.multiply(Cp, 2)) + "/sqrt(" + D4 + ")*atan((2*" + X + "+" + fs(F.pp) + ")/sqrt(" + D4 + "))");
+              // (C − Bp/2)/√a · arctan((x + p/2)/√a), a = s − p²/4, with √a written k√m (√(4/3) = (2/3)√3)
+              var sqA = (function (f) {
+                f = fr(f); var n = Number(f.n), d = Number(f.d), pq = n * d, k = 1, m = pq;
+                for (var dd = 2; dd * dd <= m && dd < 10000; dd++) while (m % (dd * dd) === 0) { m /= dd * dd; k *= dd; }
+                var c = fr(k, d); return { c: c, m: m, s: m === 1 ? fs(c) : (math.equal(c, 1) ? "" : fs(c) + "*") + "sqrt(" + m + ")" };
+              })(a2);
+              if (!isZ(Cp)) out.push((sqA.m === 1 ? fs(math.divide(Cp, sqA.c)) : fs(math.divide(Cp, math.multiply(sqA.c, sqA.m))) + "*sqrt(" + sqA.m + ")") + "*atan(" + (isZ(hp) ? X : u) + "/(" + sqA.s + "))");
             } else {
               if (!isZ(B)) out.push("(-" + fs(math.divide(B, 2)) + "/" + qs + ")");
               if (!isZ(Cp)) out.push(fs(Cp) + "*(" + u + "/(2*" + fs(a2) + "*" + qs + ")+1/(2*" + fs(a2) + "*" + a + ")*atan(" + u + "/" + a + "))");
@@ -30188,7 +30234,84 @@ function MAIN() {
     try { res = ratInt(); } catch (e1) { res = null; }
     if (!res) try { res = trigPowInt(); } catch (e2) { res = null; }
     if (!res) try { res = sqrtQuadInt(); } catch (e3) { res = null; }
+    if (!res && v !== "zq_") try { res = expSubInt(); } catch (e4) { res = null; }
+    if (!res && v !== "zq_") try { res = weierInt(); } catch (e5) { res = null; }
     return res;
+    // rational in e^{kx} (exp, eˣ, sinh, cosh, tanh, coth, sech, csch with rational k): t = e^{gx}, g the gcd of the k's,
+    // dx = dt/(g t), a rational function of t, then t = e^{gx} back
+    function expSubInt() {
+      var ks = [], HYP = { sinh: 1, cosh: 1, tanh: 1, coth: 1, sech: 1, csch: 1 }, okE = true;
+      var kOf = function (arg) {   // arg = k·v, k rational, or null
+        try { var r = math.rationalize(arg, {}, true); if (r.variables.length !== 1 || r.variables[0] !== v || r.denominator || r.coefficients.length !== 2 || Number(r.coefficients[0]) !== 0) return null; var k = fr(r.coefficients[1]); return Number(k.n) ? k : null; } catch (eK) { return null; }
+      };
+      var isE = function (q) { q = strip(q); return q.type === "SymbolNode" && q.name === "e"; };
+      var scan = function (q) {
+        q = strip(q);
+        if (!hasV(q)) return;
+        if (q.type === "SymbolNode") { okE = false; return; }
+        if (q.type === "FunctionNode" && (q.fn.name === "exp" || HYP[q.fn.name]) && q.args.length === 1) { var k = kOf(q.args[0]); if (!k) { okE = false; return; } ks.push(q.fn.name === "exp" ? k : k); return; }
+        if (q.type === "OperatorNode" && q.fn === "pow" && isE(q.args[0])) { var k2 = kOf(q.args[1]); if (!k2) { okE = false; return; } ks.push(k2); return; }
+        if (q.type === "OperatorNode" && q.fn === "pow" && !hasV(q.args[1])) { var ex = math.evaluate(q.args[1].toString()); if (!Number.isInteger(ex)) { okE = false; return; } scan(q.args[0]); return; }
+        if (q.type === "OperatorNode" && ["add", "subtract", "multiply", "divide", "unaryMinus", "unaryPlus"].indexOf(q.fn) >= 0) { q.args.forEach(scan); return; }
+        okE = false;
+      };
+      scan(node);
+      if (!okE || !ks.length) return null;
+      var gN = 0, gD = 1;   // gcd of the rationals k = n/d: gcd(n)/lcm(d)
+      ks.forEach(function (k) { var n = Math.abs(Number(k.n)), d = Number(k.d); gN = gcdI(gN, n); gD = gD / gcdI(gD, d) * d; });
+      if (!gN || gD > 1000 || gN > 1000) return null;
+      var g = fr(gN, gD), T = "zq_";
+      var pw = function (k) { var m = Number(math.divide(k, g)); return "(" + T + ")^(" + m + ")"; };
+      var sub = node.transform(function (q) {
+        var z = strip(q);
+        if (z.type === "FunctionNode" && z.args.length === 1 && hasV(z)) {
+          var k = kOf(z.args[0]); if (!k) return q;
+          var P = pw(k), Mi = pw(math.multiply(k, -1)), nm = z.fn.name;
+          var str = nm === "exp" ? P : nm === "sinh" ? "((" + P + "-" + Mi + ")/2)" : nm === "cosh" ? "((" + P + "+" + Mi + ")/2)" : nm === "tanh" ? "((" + P + "-" + Mi + ")/(" + P + "+" + Mi + "))" : nm === "coth" ? "((" + P + "+" + Mi + ")/(" + P + "-" + Mi + "))" : nm === "sech" ? "(2/(" + P + "+" + Mi + "))" : nm === "csch" ? "(2/(" + P + "-" + Mi + "))" : null;
+          return str ? math.parse(str) : q;
+        }
+        if (z.type === "OperatorNode" && z.fn === "pow" && isE(z.args[0]) && hasV(z)) { var k2 = kOf(z.args[1]); return k2 ? math.parse(pw(k2)) : q; }
+        return q;
+      });
+      var body2 = "(" + sub.toString() + ")/(" + fs(g) + "*" + T + ")";
+      var F = extraInt(body2, T); if (!F) return null;
+      return F.split("log(abs(((" + T + ")-(0))))").join("(" + fs(g) + "*" + X + ")").split(T).join("exp(" + fs(g) + "*" + X + ")");
+    }
+    // rational in sin x, cos x (tan, cot, sec, csc too): t = tan(x/2), sin = 2t/(1 + t²), cos = (1 − t²)/(1 + t²),
+    // dx = 2dt/(1 + t²). F(t) jumps by J = F(−∞) − F(+∞) each time x passes an odd multiple of π (tan(x/2) runs off to
+    // ±∞ there); − J·⌊(x + π)/(2π)⌋ makes it continuous wherever f is
+    function weierInt() {
+      var okW = true, nT = 0;
+      var isX = function (q) { q = strip(q); return q.type === "SymbolNode" && q.name === v; };
+      var scan = function (q) {
+        q = strip(q);
+        if (!hasV(q)) return;
+        if (q.type === "SymbolNode") { okW = false; return; }
+        if (q.type === "FunctionNode" && /^(sin|cos|tan|cot|sec|csc)$/.test(q.fn.name) && q.args.length === 1 && isX(q.args[0])) { nT++; return; }
+        if (q.type === "OperatorNode" && q.fn === "pow" && !hasV(q.args[1])) { var ex = math.evaluate(q.args[1].toString()); if (!Number.isInteger(ex)) { okW = false; return; } scan(q.args[0]); return; }
+        if (q.type === "OperatorNode" && ["add", "subtract", "multiply", "divide", "unaryMinus", "unaryPlus"].indexOf(q.fn) >= 0) { q.args.forEach(scan); return; }
+        okW = false;
+      };
+      scan(node);
+      if (!okW || !nT) return null;
+      var T = "zq_", S = "(2*" + T + "/(1+" + T + "^2))", Cc = "((1-" + T + "^2)/(1+" + T + "^2))";
+      var MAP = { sin: S, cos: Cc, tan: "(" + S + "/" + Cc + ")", cot: "(" + Cc + "/" + S + ")", sec: "(1/" + Cc + ")", csc: "(1/" + S + ")" };
+      var sub = node.transform(function (q) { var z = strip(q); return z.type === "FunctionNode" && MAP[z.fn.name] && z.args.length === 1 && isX(z.args[0]) ? math.parse(MAP[z.fn.name]) : q; });
+      var body2 = "(" + sub.toString() + ")*2/(1+" + T + "^2)";
+      var F = extraInt(body2, T); if (!F) return null;
+      // arctan(tan(x/2)) with its steps is x/2 itself: those terms are written as x/2 and left out of the jump
+      var AT = "atan((" + T + ")/((1)))", F0 = F.split(AT).join("(0)");
+      var Fc = math.compile(F0), at = function (t) { var sc = {}; sc[T] = t; return Fc.evaluate(sc); };
+      var J = at(-1e15) - at(1e15);
+      if (!isFinite(J)) return null;
+      var back = F.split(AT).join("(" + X + "/2)").split(T).join("tan(" + X + "/2)");
+      if (Math.abs(J) < 1e-7) return back;
+      var r = J / Math.PI, Js = null;
+      for (var q = 1; q <= 60 && !Js; q++) { var p = Math.round(r * q); if (Math.abs(p / q - r) < 1e-8) Js = "(" + p + "/" + q + ")*pi"; }
+      for (var m = 2; m <= 60 && !Js; m++) { var rm = r * Math.sqrt(m); for (var q2 = 1; q2 <= 60 && !Js; q2++) { var p2 = Math.round(rm * q2); if (p2 && Math.abs(p2 / q2 - rm) < 1e-8) Js = "(" + p2 + "/" + q2 + ")*pi/sqrt(" + m + ")"; } }
+      if (!Js) return null;
+      return back + "-(" + Js + ")*floor((" + X + "+pi)/(2*pi))";
+    }
   }
 
   // true only when a side is certainly undefined over the reals at p (a logarithm or root of a negative number,
@@ -33649,7 +33772,7 @@ function MAIN() {
             try {
               var Fa = casAntideriv(body, mI[2]);
               if (Fa) {
-                var Kf = makeProofKernel(math, {}), sF = { s: Fa, bank: [] }, sB = { s: body, bank: [] }, envF = { defs: {} };
+                var Kf = makeProofKernel(math, {}), sF = { s: floorFree(Fa), bank: [] }, sB = { s: body, bank: [] }, envF = { defs: {} };
                 Kf.prepare([sF, sB], envF);
                 if (Kf.isZero(Kf.fSub(Kf.deriv(Kf.buildSide(sF, envF), mI[2]), Kf.buildSide(sB, envF)))) {
                   // the CAS writes ln as ln|·| itself: ln(abs(u)) → ln(u); √(p/q) of a rational as k√m/q
