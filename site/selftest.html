@@ -1112,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.4</span>
     </div>
   </header>
 
@@ -11342,7 +11342,7 @@ function MAIN() {
       if (r.kind === "def" && r.compiled) sc[r.def.name] = makeUserFn(r, sc);
     });
     rows.forEach(function (r) {   // y = …, z = …, a solved PDE: hidden functions their derivatives on other lines call
-      var al = r._dAlias; if (!al || r.err || !r.compiled) return;
+      var al = r._dAlias; if (!al || r.err || (!r.compiled && !al.num)) return;
       try { if (!al.c) al.c = math.compile(al.s); } catch (eAc) { return; }
       sc[al.name] = makeUserFn({ id: "al" + r.id, def: { name: al.name, params: al.params }, s: al.s, compiled: al.c, bank: r.bank || [] }, sc);
     });
@@ -12979,7 +12979,7 @@ function MAIN() {
   }
   function derivRewrite(L, defs, taken) {
     // a solved PDE's u on another line: u(x, 0.5), u(1, t), or u alone, call its solution
-    var pdeAl = defs.some(function (d) { return d.alias && /^(?:U_\{p|Y_\{o)/.test(d.alias); });
+    var pdeAl = defs.some(function (d) { return d.alias && /^(?:U_\{p|Y_\{[on])/.test(d.alias); });
     if (!L || !defs.length || (!pdeAl && !/'|\\prime|\\frac|_|\\partial|D|\\dot|\\ddot|\^\{\s*(?:\\left)?\(/.test(L))) return L;
     var aliasOf = {}; defs.forEach(function (d) { if (d.alias) aliasOf[d.name] = d.alias; });
     taken = taken || {};
@@ -13107,7 +13107,7 @@ function MAIN() {
           if (a && splitTopC(a.inner).length === P3.length) { out += aliasOf[n] + "\\left(" + a.inner + "\\right)"; i = a.end; continue; }
           if (!a) { out += aliasOf[n] + "\\left(" + P3.join(",") + "\\right)"; i += n.length; continue; }
         }
-        if (aliasOf[n] && /^Y_\{o/.test(aliasOf[n])) {   // a solved ODE's y called: y(x), y(2), y(x) + 1 (bare y stays the coordinate)
+        if (aliasOf[n] && /^Y_\{[on]/.test(aliasOf[n])) {   // a solved ODE's y called: y(x), y(2), y(x) + 1 (bare y stays the coordinate)
           a = readArgs(s, i + n.length);
           if (a && splitTopC(a.inner).length === P3.length) { out += aliasOf[n] + "\\left(" + a.inner + "\\right)"; i = a.end; continue; }
         }
@@ -13883,10 +13883,10 @@ function MAIN() {
           rowsM.forEach(function (r, k) {
             if (r === row) return;
             var nm = null, P0 = null, al = null;
-            if (r._dAlias && !r.err && r.compiled) { nm = r._dAlias.dep; P0 = r._dAlias.params; al = r._dAlias.latexName; }
+            if (r._dAlias && !r.err && (r.compiled || r._dAlias.num)) { nm = r._dAlias.dep; P0 = r._dAlias.params; al = r._dAlias.latexName; }
             // y = y(x)²: the left y is the coordinate, the called y(x) the solution — only when the line has no derivative of y
             // (y = y′ + x is an ODE for y itself)
-            var callOnlyL = nm && nm === lhsName && al && /^Y_\{o/.test(al) && !/'|\\prime|\\frac\{d|\\dot/.test(orig || "") && new RegExp("=[\\s\\S]*\\b" + nm + "\\s*(?:\\\\left)?\\(").test(orig || "");
+            var callOnlyL = nm && nm === lhsName && al && /^Y_\{[on]/.test(al) && !/'|\\prime|\\frac\{d|\\dot/.test(orig || "") && new RegExp("=[\\s\\S]*\\b" + nm + "\\s*(?:\\\\left)?\\(").test(orig || "");
             if (!nm || (nm === lhsName && !callOnlyL) || defs.some(function (d) { return d.name === nm && !d.alias && !d.near; })) return;
             var ex = defs.filter(function (d) { return d.name === nm; })[0], near = Math.abs(k - myIx);
             if (ex && ex.near !== undefined && ex.near <= near) return;
@@ -21314,15 +21314,23 @@ function MAIN() {
         if (!g) return null;
         var cv = ev(c, {}); if (!isFinite(cv) || !cv) return null;
         var fr; try { fr = M.fraction(cv); } catch (eFr) { return null; }
-        if (Math.abs(Number(fr.n) / Number(fr.d) * fr.s - cv) > 1e-9 || Number(fr.d) > 12) return null;
+        if (Math.abs(Number(fr.n) / Number(fr.d) * fr.s - cv) > 1e-9 || Number(fr.d) > 1000) return null;
         var u = strip(g.args[0]); if (u.isFunctionNode && u.fn.name === "abs") u = strip(u.args[0]);
         lg.push({ u: str(u), c: (yT[i].sg < 0 ? -1 : 1) * fr.s * Number(fr.n) / Number(fr.d), d: Number(fr.d) });
         L = L * lg[lg.length - 1].d / gcdN(L, lg[lg.length - 1].d);
       }
-      if (!lg.length || L > 12) return null;
+      if (!lg.length || L > 100000) return null;
       // Π_{n>0} uᵢ^{nᵢ} − K·Π_{n<0} uᵢ^{−nᵢ} = 0,  K = C·e^{−L·Q}
       var num = [], den = [];
       lg.forEach(function (t) { var n = Math.round(t.c * L); if (n > 0) num.push("(" + t.u + ")^" + n); else if (n < 0) den.push("(" + t.u + ")^" + (-n)); });
+      // the degree in y of Π uᵢ^{|nᵢ|} on each side: 4 and up has no usable formula (5 and up none in radicals at all)
+      var degOf = function (u) { for (var dg = 1; dg <= 3; dg++) { var ok = [0, 1, 2].every(function (t) { var m0 = {}; var a0 = ps0(); a0[y] = 1.3 + t; m0 = a0; var h = 0.37; var dd = function (z) { var mm = Object.assign({}, m0); mm[y] = z; return ev(u, mm); }; /* finite difference of order dg+1 is 0 */ var sum = 0; for (var k = 0; k <= dg + 1; k++) sum += (k % 2 ? -1 : 1) * binC(dg + 1, k) * dd(m0[y] + k * h); return Math.abs(sum) < 1e-7 * (1 + Math.abs(dd(m0[y]))); }); if (ok) return dg; } return 99; };
+      var ps0 = function () { var o = {}; Object.keys(syms(lg.map(function (t) { return t.u; }).join("+"))).forEach(function (k) { o[k] = 0.71 + k.length * 0.13; }); return o; };
+      var binC = function (n, k) { var r = 1; for (var i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; };
+      var dPos = 0, dNeg = 0;
+      lg.forEach(function (t) { var n = Math.round(t.c * L), dg = degOf(t.u); if (n > 0) dPos += n * dg; else dNeg += -n * dg; });
+if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg) };
+      if (L > 12) return null;
       var K = "(" + C + ")*exp(-(" + L + ")*(" + Q + "))";
       var Ey = "(" + (num.join("*") || "1") + ")-kq_*(" + (den.join("*") || "1") + ")";
       // degree ≤ 3 in y: coefficients from values at y = 0, ±1, 2, checked at y = 3, −2 (kq_ and the parameters random)
@@ -22073,7 +22081,8 @@ function MAIN() {
       if (r && !r.y && r.G) {
         SCOPE = scopeWithout(scope, [x, y, C]); SEED = 7;
         var ex2 = budgeted(function () { return explicitFromG(r.G, C, x, y, F); });
-        if (ex2) r = { y: ex2.y, alt: ex2.alt, pm: ex2.pm, how: r.how + ex2.how };
+if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
+        else if (ex2) r = { y: ex2.y, alt: ex2.alt, pm: ex2.pm, how: r.how + ex2.how };
       }
       return r;
     }
@@ -22513,6 +22522,29 @@ function MAIN() {
       row._odeAlt = sol.alt || null; row._odePM = sol.pm || null;
       deShowExplicit(row, mode, q, sol.y, consts, sol.how + (sol.series ? " (graphed with terms through x^" + sol.ord + ": accurate near 0)" : ""), scope, row.odeIC ? null : extra);
       return true;
+    }
+    // ln-sums that exponentiate to degree 4 or more in y: drawn numerically (Runge–Kutta from the condition, or from a
+    // starting value slider), with the implicit formula kept in the note
+    if (sol.G && sol.numericDeg && q.order === 1 && !SYS.busy) {
+      try {
+        var pN = sysParseRow(row.latex);
+        if (pN && pN.eqs.length === 1) {
+          pN = JSON.parse(JSON.stringify(pN)); pN.eqs[0].ind = q.ind;
+          var g1 = { rows: [row], parts: [{ row: row, p: pN, used: [] }], used: [], key: row.id + ":" + row.latex };
+          var R1 = sysSolve(g1, mode);
+          if (R1 && !R1.err) {
+            var Gl = DE.lat(sol.G) + "=" + cN[0];
+            row.err = null; row._sysKey = null;
+            sysApply(g1, R1, mode, row); row._sysKey = null;
+            if (!row.err) {
+              if (mode === "cart") sysNumAlias(row, R1, mode, q.dep);
+              row.odeNote = "exact solution only implicit: $" + Gl + "$ · solving it for $" + q.dep + "$ means a polynomial equation of $\\text{degree }" + sol.numericDeg + "$" +
+                (sol.numericDeg >= 5 ? " (no formula in radicals exists for that)" : " (its formula is too long to use)") + ", so $" + q.dep + "$ is computed numerically · " + (row.odeNote || "");
+              return true;
+            }
+          }
+        }
+      } catch (eNum) { }
     }
     if (sol.G) {
       var C = cN[0], sliders = sliderNames(mode, row);
@@ -25340,10 +25372,10 @@ function MAIN() {
       // ===== heat u_t = k u_xx =====
       if (!nz.__varcoef && T && keys === [ut, uxx].sort().join(",")) {
         var k = ratio(uxx, ut), kv = numv(k, pv0);
-        if (!P.conds.some(function (c) { return c.fixed === "t" && !c.d; })) return { general: true, lat: dep + "(x,t)=e^{" + E("-(" + k + ")*lambda^2*t") + "}\\left(A\\cos\\lambda x+B\\sin\\lambda x\\right)", how: "separated solutions, for any λ (complex λ allowed); an initial condition " + dep + "(x,0) = f(x) picks one solution" + (kv > 0 ? "" : " — with k ≤ 0 this is the backward heat equation, whose initial-value problem is ill-posed") };
+        if (!P.conds.some(function (c) { return c.fixed === "t" && !c.d; })) return { general: true, family: { expr: "exp(-(" + k + ")*lambda^2*t)*(A*cos(lambda*x)+B*sin(lambda*x))", names: ["lambda", "A", "B"], dflt: { lambda: "1", A: "1", B: "0" } }, lat: dep + "(x,t)=e^{" + E("-(" + k + ")*lambda^2*t") + "}\\left(A\\cos\\lambda x+B\\sin\\lambda x\\right)", how: "separated solutions, for any λ (complex λ allowed); an initial condition " + dep + "(x,0) = f(x) picks one solution" + (kv > 0 ? "" : " — with k ≤ 0 this is the backward heat equation, whose initial-value problem is ill-posed") };
         if (!(kv > 0)) return { err: "This is the backward heat equation (k = " + kv + " ≤ 0): it is ill-posed and has no stable solution" };
         var ic = P.conds.filter(function (c) { return c.fixed === "t" && !c.d; }), bcs = P.conds.filter(function (c) { return c.fixed === "x"; });
-        if (!ic.length) return { general: true, lat: dep + "(x,t)=e^{" + E("-(" + k + ")*lambda^2*t") + "}\\left(A\\cos\\lambda x+B\\sin\\lambda x\\right)", how: "the heat equation needs an initial condition " + dep + "(x,0) = f(x) (and end conditions) to have one solution; these are its separated solutions, for any λ", k: k };
+        if (!ic.length) return { general: true, family: { expr: "exp(-(" + k + ")*lambda^2*t)*(A*cos(lambda*x)+B*sin(lambda*x))", names: ["lambda", "A", "B"], dflt: { lambda: "1", A: "1", B: "0" } }, lat: dep + "(x,t)=e^{" + E("-(" + k + ")*lambda^2*t") + "}\\left(A\\cos\\lambda x+B\\sin\\lambda x\\right)", how: "the heat equation needs an initial condition " + dep + "(x,0) = f(x) (and end conditions) to have one solution; these are its separated solutions, for any λ", k: k };
         if (numv(ic[0].atS, pv0) !== 0) return { err: "Give the initial condition at t = 0" };
         var qH = hasSrc ? DE.simp("-(" + src + ")/(" + nz[ut] + ")") : "0";
         var bHE = bcs.map(function (b) { return { t: b.d === "x" ? "N" : "D", v: b.rhsS }; });
@@ -27953,6 +27985,31 @@ function MAIN() {
     row.odeWork = sol.work && sol.work.length > 1 ? sol.work : null;
     if (sol.general) {
       row.kind = "odeinfo"; row.odeNote = sol.how; row.vars = new Set();
+      // a family with free numbers (λ, A, B): drawn, and callable as u(x, t) on other lines, with those numbers as
+      // sliders (λ = 1, A = 1, B = 0 until sliders are added)
+      if (sol.family && !sol.expr) {
+        var fam = sol.family, slF = sliderNames(mode, row), tvF = sol.tv || "t", mT = {}; if (tvF !== "t") mT.t = tvF;
+        var exF = Object.keys(mT).length ? DE.sub(fam.expr, mT) : fam.expr;
+        // the equation's own letters (k in u_y = k·u_xx) are free numbers too, 1 until a slider is added
+        fam = Object.assign({}, fam, { names: fam.names.slice(), dflt: Object.assign({}, fam.dflt) });
+        try { math.parse(exF).traverse(function (n, pth, par) { if (n.isSymbolNode && !(par && par.isFunctionNode && par.fn === n) && !/^(x|y|t|pi|e|i)$/.test(n.name) && fam.names.indexOf(n.name) < 0) { fam.names.push(n.name); fam.dflt[n.name] = "1"; } }); } catch (eTr) { }
+        var missF = fam.names.filter(function (q) { return !slF.has(q); });
+        var subF = {}; missF.forEach(function (q) { subF[q] = fam.dflt[q]; });
+        var exD = missF.length ? DE.sub(exF, subF) : exF;
+        var freeTxt = missF.length ? "(graphed with " + missF.map(function (q) { return (q === "lambda" ? "λ" : q) + " = " + fam.dflt[q]; }).join(", ") + " — add slider" + (missF.length > 1 ? "s" : "") + " below to pick another member) " : "";
+        if (P.dep) row._dAlias = { dep: P.dep, params: ["x", tvF], latexName: "U_{p" + row.id + "}", name: "Up" + row.id, s: exD };
+        if (mode === "threed") { var m3F = {}; m3F[tvF] = "y"; row.s = tvF === "y" ? exD : DE.sub(exD, m3F); row.kind = "plot"; row.sub = "explicit"; row.vars = new Set(["x", "y"].concat(fam.names.filter(function (q) { return slF.has(q); }))); }
+        else if (tvF === "t") { var tGF = slF.has("t"); row.s = DE.sub(exD, { t: tGF ? "t" : "0.1" }); row.kind = "plot"; row.sub = "explicit"; row.vars = new Set(["x"].concat(tGF ? ["t"] : []).concat(fam.names.filter(function (q) { return slF.has(q); }))); if (!tGF) freeTxt += "(at t = 0.1 — add a slider for t to move in time) "; }
+        if (row.kind !== "odeinfo") {
+          try { row.compiled = math.compile(row.s); row.bank = []; } catch (eCF) { row.kind = "odeinfo"; }
+        }
+        row._odeFree = missF.concat(row.kind !== "odeinfo" && mode !== "threed" && tvF === "t" && !slF.has("t") ? ["t"] : []);
+        row._odeDefaults = Object.assign({ t: "0.1" }, fam.dflt);
+        if (!row._dAlias) row._dAlias = null;
+        if (row._dAlias && row.kind === "odeinfo") row.compiled = row.compiled || math.compile("0");   // the alias needs the row to count as solved
+        row.odeNote = freeTxt + sol.how;
+        return { ok: true };
+      }
       if (sol.expr) {   // a general solution with its arbitrary function(s) chosen: drawn so there's something to see
         var gtv = sol.tv || "y", ex = sol.expr, slG = sliderNames(mode, row);
         var bad = Object.keys((function () { var o = {}; try { math.parse(ex).traverse(function (n, pth, par) { if (n.isSymbolNode && !(par && par.isFunctionNode && par.fn === n) && !/^(x|y|t|pi|e|i)$/.test(n.name)) o[n.name] = 1; }); } catch (e) { } return o; })()).filter(function (q) { return !slG.has(q) && !(q in scope); });
@@ -28508,8 +28565,16 @@ function MAIN() {
     for (var i = 0; i < n; i++) {
       var row = [];
       for (var j = 0; j < n; j++) {
-        var a;
-        try { a = DE.simp(math.derivative(math.parse(B.F[i]), B.state[j].z).toString()); } catch (e) { return null; }
+        var a, raw;
+        try { raw = math.derivative(math.parse(B.F[i]), B.state[j].z).toString(); } catch (e) { return null; }
+        // a derivative that still depends on the unknowns (y⁵-type products) means non-linear: found from two sample
+        // points before the simplifier sees it (simplifying a big product's derivative can take minutes)
+        try {
+          var cR = math.compile(raw), vA = [];
+          [0.37, 1.91].forEach(function (zv) { var sc = Object.assign({}, makeScope("cart")); sc[B.ind] = 0.29; B.state.forEach(function (s0, k) { sc[s0.z] = zv + 0.13 * k; }); vA.push(rnum(cR.evaluate(sc))); });
+          if (isFinite(vA[0]) && isFinite(vA[1]) && Math.abs(vA[0] - vA[1]) > 1e-9 * (1 + Math.abs(vA[0]))) return null;
+        } catch (eL) { }
+        try { a = DE.simp(raw); } catch (e) { return null; }
         for (var k = 0; k < n; k++) if (!DE.isConstIn(a, B.state[k].z)) return null;
         if (!DE.isConstIn(a, B.ind)) constC = false;
         row.push(sysZero(a) ? "0" : a);
@@ -29195,6 +29260,28 @@ function MAIN() {
     try { syncRowUI(lead, mode); } catch (eSU) { }
   }
   // the solution for the letters' values: integrated from the start once, then extended as far as asked (both ways)
+  // a one-unknown numerical solution called on other lines, y(1) or y(x) + 1: the solver's trajectory as a function
+  // (integrated from the condition both ways as far as asked, like the 3D curves)
+  function sysNumAlias(row, R, mode, depLat) {
+    try {
+      var B = R.B; if (!B || B.deps.length !== 1) return;
+      var k0 = -1; B.state.forEach(function (s0, si) { if (s0.dep === 0 && s0.k === 0 && k0 < 0) k0 = si; }); if (k0 < 0) return;
+      var sl = Object.keys(B.params).filter(function (z) { return B.sliders.has(B.params[z].mj); }).map(function (z) { return B.params[z].mj; });
+      sl = sl.filter(function (v, i) { return sl.indexOf(v) === i; });
+      var base = makeScope(mode), fnScope = {}; Object.keys(base).forEach(function (k) { if (typeof base[k] === "function") fnScope[k] = base[k]; });
+      var T = { R: R, idx: [k0], sl: sl, fn: fnScope, key: null, ok: true }, id = SYS3.length; SYS3.push(T);
+      var dep = String(depLat || "").replace(/^\{|\}$/g, ""); if (!/^[A-Za-z]$/.test(dep)) return;
+      row._dAlias = { dep: dep, params: ["x"], latexName: "Y_{n" + row.id + "}", name: "Yn" + row.id, s: "sysTr(" + id + ",0,x" + (sl.length ? "," + sl.join(",") : "") + ")", num: true };
+      // other lines that call it are read again now
+      var reCall = new RegExp("(?:^|[^A-Za-z\\\\])" + dep + "\\s*(?:\\\\left)?\\(");
+      if (!parseRow0._inAl) {
+        parseRow0._inAl = true;
+        try { (S[mode].rows || []).forEach(function (r) { if (r !== row && r.kind !== "def" && !r.isOdeSolved && !r._sys && reCall.test(r.latex || "") && !/'|\\prime|\\frac\{d|\\dot/.test(r.latex || "")) { try { parseRow(r, mode, true); } catch (eRp) { } } }); }
+        finally { parseRow0._inAl = false; }
+        markDirty(mode, false);
+      }
+    } catch (eA) { }
+  }
   function sys3Env(T, vals) {
     var key = vals.join(","); if (T.key === key && T.env) return T.env;
     var R = T.R, sc = Object.assign({}, T.fn); T.sl.forEach(function (v, i) { sc[v] = vals[i]; });
@@ -29253,6 +29340,7 @@ function MAIN() {
       if (d) return "y";
       return "x";
     });
+    lat = lat.replace(/(\\[A-Za-z]+)\{\}(?=[A-Za-z])/g, "$1 ");   // \sin{}y (sysCanon's separator) → \sin y for the scalar parser
     var orig = row.latex;
     SYS.busy = row; row.latex = lat;
     try { parseRow0core(row, mode, true); } finally { row.latex = orig; SYS.busy = null; }
@@ -29265,6 +29353,7 @@ function MAIN() {
         var keepFI = row.kind === "odeinfo" && row.odeLatex ? row.odeLatex : null;
         row.err = null; row._sysKey = null;
         sysApply(g1, R1, mode, row); row._sysKey = null;
+        if (!row.err && mode === "cart") sysNumAlias(row, R1, mode, dep);
         if (keepFI) row.odeNote = "first integral: $" + sysLatFix(keepFI, { zLat: {}, ind: IV }, dep) + "$ · " + row.odeNote;
         return true;
       }
@@ -47186,6 +47275,9 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["y'=xy\\left(2-y\\right)","\\frac{2e^{x^{2}}C"],
 ["\\frac{dR}{dt}=R\\left(R-1\\right)\\left(R-3\\right),R\\left(0\\right)=2","\\left(4e^{6t} + 1\\right)^{3}"],
 ["\\frac{dV}{dt}=V\\left(1-V\\right)\\left(V-2\\right)","\\pm\\sqrt"],
+["y'=y\\left(y-1\\right)\\left(y-2\\right)\\left(y-3\\right)\\left(y-5\\right),y\\left(0\\right)=1.5","numerical"],
+["r_{t}=r_{xx}",""],
+["r\\left(x,1\\right)","",0.3514486537502156],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
 setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
