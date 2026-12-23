@@ -1112,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.6</span>
     </div>
   </header>
 
@@ -26873,7 +26873,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         var lam = function (sg) { return DE.simp("(-(" + B2 + ")/2" + (sg ? sg + "sqrt(((" + B2 + ")/2)^2-(" + A + ")*(" + C + "))" : "") + ")/(" + A + ")"); };
         if (D > 1e-14) { hom = "F(" + Yv + "+(" + lam("+") + ")*" + X + ")+G(" + Yv + "+(" + lam("-") + ")*" + X + ")"; kind = "hyperbolic"; how = "hyperbolic: two families of characteristics y + λx = const, λ the roots of Aλ² + Bλ + C = 0"; }
         else if (Math.abs(D) <= 1e-14) { hom = "F(" + Yv + "+(" + lam("") + ")*" + X + ")+" + X + "*G(" + Yv + "+(" + lam("") + ")*" + X + ")"; kind = "parabolic"; how = "parabolic: one double characteristic y + λx = const"; }
-        else { var re = DE.simp("-(" + B2 + ")/(2*(" + A + "))"), im = DE.simp("sqrt((" + A + ")*(" + C + ")-((" + B2 + ")/2)^2)/(" + A + ")"); hom = "F(" + Yv + "+(" + re + ")*" + X + "+i*(" + im + ")*" + X + ")+G(" + Yv + "+(" + re + ")*" + X + "-i*(" + im + ")*" + X + ")"; kind = "elliptic"; how = "elliptic: complex characteristics, so the solution is F(z) + G(z̄) with z = y + λx complex (for a real solution, the real part of an analytic function)"; }
+        else { var re = DE.simp("-(" + B2 + ")/(2*(" + A + "))"), im = DE.simp("sqrt((" + A + ")*(" + C + ")-((" + B2 + ")/2)^2)/(" + A + ")"); hom = "F(" + Yv + "+(" + re + ")*" + X + "+i*(" + im + ")*" + X + ")+G(" + Yv + "+(" + re + ")*" + X + "-i*(" + im + ")*" + X + ")"; kind = "elliptic"; var ellRe = "sin(" + Yv + "+(" + re + ")*" + X + ")*(exp((" + im + ")*" + X + ")+exp(-(" + im + ")*" + X + "))/2"; how = "elliptic: complex characteristics, so the solution is F(z) + G(z̄) with z = y + λx complex (for a real solution, the real part of an analytic function)"; }
       } else if (Math.abs(cv) > 1e-14) {
         hom = "F(" + X + ")+G(" + X + "-(" + B2 + ")/(" + C + ")*" + Yv + ")"; kind = "hyperbolic"; how = "hyperbolic (no u_xx): characteristics x = const and x − (B/C)y = const";
         if (Math.abs(bv) < 1e-14) { hom = "F(" + X + ")+" + Yv + "*G(" + X + ")"; how = "only u_yy: integrate twice in y"; kind = "parabolic"; }
@@ -26895,9 +26895,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       })(hom);
       homL = homL.replace(/\u0001|\u0002/g, "").replace(/\*/g, "").replace(/\+/g, "+");
       var lat = dep + "(" + X + "," + Yv + ")=" + (p !== "0" ? E(p) + "+" : "") + homL;
-      var plot = kind !== "elliptic" ? (p !== "0" ? "(" + p + ")+" : "") + hom.replace(/\bF\(/g, "sin(").replace(/\bG\(/g, "0*cos(") : null;
+      // elliptic: F of a complex argument; the real part of F = sin (a harmonic-type member, e.g. sin x cosh y for Laplace)
+      var plot = (p !== "0" ? "(" + p + ")+" : "") + (kind !== "elliptic" ? hom.replace(/\bF\(/g, "sin(").replace(/\bG\(/g, "0*cos(") : ellRe);   // Re sin(a + ib) = sin a · cosh b
       var wkG2 = null; try { wkG2 = wkGeneral2(A, B2, C, X, Yv, dep, kind, lat, p); } catch (eWk) { }
-      return { work: wkG2, general: true, lat: lat, how: how + "; F and G are any twice-differentiable functions" + (p !== "0" ? ", plus a particular solution for the source" : ""), expr: plot, exprNote: plot ? "(graphed with F(s) = sin s, G = 0)" : null, tv: Yv };
+      return { work: wkG2, general: true, lat: lat, how: how + "; F and G are any twice-differentiable functions" + (p !== "0" ? ", plus a particular solution for the source" : ""), expr: plot, exprNote: plot ? (kind === "elliptic" ? "(graphed with the real part of F(s) = sin s, G = 0)" : "(graphed with F(s) = sin s, G = 0)") : null, tv: Yv };
     }
     function firstSolve(P, nz, tv, paramNames, pv0, dep, mode) {
       var a = nz[dep + "x"] || "0", b = nz[dep + tv], d = nz[dep] || "0";
@@ -28067,8 +28068,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           else if (gtv === "t") { var tG = slG.has("t"); row.s = DE.sub(ex, { t: tG ? "t" : "0.1" }); row.kind = "plot"; row.sub = "explicit"; row.vars = new Set(["x"].concat(tG ? ["t"] : [])); row._odeFree = tG ? [] : ["t"]; row._odeDefaults = { t: "0.1" }; }
           else {   // u(x, y) in the 2D tab: level curves
             var cU = math.compile(ex), sc0 = Object.assign({}, scope), mn = Infinity, mx = -Infinity;
-            for (var i = 0; i <= 20; i++) for (var j = 0; j <= 20; j++) { sc0.x = -5 + i / 2; sc0.y = -5 + j / 2; var uv; try { uv = cU.evaluate(sc0); } catch (eU) { uv = NaN; } if (typeof uv === "number" && isFinite(uv)) { mn = Math.min(mn, uv); mx = Math.max(mx, uv); } }
-            if (mx > mn) { var dl = (mx - mn) / 12; row.s = "sin(pi*((" + ex + ")-(" + (mn + dl / 2) + "))/(" + dl + "))"; row.kind = "plot"; row.sub = "implicit"; row.vars = new Set(["x", "y"]); sol.exprNote = (sol.exprNote || "") + " level curves, spacing " + (+dl.toPrecision(3)); }
+            var vsL = []; for (var i = 0; i <= 20; i++) for (var j = 0; j <= 20; j++) { sc0.x = -5 + i / 2; sc0.y = -5 + j / 2; var uv; try { uv = rnum(cU.evaluate(sc0)); } catch (eU) { uv = NaN; } if (typeof uv === "number" && isFinite(uv) && Math.abs(uv) < 1e6) vsL.push(uv); }
+            vsL.sort(function (a, b) { return a - b; }); if (vsL.length > 10) { mn = vsL[Math.floor(vsL.length * 0.1)]; mx = vsL[Math.floor(vsL.length * 0.9)]; }   // the middle 80% sets the levels
+            if (mx > mn) { var dl = (mx - mn) / 12; row.s = "sin(pi*min(max(((" + ex + ")-(" + (mn + dl / 2) + "))/(" + dl + "),-0.25),11.75))"; row.kind = "plot"; row.sub = "implicit"; row.op = "="; row.vars = new Set(["x", "y"]); sol.exprNote = (sol.exprNote || "") + " level curves, spacing " + (+dl.toPrecision(3)); }
           }
           if (row.kind !== "odeinfo") { try { row.compiled = math.compile(row.s); } catch (eC) { row.kind = "odeinfo"; } }
           if (row.kind !== "odeinfo") row.odeNote = (sol.exprNote ? sol.exprNote + " " : "") + sol.how;
@@ -28095,7 +28097,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         if (!(mx > mn)) { row.kind = "odeinfo"; row.odeNote = freeNote + "✓ checked: the equation and the data on all four sides · " + sol.how + " · u is constant here; open the 3D tab to see it"; row.vars = new Set(); return { ok: true }; }
         var dl = (mx - mn) / 9, lo = mn + dl / 2, fmt = function (v) { return String(+v.toPrecision(4)); };
         row.s = "sin(pi*(" + uE.replace("pdeEval(", "pdeGrid(") + "-(" + lo + "))/(" + dl + "))";
-        row.kind = "plot"; row.sub = "implicit"; row.bank = []; row._clipBox = bx.slice();
+        row.kind = "plot"; row.sub = "implicit"; row.op = "="; row.bank = []; row._clipBox = bx.slice();
         row.vars = new Set(["x", "y"].concat(paramsUsed)); row._odeFree = freeN;
         row.odeNote = freeNote + "level curves u = " + fmt(lo) + ", " + fmt(lo + dl) + ", …, " + fmt(lo + 8 * dl) + " (spacing " + fmt(dl) + ") · ✓ checked: the equation and the data on all four sides · " + sol.how + " · the 3D tab shows the surface u(x, y)";
         row.compiled = math.compile(row.s);
@@ -47329,6 +47331,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["r\\left(x,1\\right)","",0.3514486537502156],
 ["a_{tt}=4a_{xx}",""],
 ["a\\left(x,1\\right)","",-0.24595959827574831],
+["b_{xx}+b_{yy}=0",""],
+["b\\left(x,1\\right)","",0.8796220289416354],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
 setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
