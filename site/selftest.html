@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><script>(function(){try{var f=function(){};Storage.prototype.setItem=f;Storage.prototype.removeItem=f;Storage.prototype.getItem=function(){return null};}catch(e){}})();</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>TriGraph — Graphing Calculator</title>
@@ -1111,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 12.9</span>
     </div>
   </header>
 
@@ -17649,6 +17650,7 @@ function MAIN() {
           if (fIsConst(A)) { var v = fConstVal(A); return fConst(v.n < Z ? qNeg(v) : v); }
           if (hasI(A)) { var zr = reIm(A); return powOf(fAdd(fMul(zr.re, zr.re), fMul(zr.im, zr.im)), fConst(Q(1, 2))); }   // |a + ib| = √(a² + b²)
           if (POS[fKey(A)]) return A;   // the statement has ln A or √A, so A ≥ 0 wherever it is defined
+          if (opts.absSigns && opts.absSigns[fKey(A)]) return opts.absSigns[fKey(A)] > 0 ? A : fNeg(A);   // a sign case of the split (see proveStep)
           if (fIsPoly(A) && A.n.size === 1) {   // |c·e^u·...| = |c|·e^u·... (exponentials are positive)
             var t1 = A.n.values().next().value;
             if (t1.m.every(function (q) { var ka = atoms[q[0]].kind; return ka === "exp" || ka === "pi" || ka === "kconst" && atoms[q[0]].val > 0 || q[1] % 2 === 0 || ka === "sqrt" || ka === "abs" || POS[fKey(F(pAtom(q[0])))]; })) {
@@ -29275,9 +29277,22 @@ function MAIN() {
   // ---- does a step lose domain? (the left side defined somewhere the right side isn't) ----
   // The real-arithmetic conditions of each side: ln A, log A → A > 0; √A and even roots → A ≥ 0; arcsin/arccos A → |A| ≤ 1;
   // a denominator or a negative power → ≠ 0. null when a side holds something these don't cover (an integral, a sum …).
-  function domConds(str) {
+  function domConds(str, defs) {
     var ineq = [], neq = [], bad = false, node;
     try { node = math.parse(str); } catch (e) { return null; }
+    if (defs) for (var dpass = 0; dpass < 4; dpass++) {
+      var again = false;
+      node = node.transform(function (q) {
+        // f(x) directly, or as ap(f, x) (how the parser writes a call of a row's function)
+        var fnm = q.isFunctionNode && q.fn ? (q.fn.name === "ap" && q.args.length === 2 && q.args[0].isSymbolNode ? q.args[0].name : q.args.length === 1 ? q.fn.name : null) : null;
+        if (fnm && defs[fnm]) {
+          again = true; var d = defs[fnm], arg = "(" + q.args[q.args.length - 1].toString() + ")";
+          return math.parse("(" + d.s.replace(new RegExp("\\b" + d.p + "\\b", "g"), arg) + ")");
+        }
+        return q;
+      });
+      if (!again) break;
+    }
     node.traverse(function (q) {
       if (q.isFunctionNode && q.fn) {
         var nm = q.fn.name, A = q.args;
@@ -29285,11 +29300,27 @@ function MAIN() {
         else if (/^(log|ln|log10|log2)$/.test(nm) && A.length >= 1) { ineq.push({ e: A[0].toString(), op: ">" }); if (A.length === 2) { ineq.push({ e: A[1].toString(), op: ">" }); neq.push("(" + A[1].toString() + ")-1"); } }
         else if (nm === "sqrt") ineq.push({ e: A[0].toString(), op: ">=" });
         else if (nm === "nthRoot" && A.length === 2 && A[1].isConstantNode && Number(A[1].value) % 2 === 0) ineq.push({ e: A[0].toString(), op: ">=" });
+        else if (nm === "acosh") ineq.push({ e: "(" + A[0].toString() + ")-1", op: ">=" });
+        else if (nm === "atanh") { ineq.push({ e: "1-(" + A[0].toString() + ")", op: ">" }); ineq.push({ e: "1+(" + A[0].toString() + ")", op: ">" }); }
+        else if (nm === "acoth") ineq.push({ e: "(" + A[0].toString() + ")^2-1", op: ">" });
+        else if (nm === "asec" || nm === "acsc") ineq.push({ e: "(" + A[0].toString() + ")^2-1", op: ">=" });
+        else if (nm === "asech") { ineq.push({ e: A[0].toString(), op: ">" }); ineq.push({ e: "1-(" + A[0].toString() + ")", op: ">=" }); }
+        else if (nm === "acsch" || nm === "coth" || nm === "csch") neq.push(A[0].toString());
         else if (nm === "tan" || nm === "sec") neq.push("cos(" + A[0].toString() + ")");
         else if (nm === "cot" || nm === "csc") neq.push("sin(" + A[0].toString() + ")");
         else if (nm === "asin" || nm === "acos") { ineq.push({ e: "1-(" + A[0].toString() + ")", op: ">=" }); ineq.push({ e: "1+(" + A[0].toString() + ")", op: ">=" }); }
       }
-      if (q.isOperatorNode && q.fn === "divide") neq.push(q.args[1].toString());
+      if (q.isOperatorNode && q.fn === "divide") {
+        // a denominator √A, |A|, Aᵏ, ∛A … is 0 exactly where A is: the bare A (often a polynomial, so its zeros come exact)
+        var dn = q.args[1];
+        for (var pe = 0; pe < 8; pe++) {
+          while (dn.isParenthesisNode) dn = dn.content;
+          if (dn.isFunctionNode && dn.fn && /^(sqrt|cbrt|abs|nthRoot)$/.test(dn.fn.name)) dn = dn.args[0];
+          else if (dn.isOperatorNode && dn.fn === "pow") { var pv = NaN; try { pv = Number(dn.args[1].evaluate()); } catch (eP) { } if (pv > 0) dn = dn.args[0]; else break; }
+          else break;
+        }
+        neq.push(dn.toString());
+      }
       if (q.isOperatorNode && q.fn === "pow") {
         var ex; try { var es = q.args[1].toString(); if (/[a-zA-Z_]/.test(es.replace(/\bpi\b/g, ""))) return; ex = Number(math.evaluate(es)); } catch (e2) { return; }
         if (!isFinite(ex)) return;
@@ -29299,8 +29330,8 @@ function MAIN() {
     });
     return bad ? null : { ineq: ineq, neq: neq };
   }
-  function domainLoss(Ls, Rs, vars, sc0, refPt) {
-    var dl = domConds(Ls), dr = domConds(Rs);
+  function domainLoss(Ls, Rs, vars, sc0, refPt, defs) {
+    var dl = domConds(Ls, defs), dr = domConds(Rs, defs);
     if (!dl || !dr || !vars.length) return null;
     var sc = Object.assign({}, sc0); vars.forEach(function (v) { delete sc[v]; });
     var leftOK = function (p) { var s2 = Object.assign({}, sc0, p); try { var v = math.evaluate(Ls, s2); var r = typeof v === "number" ? v : v && typeof v.re === "number" && Math.abs(v.im) < 1e-12 * (1 + Math.abs(v.re)) ? v.re : NaN; return isFinite(r) && !sideUndefAt(Ls, p) ? r : null; } catch (e) { return null; } };
@@ -29313,8 +29344,10 @@ function MAIN() {
     };
     var Rin = dr.ineq.filter(function (c) { return !dl.ineq.some(function (c2) { return c2.e === c.e && (c2.op === c.op || c2.op === ">"); }); });
     if (Rin.length) {
-      var start = {}; vars.forEach(function (v) { start[v] = { lo: -64, hi: 64 }; });
-      var Qb = [start], n = 0;
+      // the whole line in each variable: [−64, 64] and the two tails out to ±∞ (interval arithmetic handles infinite ends)
+      var pieces = [{ lo: -64, hi: 64 }, { lo: 64, hi: Infinity }, { lo: -Infinity, hi: -64 }], Qb = [];
+      (function mk(j, B) { if (j === vars.length) { Qb.push(B); return; } pieces.forEach(function (pc) { var B2 = Object.assign({}, B); B2[vars[j]] = pc; mk(j + 1, B2); }); })(0, {});
+      var n = 0;
       while (Qb.length && n < 3000) {
         var B = Qb.shift(); n++;
         var tL = 1; for (var i = 0; i < dl.ineq.length && tL; i++) tL = Math.min(tL, cmpI(dl.ineq[i], B));
@@ -29323,16 +29356,19 @@ function MAIN() {
         Rin.forEach(function (c) { var t = cmpI(c, B); if (t === 0) anyF = true; if (t !== 1) allT = false; });
         if (allT) continue;
         if (tL === 1 && anyF) {   // every point of B: left conditions hold, a right one fails; a point where the left is really defined
-          var mid = {}; vars.forEach(function (v) { mid[v] = (B[v].lo + B[v].hi) / 2; });
           for (var tr = 0; tr < 5; tr++) {
-            var pt = {}; vars.forEach(function (v, j) { pt[v] = +(B[v].lo + (B[v].hi - B[v].lo) * (0.5 + (tr ? (((tr * 37 + j * 11) % 9) - 4) / 10 : 0))).toPrecision(6); });
+            var pt = {}; vars.forEach(function (v, j) {
+              var I = B[v], f = 0.5 + (tr ? (((tr * 37 + j * 11) % 9) - 4) / 10 : 0);
+              pt[v] = isFinite(I.lo) && isFinite(I.hi) ? +(I.lo + (I.hi - I.lo) * f).toPrecision(6) : isFinite(I.lo) ? I.lo * (2 + tr) + 1 : isFinite(I.hi) ? I.hi * (2 + tr) - 1 : 0;
+            });
             var lv = leftOK(pt); if (lv !== null) return { p: pt, v: lv, how: "a condition of the right side fails there" };
           }
         }
-        var wq = vars[0]; vars.forEach(function (v) { if (B[v].hi - B[v].lo > B[wq].hi - B[wq].lo) wq = v; });
-        if (B[wq].hi - B[wq].lo < 1e-9) continue;
-        var m = (B[wq].lo + B[wq].hi) / 2, B1 = Object.assign({}, B), B2 = Object.assign({}, B);
-        B1[wq] = { lo: B[wq].lo, hi: m }; B2[wq] = { lo: m, hi: B[wq].hi }; Qb.push(B1, B2);
+        // split the widest finite side; an infinite side [64, ∞) is cut at 4× its finite end (out to ±1e12)
+        var wq = null, ww = -1; vars.forEach(function (v) { var I = B[v], w = isFinite(I.lo) && isFinite(I.hi) ? I.hi - I.lo : (Math.max(Math.abs(isFinite(I.lo) ? I.lo : 0), Math.abs(isFinite(I.hi) ? I.hi : 0)) < 1e12 ? 1e300 : -1); if (w > ww) { ww = w; wq = v; } });
+        if (wq === null || ww < 1e-9) continue;
+        var Iw = B[wq], m = isFinite(Iw.lo) && isFinite(Iw.hi) ? (Iw.lo + Iw.hi) / 2 : isFinite(Iw.lo) ? Iw.lo * 4 : Iw.hi * 4, B1 = Object.assign({}, B), B2 = Object.assign({}, B);
+        B1[wq] = { lo: Iw.lo, hi: m }; B2[wq] = { lo: m, hi: Iw.hi }; Qb.push(B1, B2);
       }
     }
     // 2. a denominator of the right side that is 0 where the left is defined: for a polynomial in one variable with rational
@@ -29353,30 +29389,61 @@ function MAIN() {
       var Dstr = dr.neq[di];
       if (dl.neq.indexOf(Dstr) >= 0) continue;
       var dv = vars.filter(function (v) { return new RegExp("\\b" + v + "\\b").test(Dstr); });
-      if (dv.length !== 1) continue;
+      if (!dv.length) continue;
+      // x − y ≠ 0: the other variables fixed at the reference point, rounded to exact decimals (0.7316), then one variable
+      var fixedP = {}, Dstr0 = Dstr;
+      var dShow = function (t) { try { return math.simplify(t, {}, { exactFractions: true }).toString().replace(/\s+/g, "").replace(/\*/g, "·").replace(/-/g, "−"); } catch (eS) { return t.replace(/\s+/g, ""); } };
+      if (dv.length > 1) {
+        dv.slice(1).forEach(function (v) { var x0 = refPt && typeof refPt[v] === "number" ? Math.round(refPt[v] * 1e4) / 1e4 : 0.73; fixedP[v] = x0; Dstr = Dstr.replace(new RegExp("\\b" + v + "\\b", "g"), "(" + x0 + ")"); });
+        refPt = Object.assign({}, refPt || {}, fixedP);
+      }
       var v1 = dv[0], Dp = polyOf(Dstr, v1);
       if (!Dp) {   // not a polynomial (sin x, eˣ − 2 …): zeros found numerically in [−10, 10], each recognised as an exact number
         // (p/q, p/q·π, √(p/q)) and confirmed to be a zero exactly by the kernel before it counts
         var fD; try { fD = math.compile(Dstr); } catch (eC) { continue; }
         var Dv = function (x) { var s2 = Object.assign({}, sc0, refPt || {}); s2[v1] = x; try { var r = fD.evaluate(s2); return typeof r === "number" ? r : NaN; } catch (e) { return NaN; } };
-        var cands = [], N = 4000, prev = Dv(-10), prevA = Math.abs(prev), prev2A = Infinity;
-        for (var j = 1; j <= N; j++) {
-          var x = -10 + 20 * j / N, y = Dv(x), ya = Math.abs(y);
-          if (isFinite(prev) && isFinite(y) && prev * y < 0) cands.push([x - 20 / N, x]);
-          else if (prevA < ya && prevA < prev2A && prevA < 1e-2) cands.push([x - 40 / N, x]);   // a touching zero (sin² x)
+        // [−10, 10] finely, then out to ±10⁴ on a log scale
+        var xs = []; for (var j0 = 0; j0 <= 4000; j0++) xs.push(-10 + 20 * j0 / 4000);
+        for (var j1 = 1; j1 <= 1200; j1++) { var lx = 10 * Math.pow(1000, j1 / 1200); xs.push(lx); xs.unshift(-lx); }
+        var cands = [], prev = Dv(xs[0]), prevA = Math.abs(prev), prev2A = Infinity;
+        for (var j = 1; j < xs.length; j++) {
+          var x = xs[j], y = Dv(x), ya = Math.abs(y);
+          if (isFinite(prev) && isFinite(y) && prev * y < 0) cands.push([xs[j - 1], x, true]);
+          else if (prevA < ya && prevA < prev2A && prevA < 1e-2) cands.push([xs[Math.max(0, j - 2)], x, false]);   // a touching zero (sin² x)
+          else if (!isFinite(prev) && isFinite(y) && ya < 1) cands.push([xs[j - 1], xs[Math.min(xs.length - 1, j + 1)], false]);   // the end of D's own domain (√(x − 100) at 100)
+          else if (isFinite(prev) && !isFinite(y) && prevA < 1) cands.push([xs[Math.max(0, j - 2)], x, false]);
           prev2A = prevA; prev = y; prevA = ya;
         }
+        cands.sort(function (p, q) { return Math.min(Math.abs(p[0]), Math.abs(p[1])) - Math.min(Math.abs(q[0]), Math.abs(q[1])); });   // nearest 0 first
         for (var ci = 0; ci < cands.length && ci < 40; ci++) {
           var a0 = cands[ci][0], b0 = cands[ci][1];
-          for (var it = 0; it < 80; it++) { var m1 = a0 + (b0 - a0) / 3, m2 = b0 - (b0 - a0) / 3; if (Math.abs(Dv(m1)) < Math.abs(Dv(m2))) b0 = m2; else a0 = m1; }
+          var DvA = function (x) { var y = Dv(x); return isFinite(y) ? Math.abs(y) : Infinity; };
+          for (var it = 0; it < 80; it++) { var m1 = a0 + (b0 - a0) / 3, m2 = b0 - (b0 - a0) / 3, f1 = DvA(m1), f2 = DvA(m2); if (f1 < f2 || f1 === f2 && f1 === Infinity && isFinite(Dv(b0)) === false) b0 = m2; else a0 = m1; }
           var xr = (a0 + b0) / 2, ex = null;
-          var rat = function (u, md) { for (var d = 1; d <= md; d++) { var nn = Math.round(u * d); if (Math.abs(nn / d - u) < 1e-9) return [nn, d]; } return null; };
+          var rat = function (u, md) { if (!isFinite(u) || Math.abs(u) > 1e6) return null; for (var d = 1; d <= md; d++) { var nn = Math.round(u * d); if (Math.abs(nn / d - u) < 1e-9) return [nn, d]; } return null; };
           var r1 = rat(xr, 24), r2 = rat(xr / Math.PI, 24), r3 = xr !== 0 ? rat(xr * xr, 24) : null, r4 = rat(Math.exp(xr), 24), exD = null;
           var fr = function (r) { return r[1] === 1 ? String(r[0]) : r[0] + "/" + r[1]; };
           if (r1) { ex = "(" + r1[0] + "/" + r1[1] + ")"; exD = fr(r1); }
           else if (r2) { ex = "(" + r2[0] + "/" + r2[1] + "*pi)"; exD = (r2[0] < 0 ? "−" : "") + (Math.abs(r2[0]) === 1 ? "" : Math.abs(r2[0])) + "π" + (r2[1] === 1 ? "" : "/" + r2[1]); }
           else if (r3) { ex = "(" + (xr < 0 ? "-" : "") + "sqrt(" + r3[0] + "/" + r3[1] + "))"; exD = (xr < 0 ? "−" : "") + "√" + (r3[1] === 1 ? r3[0] : "(" + fr(r3) + ")"); }
           else if (r4 && r4[0] > 0) { ex = "log(" + r4[0] + "/" + r4[1] + ")"; exD = "ln " + fr(r4); }
+          var exactZeroAt = function (e) { try { var sdz0 = { s: Dstr.replace(new RegExp("\\b" + v1 + "\\b", "g"), e), bank: [] }; K.prepare([sdz0], env); return K.isZero(K.buildSide(sdz0, env)); } catch (eZ0) { return false; } };
+          if (cands[ci][2] && (!ex || !exactZeroAt(ex))) {
+            // not a recognisable number: a sign change of a function defined (so continuous) on the whole bracket proves a zero
+            // in it (intermediate value theorem); the left side's conditions are checked on the whole bracket, so the left is
+            // defined at that zero, whichever it is
+            var lo0 = cands[ci][0], hi0 = cands[ci][1];
+            for (var bi = 0; bi < 60 && hi0 - lo0 > 1e-9 * (1 + Math.abs(lo0)); bi++) { var md = (lo0 + hi0) / 2, ym = Dv(md); if (!isFinite(ym)) break; if (Dv(lo0) * ym <= 0) hi0 = md; else lo0 = md; }
+            var Bb = {}; vars.forEach(function (v) { Bb[v] = v === v1 ? { lo: lo0, hi: hi0 } : { lo: (refPt || {})[v] !== undefined ? refPt[v] : 0.73, hi: (refPt || {})[v] !== undefined ? refPt[v] : 0.73 }; });
+            var sD = function (x) { var B3 = Object.assign({}, Bb); B3[v1] = { lo: x, hi: x }; var I = ivEval(math.parse(Dstr), B3, null, sc); return I && !I.empty ? (I.lo > 0 ? 1 : I.hi < 0 ? -1 : 0) : 0; };
+            var Iw0 = ivEval(math.parse(Dstr), Bb, null, sc);
+            if (sD(lo0) * sD(hi0) !== -1 || !Iw0 || Iw0.empty || !isFinite(Iw0.lo) || !isFinite(Iw0.hi)) continue;
+            if (dl.ineq.some(function (c) { return cmpI(c, Bb) !== 1; })) continue;
+            if (dl.neq.some(function (Ls4) { var I4 = ivEval(math.parse(Ls4), Bb, null, sc); return !I4 || I4.empty || !(I4.lo > 0 || I4.hi < 0); })) continue;
+            var pt4 = Object.assign({}, refPt || {}); pt4[v1] = (lo0 + hi0) / 2; vars.forEach(function (v) { if (pt4[v] === undefined) pt4[v] = 0.73; });
+            var lv4 = leftOK(pt4); if (lv4 === null) continue;
+            return { p: pt4, v: lv4, how: "the right side divides by 0 at a zero of " + dShow(Dstr0) + " proved to lie in [" + fmtNum(lo0, 10) + ", " + fmtNum(hi0, 10) + "]", approx: v1 };
+          }
           if (!ex) continue;
           var others = Object.keys(refPt || {}).filter(function (v) { return v !== v1 && new RegExp("\\b" + v + "\\b").test(Dstr); });
           if (others.length) continue;
@@ -29390,7 +29457,7 @@ function MAIN() {
           if (lz) continue;
           var lv3 = leftOK(pt3); if (lv3 === null) continue;
           var exS = exD;
-          return { p: pt3, v: lv3, how: "the right side divides by 0 there (" + Dstr.replace(/\s+/g, "").replace(/\*/g, "·") + " = 0)", exactS: { v: v1, s: exS } };
+          return { p: pt3, v: lv3, how: "the right side divides by 0 there (" + dShow(Dstr0) + " = 0)", exactS: { v: v1, s: exS } };
         }
         continue;
       }
@@ -29413,9 +29480,30 @@ function MAIN() {
         vars.forEach(function (v) { if (pt2[v] === undefined) pt2[v] = 0.73; });
         // the left's inequality conditions must hold on a neighbourhood (interval arithmetic) and its value be finite
         var Bx = {}; vars.forEach(function (v) { Bx[v] = v === v1 ? { lo: roots[ri] - 1e-9, hi: roots[ri] + 1e-9 } : { lo: pt2[v], hi: pt2[v] }; });
-        if (dl.ineq.some(function (c) { return cmpI(c, Bx) !== 1; })) continue;
-        var lv2 = leftOK(pt2); if (lv2 === null) continue;
-        return { p: pt2, v: lv2, how: "the right side divides by 0 there (" + Dstr.replace(/\s+/g, "").replace(/\*/g, "·") + " = 0)", exact: Math.abs(roots[ri] - Math.round(roots[ri])) < 1e-9 };
+        var exRoot = null;
+        if (dl.ineq.some(function (c) { return cmpI(c, Bx) !== 1; })) {
+          // at the edge of the left's domain (√(x − 100) and a denominator x − 100): a rational root, and each condition
+          // checked at exactly that number (> 0 or ≥ 0 by a point interval, = 0 by the kernel)
+          var rr = null; for (var dq = 1; dq <= 1000 && !rr; dq++) { var nq = Math.round(roots[ri] * dq); if (Math.abs(nq / dq - roots[ri]) < 1e-9 * (1 + Math.abs(roots[ri]))) rr = [nq, dq]; }
+          if (!rr || evalQ(Qp, PQ.q(BigInt(rr[0]), BigInt(rr[1]))).n !== BigInt(0)) continue;
+          var exs = "(" + rr[0] + "/" + rr[1] + ")", pv0 = rr[0] / rr[1];
+          var condAt = function (c) {
+            var eu = Math.abs(pv0) * 4e-16 + 1e-300;   // an interval round the float that holds the exact fraction
+            var Bp = {}; vars.forEach(function (v) { Bp[v] = v === v1 ? { lo: pv0 - eu, hi: pv0 + eu } : { lo: pt2[v], hi: pt2[v] }; });
+            var D = ivEval(math.parse(c.e), Bp, null, sc);
+            if (D && !D.empty && (c.op === ">" ? D.lo > 0 : D.lo >= 0)) return true;
+            if (c.op === ">") return false;
+            try { var sd5 = { s: c.e.replace(new RegExp("\\b" + v1 + "\\b", "g"), exs), bank: [] }; K.prepare([sd5], env); return K.isZero(K.buildSide(sd5, env)); } catch (e5) { return false; }
+          };
+          if (!dl.ineq.every(condAt)) continue;
+          exRoot = rr; pt2[v1] = pv0;
+        }
+        var lv2 = leftOK(pt2);
+        if (lv2 === null && exRoot) {   // the float next to 1/3 falls just outside √(3x − 1)'s domain; the exact point is inside (proved above)
+          [1, -1, 2, -2].some(function (k6) { var p6 = Object.assign({}, pt2); p6[v1] = pv0 * (1 + k6 * 2.3e-16) + (pv0 === 0 ? k6 * 1e-300 : 0); lv2 = leftOK(p6); return lv2 !== null; });
+        }
+        if (lv2 === null) continue;
+        return { p: pt2, v: lv2, how: "the right side divides by 0 there (" + dShow(Dstr0) + " = 0)", exact: Math.abs(roots[ri] - Math.round(roots[ri])) < 1e-9, exactS: exRoot && exRoot[1] !== 1 ? { v: v1, s: (exRoot[0] < 0 ? "−" : "") + Math.abs(exRoot[0]) + "/" + exRoot[1] } : undefined };
       }
     }
     return null;
@@ -29427,6 +29515,100 @@ function MAIN() {
     try { HP.D = DD; hpEval(math.parse(str), sc); return false; }
     catch (e) { return /^hp: (non-finite|\/0)/.test(e && e.message || ""); }
     finally { HP.D = keep; }
+  }
+  // proof that {every expression > 0} has no point in ℝᵏ: interval arithmetic on boxes ([−64, 64] and the tails to ±∞),
+  // a box dropped once some expression is ≤ 0 on all of it; false when not settled within 4000 boxes
+  // up to 8 test points where both sides are defined: a box on which every ≥ / > condition holds by interval arithmetic
+  // (boxes of [−64, 64]ᵏ and the tails to ±∞, best-first by size), points inside it where every ≠ 0 holds numerically
+  function domainPoints(strs, vars, sc0, defs) {
+    var ineq = [], neq = [];
+    for (var i = 0; i < strs.length; i++) { var d = domConds(strs[i], defs); if (!d) return []; ineq = ineq.concat(d.ineq); neq = neq.concat(d.neq); }
+    if (!vars.length) return [];
+    var sc = Object.assign({}, sc0); vars.forEach(function (v) { delete sc[v]; });
+    var nodes; try { nodes = ineq.map(function (c) { return { n: math.parse(c.e), op: c.op }; }); } catch (e) { return []; }
+    var st = function (B) {   // 1: all hold on B, 0: one fails on all of B, 0.5: undecided
+      var r = 1;
+      for (var j = 0; j < nodes.length; j++) {
+        var D = ivEval(nodes[j].n, B, null, sc);
+        if (!D || D.empty || isNaN(D.lo) || isNaN(D.hi)) { r = 0.5; continue; }
+        var ok = nodes[j].op === ">" ? D.lo > 0 : D.lo >= 0, no = nodes[j].op === ">" ? D.hi <= 0 : D.hi < 0;
+        if (no) return 0; if (!ok) r = 0.5;
+      }
+      return r;
+    };
+    var pieces = [{ lo: -64, hi: 64 }, { lo: 64, hi: Infinity }, { lo: -Infinity, hi: -64 }], Qb = [];
+    (function mk(j, B) { if (j === vars.length) { Qb.push(B); return; } pieces.forEach(function (pc) { var B2 = Object.assign({}, B); B2[vars[j]] = pc; mk(j + 1, B2); }); })(0, {});
+    var n = 0, found = null;
+    while (Qb.length && n++ < 3000) {
+      var B = Qb.shift(), r = st(B);
+      if (r === 0) continue;
+      if (r === 1) { found = B; break; }
+      var wq = null, ww = -1; vars.forEach(function (v) { var I = B[v], w = isFinite(I.lo) && isFinite(I.hi) ? I.hi - I.lo : (Math.max(Math.abs(isFinite(I.lo) ? I.lo : 0), Math.abs(isFinite(I.hi) ? I.hi : 0)) < 1e12 ? 1e300 : -1); if (w > ww) { ww = w; wq = v; } });
+      if (wq === null || ww < 1e-9) continue;
+      var Iw = B[wq], m = isFinite(Iw.lo) && isFinite(Iw.hi) ? (Iw.lo + Iw.hi) / 2 : isFinite(Iw.lo) ? Iw.lo * 4 : Iw.hi * 4, B1 = Object.assign({}, B), B2 = Object.assign({}, B);
+      B1[wq] = { lo: Iw.lo, hi: m }; B2[wq] = { lo: m, hi: Iw.hi }; Qb.push(B1, B2);
+    }
+    if (!found) return [];
+    var fx = neq.map(function (e) { try { return math.compile(e); } catch (eC) { return null; } }), out = [];
+    for (var k = 0; k < 40 && out.length < 8; k++) {
+      var p = {};
+      vars.forEach(function (v, j) {
+        var I = found[v], f = ((k * 0.618034 + j * 0.414214 + 0.1371) % 1) * 0.9 + 0.05;
+        p[v] = isFinite(I.lo) && isFinite(I.hi) ? I.lo + (I.hi - I.lo) * f : isFinite(I.lo) ? I.lo + 1 + 37 * f : I.hi - 1 - 37 * f;
+      });
+      var good = fx.every(function (c) { if (!c) return true; try { var y = c.evaluate(Object.assign({}, sc0, p)); return typeof y !== "number" || Math.abs(y) > 1e-9; } catch (eE) { return false; } });
+      if (good) out.push(p);
+    }
+    return out;
+  }
+  function strictRegionEmpty(exprs, vars) {
+    var nodes; try { nodes = exprs.map(function (e) { return math.parse(e); }); } catch (e) { return false; }
+    // one variable: the mean value theorem at a box end c, f(x) = f(c) + f′(ξ)(x − c), so f(c) ≤ 0 and f′ ≤ 0 on the box
+    // give f ≤ 0 on [c, c + h] (f′ ≥ 0 at the right end); f(c) = 0 is proved exactly by the kernel when the interval
+    // value at c straddles 0 (x and e^x − 1 both vanish at 0, which interval arithmetic alone can't separate)
+    var ders = null, zeroMemo = {};
+    if (vars.length === 1) try { ders = nodes.map(function (nd) { return math.derivative(nd, vars[0]); }); } catch (eD) { ders = null; }
+    var atEndNonPos = function (i, c) {
+      var Bc = {}; Bc[vars[0]] = { lo: c, hi: c };
+      var I = ivEval(nodes[i], Bc, null, {});
+      if (!I || I.empty) return false;
+      if (I.hi <= 0) return true;
+      if (I.lo > 0) return false;
+      var key = i + "@" + c;
+      if (!(key in zeroMemo)) {
+        zeroMemo[key] = false;
+        try {
+          var sub = { s: exprs[i].replace(new RegExp("\\b" + vars[0] + "\\b", "g"), "(" + String(c) + ")") }, Kz = makeProofKernel(math, { antideriv: casAntideriv }), envz = { defs: {}, upToC: false };
+          Kz.prepare([sub], envz); zeroMemo[key] = Kz.isZero(Kz.buildSide(sub, envz));
+        } catch (eZ) { }
+      }
+      return zeroMemo[key];
+    };
+    var mvtDead = function (B) {
+      if (!ders) return false;
+      var I = B[vars[0]];
+      for (var i = 0; i < nodes.length; i++) {
+        var D = ivEval(ders[i], B, null, {});
+        if (!D || D.empty) continue;
+        if (isFinite(I.lo) && D.hi <= 0 && atEndNonPos(i, I.lo)) return true;
+        if (isFinite(I.hi) && D.lo >= 0 && atEndNonPos(i, I.hi)) return true;
+      }
+      return false;
+    };
+    var sc = {}, pieces = [{ lo: -64, hi: 64 }, { lo: 64, hi: Infinity }, { lo: -Infinity, hi: -64 }], Qb = [];
+    (function mk(j, B) { if (j === vars.length) { Qb.push(B); return; } pieces.forEach(function (pc) { var B2 = Object.assign({}, B); B2[vars[j]] = pc; mk(j + 1, B2); }); })(0, {});
+    var n = 0;
+    while (Qb.length) {
+      if (++n > 4000) return false;
+      var B = Qb.pop(), dead = false;
+      for (var i = 0; i < nodes.length && !dead; i++) { var I = ivEval(nodes[i], B, null, sc); if (I && (I.empty || I.hi <= 0)) dead = true; }
+      if (dead || mvtDead(B)) continue;
+      var wq = null, ww = -1; vars.forEach(function (v) { var I = B[v], w = isFinite(I.lo) && isFinite(I.hi) ? I.hi - I.lo : (Math.max(Math.abs(isFinite(I.lo) ? I.lo : 0), Math.abs(isFinite(I.hi) ? I.hi : 0)) < 1e12 ? 1e300 : -1); if (w > ww) { ww = w; wq = v; } });
+      if (wq === null || ww < 1e-10) return false;
+      var Iw = B[wq], m = isFinite(Iw.lo) && isFinite(Iw.hi) ? (Iw.lo < 0 && Iw.hi > 0 ? 0 : (Iw.lo + Iw.hi) / 2) : isFinite(Iw.lo) ? Iw.lo * 4 : Iw.hi * 4;
+      var B1 = Object.assign({}, B), B2 = Object.assign({}, B); B1[wq] = { lo: Iw.lo, hi: m }; B2[wq] = { lo: m, hi: Iw.hi }; Qb.push(B1, B2);
+    }
+    return true;
   }
   function pIsConstK(p) { return p.size === 0 || (p.size === 1 && p.has("")); }
   function gcdN(a, b) { while (b) { var t = a % b; a = b; b = t; } return Math.abs(a); }
@@ -29494,6 +29676,27 @@ function MAIN() {
         // |A| next to √A or ln A anywhere in the step: A ≥ 0 wherever the step is defined, so |A| = A (built in either order)
         var posKeys = [], hasAbs = K.atoms.some(function (q) { return q.kind === "abs"; });
         if (hasAbs) K.atoms.forEach(function (q) { if (q.kind === "sqrt" || q.kind === "ln" || (q.kind === "root" && q.q % 2 === 0)) posKeys.push(K.fKey(q.arg)); });
+        // |A| left over (arcosh(cosh x) = |x| runs into |e^{2x} − 1|): split into the sign cases of every |A| (up to 3 of them).
+        // Each case either reduces to 0 with |A| = ±A, or its region {sᵢAᵢ > 0 for all i} is proved empty by interval
+        // arithmetic, so it has no interior; both sides being continuous where defined, equality on the cases with interior
+        // covers everywhere both are defined
+        var absA = K.atoms.filter(function (q) { return q.kind === "abs" && K.fHasAnyVar(q.arg); });
+        if (absA.length && absA.length <= 3) {
+          var allCases = true, vNames = K.atoms.filter(function (q) { return q.kind === "var" && q.name !== "C"; }).map(function (q) { return q.name; });
+          for (var cmask = 0; cmask < (1 << absA.length) && allCases; cmask++) {
+            var sgs = {}, condS = [];
+            absA.forEach(function (q, j) { var sg = (cmask >> j) & 1 ? -1 : 1; sgs[K.fKey(q.arg)] = sg; condS.push((sg < 0 ? "-(" : "(") + K.fStr(q.arg).replace(/\u00B7/g, "*").replace(/\u2212/g, "-") + ")"); });
+            var okCase = false;
+            try {
+              var K3 = makeProofKernel(math, { antideriv: casAntideriv, absSigns: sgs, rootL: rootL, sqrtSplit: sqSplit, posKeys: posKeys }), env3 = { defs: opt.defs, upToC: false };
+              K3.prepare([L, R], env3);
+              if (K3.isZero(K3.fSub(K3.buildSide(L, env3), K3.buildSide(R, env3)))) okCase = true;
+            } catch (eC3) { }
+            if (!okCase) okCase = strictRegionEmpty(condS, vNames);
+            if (!okCase) allCases = false;
+          }
+          if (allCases) return { status: "proved", K: K, a: a, b: b, cases: absA.length };
+        }
         if (Object.keys(rootL).length || Object.keys(sqSplit).length || posKeys.length) {
           try {
             var K2 = makeProofKernel(math, { antideriv: casAntideriv, rootL: rootL, sqrtSplit: sqSplit, posKeys: posKeys }), env2 = { defs: opt.defs, upToC: false };
@@ -29674,6 +29877,7 @@ function MAIN() {
         try { math.parse(str).traverse(function (q) { if (q.type === "FunctionNode" && q.fn && /^(factorial|combinations|permutations)$/.test(q.fn.name)) q.traverse(function (z) { if (z.type === "SymbolNode") intVars[z.name] = 1; }); }); } catch (eI) { }
       });
     });
+    var kdefsAll = {}; Object.keys(defs).forEach(function (nm) { if (!/nderiv|nint|nsum|nlim/.test(defs[nm].s)) kdefsAll[nm] = defs[nm]; });
     var seed = 12345;
     function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
     var pts = [];
@@ -29710,6 +29914,16 @@ function MAIN() {
     function fin(a) { return typeof a === "number" ? isFinite(a) : !!(a && a.vec && a.vec.every(isFinite)); }
     function fmtV(a) { return typeof a === "number" ? fmtNum(a, 8) : a && a.cplx ? fmtCplx({ re: a.vec[0], im: a.vec[1] }) : a && a.vec ? "\u27E8" + a.vec.map(function (q) { return fmtNum(q, 6); }).join(", ") + "\u27E9" : "undefined"; }
     var vals = sides.map(function (sd) { return pts.map(function (p) { return val(sd, p); }); });
+    // a step whose sides are defined at none of the test values (√(x − 100) needs x ≥ 100): test values from a box where
+    // every condition of both sides holds (interval arithmetic over the whole line, tails to ±∞ included)
+    for (var iD = 0; iD + 1 < sides.length; iD++) {
+      var anyBoth = pts.some(function (p, k3) { return fin(vals[iD][k3]) && fin(vals[iD + 1][k3]); });
+      if (anyBoth || !free.length || free.length > 3) continue;
+      var extra = domainPoints([sides[iD].s, sides[iD + 1].s], free.filter(function (v) { return v !== "C"; }), sc0, kdefsAll);
+      if (!extra.length) continue;
+      extra.forEach(function (p) { if (free.indexOf("C") >= 0) p.C = 0; pts.push(p); });
+      vals = sides.map(function (sd) { return pts.map(function (p) { return val(sd, p); }); });
+    }
     var steps = [], allOk = true, firstBad = -1;
     for (var i = 0; i + 1 < sides.length; i++) {
       var A = vals[i], B = vals[i + 1], both = 0, bad = null, oneSided = 0, upToC = sides[i].indef || sides[i + 1].indef, off = null, lOnly = -1;
@@ -29827,10 +30041,10 @@ function MAIN() {
         }
       }
       // not found by sampling: searched for exactly — a lost interval by interval arithmetic, a lost point by Sturm's theorem
-      if (!domPt && pf.status === "proved" && !upToC && !ind && vlist.length) { try { domPt = domainLoss(sides[i].s, sides[i + 1].s, vlist, sc0, pts[0]); } catch (eDL) { domPt = null; } }
+      if (!domPt && pf.status === "proved" && !upToC && !ind && vlist.length) { try { domPt = domainLoss(sides[i].s, sides[i + 1].s, vlist, sc0, pts[0], kdefs); } catch (eDL) { domPt = null; } }
       var dropDom = !!domPt;
       var how;
-      if (dropDom) how = "equal only where both sides are defined: at " + vlist.map(function (v) { return v + " = " + (domPt.exactS && domPt.exactS.v === v ? domPt.exactS.s : domPt.exact && v === Object.keys(domPt.p).filter(function (q) { return vlist.indexOf(q) >= 0; })[0] ? String(Math.round(domPt.p[v])) : fmtNum(domPt.p[v], 6)); }).join(", ") + " the left side is " + fmtV(domPt.v) + " but the right side isn't defined" + (domPt.how ? " (" + domPt.how + ")" : "") + ", so this step loses part of the left side's domain";
+      if (dropDom) how = "equal only where both sides are defined: at " + vlist.map(function (v) { return v + (domPt.approx === v ? " ≈ " + fmtNum(domPt.p[v], 8) : " = " + (domPt.exactS && domPt.exactS.v === v ? domPt.exactS.s : domPt.exact && v === Object.keys(domPt.p).filter(function (q) { return vlist.indexOf(q) >= 0; })[0] ? String(Math.round(domPt.p[v])) : fmtNum(domPt.p[v], 6))); }).join(", ") + " the left side is " + fmtV(domPt.v) + " but the right side isn't defined" + (domPt.how ? " (" + domPt.how + ")" : "") + ", so this step loses part of the left side's domain";
       else if (pf.status === "proved") how = (pf.rounded ? "proved: equal to the decimals shown" : "proved" + (pf.upToC ? ", up to a constant" : "") + (vlist.length && !caveat ? " for all real " + vlist.join(", ") : "")) + caveat;
       else if (pf.status === "refuted") how = "refuted: " + (vlist.length ? "at " + vlist.map(function (v) { return v + " = " + pf.pt[v]; }).join(", ") + ": " : "") + pf.why;
       else if (bad) how = "not equal (numerically): " + atPt(bad.k) + "left = " + fmtV(bad.a) + ", right = " + fmtV(bad.b) + (upToC ? " (they differ by more than a constant)" : "") + " · not certified: " + (pf.why || "");
@@ -45009,7 +45223,7 @@ ck("c → 3: v's range [0, 3]",R[n3+3].pdoms.v.t1===3);
 ck("c → 3: u's range ±√3",Math.abs(R[n3+4].pdoms.u.t1-Math.sqrt(3))<1e-9&&R[n3+4].pdoms.u.s1==="√(3)");
 var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SLIDERS/RANGES "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},2500);},9000);
 
-setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["\\ln\\left(x^{2}\\right)=2\\ln x","dom"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","dom"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"],["x+1=\\frac{x^{2}-1}{x-1}","dom"],["\\cos x=\\frac{\\sin\\left(2x\\right)}{2\\sin x}","dom"],["x=\\frac{x\\sqrt{\\left(x-3\\right)^{2}-0.000001}}{\\sqrt{\\left(x-3\\right)^{2}-0.000001}}","dom"]];
+setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["1=\\frac{x-\\cos x}{x-\\cos x}","dom"],["\\sqrt{3x-1}=\\frac{3x-1}{\\sqrt{3x-1}}","dom"],["\\left|e^{x}-1\\right|=\\left(e^{x}-1\\right)\\operatorname{sign}\\left(x\\right)","ok"],["\\operatorname{arccosh}\\left(\\cosh x\\right)=\\left|x\\right|","ok"],["1=\\frac{x-\\cos x-100}{x-\\cos x-100}","dom"],["\\ln\\left(x^{2}\\right)=2\\ln x","dom"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","dom"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"],["x+1=\\frac{x^{2}-1}{x-1}","dom"],["\\cos x=\\frac{\\sin\\left(2x\\right)}{2\\sin x}","dom"],["x=\\frac{x\\sqrt{\\left(x-3\\right)^{2}-0.000001}}{\\sqrt{\\left(x-3\\right)^{2}-0.000001}}","dom"]];
 var lg=[],ok=true;C.forEach(function(c){var got="?",hw="";try{var r=__cs({},__sp("\\operatorname{check}\\left("+c[0]+"\\right)"));var d=document.createElement("div");d.innerHTML=r.html;var e=d.querySelector(".stepRow");hw=(d.querySelector(".stepHow")||{}).textContent||"";got=e.classList.contains("ok")?"ok":e.classList.contains("dom")?"dom":e.classList.contains("num")?"num":"bad";}catch(e){got="err";}var g=got===c[1];if(!g)ok=false;lg.push((g?"✓ ":"✗ ")+c[0].replace(/\\left|\\right|\\operatorname/g,"")+" → "+got+(g?"":" (expected "+c[1]+": "+hw.slice(0,160)+")"));});
 var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:520px;white-space:pre-wrap";d.textContent="STEP CHECKER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},15000);
 }catch(e){document.title="ERR "+e.message;}},7500);});
