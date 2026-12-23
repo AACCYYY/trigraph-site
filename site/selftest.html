@@ -1112,7 +1112,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 14.8</span>
     </div>
   </header>
 
@@ -11323,8 +11323,10 @@ function MAIN() {
       });
     }
     var rows = S[mode].rows, regIdx = 0;
+    sc.lvppu_ = 62;
     if (mode === "cart" && S.cart.view && P.cart && P.cart.W) {   // width, height: the visible graph in graph units
       var vw0 = S.cart.view; sc.width = P.cart.W / (vw0.ppux || vw0.ppu); sc.height = (P.cart.H || 0) / (vw0.ppuy || vw0.ppux || vw0.ppu);
+      sc.lvppu_ = Math.min(vw0.ppux || vw0.ppu || 62, vw0.ppuy || vw0.ppux || vw0.ppu || 62);   // pixels per unit, for level curves (levelCurvesExpr)
     }
     SEQ.defs = {}; SEQ.memo = {}; SEQ.depth = 0; SEQ.base = sc;
     rows.forEach(function (r) {
@@ -11685,14 +11687,15 @@ function MAIN() {
   }
   // a row can run in the worker if it (and every row it might read) compiled from plain source
   // 12 level curves u = lo, lo + dl, … as the zeros of one function sin(πq), q = (u − lo)/dl held between −¼ and 11¾
-  // (no extra curves where u is huge). Where neighbouring levels would be closer than 1/12 of a unit (|∇q| > 12,
+  // (no extra curves where u is huge). Where neighbouring levels would be closer than 3 pixels (|∇q| > ppu/3,
   // e.g. e^{−y}cos x far down, where all of them crowd onto x = ±π/2) the function is undefined, so the plot leaves a
   // clean gap instead of curves it can't separate. ∇q by central differences, so u may call other lines' functions.
   function levelCurvesExpr(u, lo, dl) {
     var at = function (dx, dy) { return "(" + DE.sub(u, { x: "(x+(" + dx + "))", y: "(y+(" + dy + "))" }) + ")"; }, h = 1e-3;
     var q = "(((" + u + ")-(" + lo + "))/(" + dl + "))";
     var gx = "((" + at(h, 0) + "-" + at(-h, 0) + ")/(" + (2 * h) + "*(" + dl + ")))", gy = "((" + at(0, h) + "-" + at(0, -h) + ")/(" + (2 * h) + "*(" + dl + ")))";
-    return "sin(pi*min(max(" + q + ",-0.25),11.75))+0/max(sign(144-(" + gx + ")^2-(" + gy + ")^2),0)";
+    // neighbours at least 3 pixels apart at the current zoom: |∇q| ≤ (pixels per unit)/3 (lvppu_ comes from the view)
+    return "sin(pi*min(max(" + q + ",-0.25),11.75))+0/max(sign((lvppu_/3)^2-(" + gx + ")^2-(" + gy + ")^2),0)";
   }
   function evwCan(mode, row) {
     if (EVW.ok === false || !window.Worker) return false;
@@ -13955,7 +13958,7 @@ function MAIN() {
             var dl2 = (mx2 - mn2) / 12, fm2 = function (v) { return String(+v.toPrecision(3)); };
             // exactly 12 levels: outside them the phase is held at a quarter period, so no extra curves pile up where u is huge
             row.s = levelCurvesExpr(uE2, mn2 + dl2 / 2, dl2); row.compiled = math.compile(row.s);
-            row.odeNote = "level curves of " + (orig || "u").replace(/\\left|\\right/g, "") + " (u = " + fm2(mn2 + dl2 / 2) + ", " + fm2(mn2 + 1.5 * dl2) + ", … every " + fm2(dl2) + ") · left out where neighbours come closer than 1/12 apart · the 3D tab draws it as a surface";
+            row.odeNote = "level curves of " + (orig || "u").replace(/\\left|\\right/g, "") + " (u = " + fm2(mn2 + dl2 / 2) + ", " + fm2(mn2 + 1.5 * dl2) + ", … every " + fm2(dl2) + ") · left out where neighbours come closer than 3 pixels (zoom in for more) · the 3D tab draws it as a surface";
           }
         } catch (eLv) { }
       }
@@ -28080,7 +28083,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
             var cU = math.compile(ex), sc0 = Object.assign({}, scope), mn = Infinity, mx = -Infinity;
             var vsL = []; for (var i = 0; i <= 20; i++) for (var j = 0; j <= 20; j++) { sc0.x = -5 + i / 2; sc0.y = -5 + j / 2; var uv; try { uv = rnum(cU.evaluate(sc0)); } catch (eU) { uv = NaN; } if (typeof uv === "number" && isFinite(uv) && Math.abs(uv) < 1e6) vsL.push(uv); }
             vsL.sort(function (a, b) { return a - b; }); if (vsL.length > 10) { mn = vsL[Math.floor(vsL.length * 0.1)]; mx = vsL[Math.floor(vsL.length * 0.9)]; }   // the middle 80% sets the levels
-            if (mx > mn) { var dl = (mx - mn) / 12; row.s = levelCurvesExpr(ex, mn + dl / 2, dl); row.kind = "plot"; row.sub = "implicit"; row.op = "="; row.vars = new Set(["x", "y"]); sol.exprNote = (sol.exprNote || "") + " level curves, spacing " + (+dl.toPrecision(3)) + " (left out where neighbours come closer than 1/12 apart — the 3D tab shows those parts)"; }
+            if (mx > mn) { var dl = (mx - mn) / 12; row.s = levelCurvesExpr(ex, mn + dl / 2, dl); row.kind = "plot"; row.sub = "implicit"; row.op = "="; row.vars = new Set(["x", "y"]); sol.exprNote = (sol.exprNote || "") + " level curves, spacing " + (+dl.toPrecision(3)) + " (left out where neighbours come closer than 3 pixels — zoom in for more, or see the 3D tab)"; }
           }
           if (row.kind !== "odeinfo") { try { row.compiled = math.compile(row.s); } catch (eC) { row.kind = "odeinfo"; } }
           if (row.kind !== "odeinfo") row.odeNote = (sol.exprNote ? sol.exprNote + " " : "") + sol.how;
