@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.7</span>
     </div>
   </header>
 
@@ -1378,7 +1378,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     det: "mdet", inv: "minv", transpose: "mtrans", trace: "mtrace", solve: "msolve",
     field: "vfield", histogram: "nhist", boxplot: "nbox",
     normaldist: "ndist", tdist: "tdistf", binomialdist: "bindist", poissondist: "podist", uniformdist: "unidist",
-    ttest: "ttestf", ittest: "ittestf", random: "mrandom", vector: "vvector",
+    ttest: "ttestf", ittest: "ittestf", random: "mrandom", vector: "vvector", frame: "sframe",
     join: "ljoin", unique: "lunique", count: "lcount",
     chisqdist: "chidist", geodist: "geodist2", discretedist: "discdist", ztest: "ztestf", zproptest: "zproptestf", chisqtest: "chisqtestf", chisqgof: "chisqgoff",
     intersection: "gintersect", parallel: "gparallel", perpendicular: "gperp2", anglebisector: "gbisect", directedangle: "gdirangle", glider: "gglider",
@@ -1403,7 +1403,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     ellipticK: "mellipticK", ellipticE: "mellipticE",
     siegeltheta: "msiegeltheta", jacobitheta: "mjacobitheta", hardyz: "mhardyz"
   };
-  var MULTI = { invNorm: 1, invnorm: 1, pdv: 1, min: 1, max: 1, mod: 1, log: 1, round: 1, gcd: 1, lcm: 1, nCr: 1, nPr: 1, choose: 1, nroot: 1, dot: 1, cross: 1, comp: 1, angle: 1, proj: 1,
+  var MULTI = { frame: 1, invNorm: 1, invnorm: 1, pdv: 1, min: 1, max: 1, mod: 1, log: 1, round: 1, gcd: 1, lcm: 1, nCr: 1, nPr: 1, choose: 1, nroot: 1, dot: 1, cross: 1, comp: 1, angle: 1, proj: 1,
     vgrad: 1, vdiv: 1, vcurl: 1, vlap: 1,
     normalpdf: 1, normalcdf: 1, binompdf: 1, binomcdf: 1, poissonpdf: 1, poissoncdf: 1,
     uniformpdf: 1, exppdf: 1, solve: 1, Beta: 1, dirac: 1, besselj: 1, bessely: 1, besseli: 1, besselk: 1, legendre: 1, chebyshev: 1, hermite: 1, jacobitheta: 1,
@@ -7850,6 +7850,28 @@ function MAIN() {
   // a result involving a point is a point (A + B, 2A, midpoint): Desmos semantics
   function keepPt(r, a, b) { if (r && r.isVec && ((a && a.isPt) || (b && b.isPt))) r.isPt = true; return r; }
   // vector(A, B): the arrow from A to B (drawn starting at A)
+  // frame(S, a, b): the tangent frame of a surface at the point S(a, b), drawn there —
+  // ∂S/∂u, ∂S/∂v and the normal ∂S/∂u × ∂S/∂v. S(u, v) gives a point (any parametrised or rotated surface),
+  // or S(x, y) gives a height (the surface z = S(x, y)). An optional 4th argument scales the arrows.
+  function h_sframe(F, a, b, k) {
+    if (typeof F !== "function") throw new Error("frame needs the surface as a function, e.g. S(u, v) = (u, v, u\u00B2 \u2212 v\u00B2), then frame(S, a, b)");
+    a = rnum(a); b = rnum(b); k = k === undefined ? 1 : rnum(k);
+    if (!isFinite(a) || !isFinite(b) || !isFinite(k)) throw new Error("frame: a, b should be numbers");
+    var pt = function (u, v) {
+      var q = F(u, v);
+      if (q && q.isMatrix) q = q.toArray();
+      if (Array.isArray(q) && q.length === 3) q = { isVec: true, v: q };
+      if (isVec(q) && q.v.length === 3) return q.v.map(rnum);
+      var z = rnum(q); if (isFinite(z)) return [u, v, z];
+      throw new Error("frame: S(u, v) should give a point (x, y, z) or a height");
+    };
+    var P0 = pt(a, b), ha = 1e-5 * (1 + Math.abs(a)), hb = 1e-5 * (1 + Math.abs(b));
+    var pa = pt(a + ha, b), ma = pt(a - ha, b), pb = pt(a, b + hb), mb = pt(a, b - hb);
+    var Su = pa.map(function (z, i) { return (z - ma[i]) / (2 * ha); }), Sv = pb.map(function (z, i) { return (z - mb[i]) / (2 * hb); });
+    var N = [Su[1] * Sv[2] - Su[2] * Sv[1], Su[2] * Sv[0] - Su[0] * Sv[2], Su[0] * Sv[1] - Su[1] * Sv[0]];
+    if (![].concat(P0, Su, Sv).every(isFinite)) throw new Error("frame: the surface isn't defined (or smooth) at that point");
+    return [Su, Sv, N].map(function (d) { var r = VEC(d.map(function (z) { return z * k; })); r.tail = P0.slice(); return r; });
+  }
   function h_vvector(A, B) {
     // lists of points: one arrow per entry (paired up; a single point is shared), e.g. a tangent field drawn on a surface
     if (A && A.isMatrix && !isMat(A)) A = A.toArray(); if (B && B.isMatrix && !isMat(B)) B = B.toArray();
@@ -11195,7 +11217,7 @@ function MAIN() {
     if (!p || !q) throw new Error("midpoint takes two points");
     return PTV([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
   }
-  math.import({ ndist: h_ndist, tdistf: h_tdist, bindist: h_bindist, podist: h_podist, unidist: h_unidist,
+  math.import({ sframe: h_sframe, ndist: h_ndist, tdistf: h_tdist, bindist: h_bindist, podist: h_podist, unidist: h_unidist,
                 dmem: h_dmem, ttestf: h_ttest, ittestf: h_ittest, mrandom: h_mrandom,
                 polygonf: h_polygon, vdistance: h_distance, gsegment: h_gsegment, gline: h_gline, gray: h_gray, gcircle: h_gcircle, garc: h_garc, glineint: h_lineint, gflux: h_flux, glineintb: h_lineintb, casSimplify: function (u) { return u; }, casExpand: function (u) { return u; }, casFactor: function (u) { return u; }, casApart: function (u) { return u; }, ninvn: h_ninvn, gdblint: h_dblint, gdblintr: h_dblintr, atv: function (idx, v, a) { var o = {}; o[v] = a; return bankEval(idx, o); }, compose: function (f, g) { return function () { return h_ap(f, h_ap.apply(null, [g].concat([].slice.call(arguments)))); }; }, vmidpoint: h_midpoint, ptv: h_pt, vvector: h_vvector,
                 chidist: h_chidist, geodist2: h_geodist, discdist: h_discdist, ztestf: h_ztest, zproptestf: h_zproptest, chisqtestf: h_chisqtest, chisqgoff: h_chisqgof,
@@ -11253,7 +11275,7 @@ function MAIN() {
   (function () {
     var AGG = { mean: 1, median: 1, std: 1, sum: 1, len: 1, sort: 1, min: 1, max: 1, gcd: 1, lcm: 1, nhist: 1, nbox: 1,
       lvar: 1, lvarp: 1, lstdp: 1, lcov: 1, lcovp: 1, lcorr: 1, lspear: 1, lmad: 1, lquart: 1, lquant: 1, lstats: 1,
-      ttestf: 1, ittestf: 1, mrandom: 1, polygonf: 1, gsegment: 1, gline: 1, gray: 1, gcircle: 1, garc: 1, glineint: 1, gflux: 1, glineintb: 1, gdblint: 1, gdblintr: 1, compose: 1, atv: 1, vdistance: 1, vmidpoint: 1, vvector: 1, ljoin: 1, lunique: 1, lcount: 1,
+      ttestf: 1, ittestf: 1, mrandom: 1, sframe: 1, polygonf: 1, gsegment: 1, gline: 1, gray: 1, gcircle: 1, garc: 1, glineint: 1, gflux: 1, glineintb: 1, gdblint: 1, gdblintr: 1, compose: 1, atv: 1, vdistance: 1, vmidpoint: 1, vvector: 1, ljoin: 1, lunique: 1, lcount: 1,
       ndist: 1, tdistf: 1, bindist: 1, podist: 1, unidist: 1, mdet: 1, minv: 1, mtrans: 1, mtrace: 1, msolve: 1, mrref: 1, mrank: 1,
       mnull: 1, meig: 1, meigv: 1, mid: 1, mtransT: 1, vfield: 1, vdot: 1, vcross: 1, vnorm: 1, vunit: 1, vangle: 1, vproj: 1, compx: 1, compy: 1, compz: 1,
       comp: 1, grad3: 1, div3: 1, curl3: 1, lap3: 1, contfrac: 1, convergent: 1, primefactors: 1,
@@ -14923,7 +14945,7 @@ function MAIN() {
             }
             else if (res.sub === "explicit" && !res.eq) {
               var probed = null;
-              if (/vec[23]\(|\b(ldotplot|gvertices|gintersect|gglider|gcenter)\(/.test((res.bank || []).concat([res.s]).join("|")) ||
+              if (/vec[23]\(|\b(ldotplot|gvertices|gintersect|gglider|gcenter|sframe|vvector)\(/.test((res.bank || []).concat([res.s]).join("|")) ||
                   (function () {
                     var hit = false;
                     res.vars.forEach(function (vv) {
@@ -37177,6 +37199,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       { t: "polygon", d: "filled polygon \u2014 polygon((0,0),(2,0),(1,2)), polygon(A, B, C), polygon(L) or polygon(X, Y); shows area and perimeter", y: "polygon(" },
       { t: "point", d: "(a, b) and A = (a, b) are points: drag them (numbers or sliders inside); A + B, midpoint(A, B) are points too", w: "A=\\left(1,2\\right)" },
       { t: "vector", d: "vector(A, B): the arrow from A to B; \u27E8a, b\u27E9 (type <a,b>) is a free vector", y: "vector(" },
+      { t: "frame", d: "frame(S, a, b): the tangent frame of a surface at S(a, b): \u2202S/\u2202u, \u2202S/\u2202v and their cross product, the normal. S(u, v) gives a point, or S(x, y) a height", y: "frame(" },
       { t: "distance", d: "distance between two points \u2014 distance(A, B)", y: "distance(" },
       { t: "midpoint", d: "midpoint of two points \u2014 midpoint(A, B)", y: "midpoint(" },
       { t: "segment", d: "segment(A, B) \u2014 shows its length", y: "segment(" },
@@ -40168,7 +40191,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   }
   // a named direction vector (d = <1, f'(p)>) that only serves to build points, segments or vectors elsewhere
   // would otherwise draw a stray arrow from the origin: hide it once, the first time it is used that way
-  var HELPER_USE = /vvector\(|gsegment\(|gline\(|gray\(|gcircle\(|garc\(|polygonf\(|gparallel\(|gperp2\(|gbisect\(|gdilate\(|grotate\(|greflect\(|gtranslate\(/;
+  var HELPER_USE = /vvector\(|sframe\(|gsegment\(|gline\(|gray\(|gcircle\(|garc\(|polygonf\(|gparallel\(|gperp2\(|gbisect\(|gdilate\(|grotate\(|greflect\(|gtranslate\(/;
   function autoHideHelpers(mode) {
     var rows = S[mode].rows, changed = false;
     rows.forEach(function (c) {
@@ -47723,6 +47746,29 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   }
 
   init();
+
+  // a newer TriGraph on the server: offer a reload (an open tab otherwise keeps running the version it loaded)
+  (function updateWatch() {
+    if (EMBED || !/^https?:$/.test(location.protocol) || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return;
+    var curV = ((document.getElementById("verTag") || {}).textContent || "").replace(/[^\d.]/g, ""), shown = false, lastChk = 0;
+    var newer = function (a, b) { var x = a.split("."), y = b.split("."); for (var i = 0; i < Math.max(x.length, y.length); i++) { var d = (+x[i] || 0) - (+y[i] || 0); if (d) return d > 0; } return false; };
+    var check = function () {
+      if (shown || Date.now() - lastChk < 60000) return; lastChk = Date.now();
+      fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
+        var m = /id="verTag"[^>]*>\s*ver\s*([\d.]+)\s*</.exec(t || ""); if (!m || !curV || !newer(m[1], curV) || shown) return;
+        shown = true;
+        var b = document.createElement("div"); b.id = "updBanner"; b.setAttribute("role", "status");
+        b.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1f2937;color:#fff;border-radius:10px;padding:9px 12px 9px 16px;font:13px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center";
+        b.innerHTML = '<span>TriGraph ver ' + m[1] + ' is available.</span><button id="updReload" style="background:#3b82f6;color:#fff;border:0;border-radius:7px;padding:5px 11px;font:inherit;cursor:pointer">Reload</button><button id="updLater" aria-label="Dismiss" style="background:none;color:#cbd5e1;border:0;font:inherit;cursor:pointer">✕</button>';
+        document.body.appendChild(b);
+        document.getElementById("updReload").onclick = function () { try { saveLocalState(); } catch (eS) { } location.reload(); };
+        document.getElementById("updLater").onclick = function () { b.remove(); };
+      }).catch(function () { });
+    };
+    setTimeout(check, 8000); setInterval(check, 10 * 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+    window.addEventListener("focus", check);
+  })();
 }
 
 /* ================= library loader ================= */
