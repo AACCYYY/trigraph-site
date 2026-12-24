@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.4</span>
     </div>
   </header>
 
@@ -7850,6 +7850,13 @@ function MAIN() {
   function keepPt(r, a, b) { if (r && r.isVec && ((a && a.isPt) || (b && b.isPt))) r.isPt = true; return r; }
   // vector(A, B): the arrow from A to B (drawn starting at A)
   function h_vvector(A, B) {
+    // lists of points: one arrow per entry (paired up; a single point is shared), e.g. a tangent field drawn on a surface
+    if (A && A.isMatrix && !isMat(A)) A = A.toArray(); if (B && B.isMatrix && !isMat(B)) B = B.toArray();
+    if ((Array.isArray(A) && !isMat(A)) || (Array.isArray(B) && !isMat(B))) {
+      var nA = Array.isArray(A) ? A.length : Infinity, nB = Array.isArray(B) ? B.length : Infinity, nV = Math.min(nA, nB), outV = [];
+      for (var iV = 0; iV < nV; iV++) { var aI = Array.isArray(A) ? A[iV] : A, bI = Array.isArray(B) ? B[iV] : B; try { outV.push(h_vvector(aI, bI)); } catch (eV) { outV.push(null); } }
+      return outV;
+    }
     if (!isVec(A) || !isVec(B) || A.v.length !== B.v.length) throw new Error("vector takes two points, like vector((0,0),(3,4))");
     var r = VEC(B.v.map(function (q, i) { return vnum(q) - vnum(A.v[i]); }));
     r.tail = A.v.map(vnum);
@@ -12281,6 +12288,18 @@ function MAIN() {
         return n;
       });
       var src2 = 'arrowtail((' + node.toString({ implicit: "show" }) + '),"' + names.join(",") + '","' + mode + '")';
+      // one arrow through a matrix (Q·Rx·Ry·Rz with Q = P + t·d): the whole arrow is mapped, so its tail moves too — P·R + t·d·R
+      if (names.length === 1) {
+        var hasMat = false; node.traverse(function (n) { if (n.isSymbolNode && n.name !== names[0]) { var mv = sc[n.name]; if (mv && (mv.isMatrix || isMat(mv))) hasMat = true; } });
+        if (hasMat) {
+          var nodeT = math.parse(orig).transform(function (n, path, parent) {
+            if (n.isSymbolNode && n.name === names[0] && !(parent && parent.isFunctionNode && path === "fn")) return math.parse('arrowtp("' + n.name + '","' + mode + '")');
+            return n;
+          });
+          var srcM = 'arrowmapped((' + node.toString({ implicit: "show" }) + '),(' + nodeT.toString({ implicit: "show" }) + '))';
+          try { var vM = math.compile(srcM).evaluate(sc); if (isVec(vM) && vM.tail) src2 = srcM; } catch (eM) { }
+        }
+      }
       var v = math.compile(src2).evaluate(sc);
       var isNum = typeof v === "number" && isFinite(v);
       if (numOnly ? !isNum : !(isVec(v) || (allowNum && isNum))) return false;   // a number in a plotted row (|a + b|, a · b): arrowValue
@@ -12309,6 +12328,16 @@ function MAIN() {
       }
       var tt = rnum(t);
       return { isVec: true, isPt: true, v: v.v.map(function (c, k) { return (T0 ? T0[k] : 0) + tt * rnum(c); }) };
+    },
+    arrowtp: function (nm, mode) {   // an arrow's tail, as a point
+      var q = null; if (ARW_LOCK) return { isVec: true, v: [0, 0, 0] };
+      ARW_LOCK++; try { q = arrowTailOf(mode, nm); } finally { ARW_LOCK--; }
+      if (!q) throw new Error("no tail");
+      return { isVec: true, v: q.slice() };
+    },
+    arrowmapped: function (v, tl) {
+      if (!isVec(v) || !isVec(tl)) return v;
+      return { isVec: true, v: v.v.slice(), tail: tl.v.map(rnum) };
     },
     arrowtail: function (v, list, mode) {
       if (!isVec(v) || ARW_LOCK) return v;
@@ -24540,6 +24569,12 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       }
       var main = splitTop(l)[0] || "", subs = {}, re = /([a-zA-Z])_(?:\{([xyt]{1,6})\}|([xyt]))(?![a-zA-Z0-9])/g, m;
       while ((m = re.exec(main))) { (subs[m[1]] = subs[m[1]] || {})[m[2] || m[3]] = 1; }
+      // R_x, R_y defined on their own lines (rotation matrices, …) are names, not partial derivatives of R
+      try {
+        var defd = {};
+        ["cart", "threed", "cplx"].forEach(function (md) { ((S[md] && S[md].rows) || []).forEach(function (r) { var mD = /^\s*([a-zA-Z])_\{?([a-z0-9]+)\}?\s*=/.exec(r.latex || ""); if (mD && r.latex !== latex && !r._subPDE && (r.kind === "listdef" || r.kind === "slider" || (!r.kind && !new RegExp(mD[1] + "_").test(r.latex.slice(r.latex.indexOf("=") + 1)) && !/\\partial/.test(r.latex)))) defd[mD[1] + "_" + mD[2]] = 1; }); });
+        Object.keys(subs).forEach(function (d) { if (Object.keys(subs[d]).some(function (k) { return defd[d + "_" + k]; })) delete subs[d]; });
+      } catch (eDf) { }
       return Object.keys(subs).some(function (d) {
         var n = Object.keys(subs[d]).length;
         var two = Object.keys(subs[d]).some(function (k) { return k.length === 2; });   // u_xx, u_xy: always a derivative
