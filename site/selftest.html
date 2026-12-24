@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.2</span>
     </div>
   </header>
 
@@ -34422,7 +34422,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     } catch (eOdd) { }
     var B = ["1", "x", "x^2", "1/x", "1/x^2", "sin(x)", "cos(x)", "tan(x)", "sec(x)", "csc(x)", "cot(x)", "sin(x)^2", "cos(x)^2", "tan(x)^2", "sec(x)^2", "csc(x)^2",
       "sin(x)*cos(x)", "sec(x)*tan(x)", "csc(x)*cot(x)", "1/(x^2+1)", "1/(1-x^2)", "x/(x^2+1)", "sqrt(1-x^2)", "1/sqrt(1-x^2)", "1/sqrt(x^2+1)", "exp(x)", "log(abs(x))",
-      "asin(x)", "atan(x)", "x*exp(x)", "x*sin(x)", "x*cos(x)", "log(abs(cos(x)))", "log(abs(sin(x)))", "log(abs(sec(x)+tan(x)))", "sin(2*x)", "cos(2*x)"];
+      "asin(x)", "atan(x)", "x*exp(x)", "x*sin(x)", "x*cos(x)", "log(abs(cos(x)))", "log(abs(sin(x)))", "log(abs(sec(x)+tan(x)))", "sin(2*x)", "cos(2*x)",
+      "x^3", "1/x^3", "sqrt(x^2+1)", "1/(x+1)", "1/(x-1)", "1/(x+1)^2", "1/(x-1)^2", "1/(x^2+1)^2", "x/(x^2+1)^2", "x^2/(x^2+1)", "log(x^2+1)", "x*log(abs(x))",
+      "exp(-x)", "exp(2*x)", "exp(x^2)", "x*exp(-x)", "exp(x)*sin(x)", "exp(x)*cos(x)", "1/(1+cos(x))", "1/(1-cos(x))", "1/(1+sin(x))", "1/(1-sin(x))", "sec(x)*csc(x)",
+      "sec(x)^3", "tan(x)*sec(x)^2", "sin(x)^3", "cos(x)^3", "sin(3*x)", "cos(3*x)", "sinh(x)", "cosh(x)", "tanh(x)", "1/cosh(x)^2", "acos(x)", "x*asin(x)", "x*atan(x)"];
     var cE = math.compile(E), pts = [];
     for (var k = 0; k < 90 && pts.length < 40; k++) {
       var xv = -0.93 + 0.0471 * k + 0.0031 * (k % 5); if (Math.abs(xv) < 1e-3) continue;
@@ -38985,39 +38988,61 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var ks = Object.keys(fs).sort(function (a, b) { return BigInt(a) < BigInt(b) ? -1 : 1; });
     return sg + ks.map(function (k) { return k + (fs[k] > 1 ? "^{" + fs[k] + "}" : ""); }).join("\\cdot ");
   }
-  function bigIntExact(src) {
-    if (!/\b(mod|gcd|lcm)\b|\^|factorial|combinations/.test(src || "")) return null;
-    var n0 = math.parse(src), big = false, LIM = 400000;
-    var Bz = function (b) { if (b > 9007199254740991n || b < -9007199254740991n) big = true; return b; };
+  function bigIntExact(src, mode, depth) {
+    // whole numbers and fractions of any size, exactly: 2¹⁰⁰ mod 7, 2¹⁰⁰/3, 100!, a + 1 with a = 2¹⁰⁰ on another line
+    depth = depth || 0; if (depth > 8) throw 0;
+    var n0 = math.parse(src), big = false, LIM = 400000, MAXB = 9007199254740991n;
+    var Bz = function (b) { if (b > MAXB || b < -MAXB) big = true; return b; };
+    var gcdB = function (x, y) { x = x < 0n ? -x : x; y = y < 0n ? -y : y; while (y) { var t = x % y; x = y; y = t; } return x; };
+    var R = function (n, d) { if (d === undefined) d = 1n; if (d === 0n) throw 0; if (d < 0n) { n = -n; d = -d; } var g = gcdB(n, d); if (g > 1n) { n /= g; d /= g; } Bz(n); Bz(d); return { n: n, d: d }; };
+    var I = function (r) { if (r.d !== 1n) throw 0; return r.n; };
     var st = function (q) { while (q.type === "ParenthesisNode") q = q.content; return q; };
     var md = function (a, m) { var r = a % m; return r !== 0n && (r < 0n) !== (m < 0n) ? r + m : r; };
     var mpow = function (b, e, m) { var r = 1n; b = md(b, m); while (e > 0n) { if (e & 1n) r = md(r * b, m); b = md(b * b, m); e >>= 1n; } return md(r, m); };
+    var rows = mode && S[mode] ? S[mode].rows || [] : [];
+    var sym = function (nm) {
+      for (var k = 0; k < rows.length; k++) {
+        var r = rows[k]; if (!r || r.on === false) continue;
+        if (r.kind === "listdef" && r.ldef && r.ldef.name === nm && r.vsrc) { var sv = bigIntExact(r.vsrc, mode, depth + 1); if (sv === null) sv = bigIntExact.last; if (sv === null || /…/.test(sv)) throw 0; var pq = sv.split("/"); big = big || bigIntExact.wasBig; return R(BigInt(pq[0]), pq[1] ? BigInt(pq[1]) : 1n); }
+        var mS = /^\s*([A-Za-z])\s*=\s*(-?\d+)\s*$/.exec(r.latex || ""); if (r.kind === "slider" && mS && mS[1] === nm) return R(BigInt(mS[2]));
+      }
+      throw 0;
+    };
     var ev = function (q) {
       q = st(q);
-      if (q.type === "ConstantNode") { var v = Number(q.value); if (!Number.isInteger(v) || !/^\d+$/.test(String(q.value))) throw 0; return BigInt(String(q.value)); }
+      if (q.type === "ConstantNode") { if (!/^\d+$/.test(String(q.value))) throw 0; return R(BigInt(String(q.value))); }
+      if (q.type === "SymbolNode") return sym(q.name);
       if (q.type === "OperatorNode") {
-        if (q.fn === "unaryMinus") return -ev(q.args[0]);
+        if (q.fn === "unaryMinus") { var u = ev(q.args[0]); return R(-u.n, u.d); }
         if (q.fn === "unaryPlus") return ev(q.args[0]);
-        if (q.fn === "factorial") return fact(ev(q.args[0]));
+        if (q.fn === "factorial") return R(fact(I(ev(q.args[0]))));
+        if (q.fn === "mod") return R(mEval(q.args[0], I(ev(q.args[1]))));
         var a = ev(q.args[0]);
-        if (q.fn === "pow") { var e = ev(q.args[1]); if (e < 0n) throw 0; if (a !== 0n && a !== 1n && a !== -1n && e * BigInt(a.toString(2).length) > BigInt(LIM)) throw 0; return Bz(a ** e); }
-        if (q.fn === "mod") return mEval(q.args[0], ev(q.args[1]));
+        if (q.fn === "pow") {
+          var e = I(ev(q.args[1])), ae = e < 0n ? -e : e;
+          var bits = BigInt(Math.max(a.n < 0n ? (-a.n).toString(2).length : a.n.toString(2).length, a.d.toString(2).length));
+          if (!((a.n === 0n || a.n === 1n || a.n === -1n) && a.d === 1n) && ae * bits > BigInt(LIM)) throw 0;
+          var pn = a.n ** ae, pd = a.d ** ae; return e < 0n ? R(pd, pn) : R(pn, pd);
+        }
         var b = ev(q.args[1]);
-        if (q.fn === "add") return Bz(a + b); if (q.fn === "subtract") return Bz(a - b); if (q.fn === "multiply") return Bz(a * b);
+        if (q.fn === "add") return R(a.n * b.d + b.n * a.d, a.d * b.d);
+        if (q.fn === "subtract") return R(a.n * b.d - b.n * a.d, a.d * b.d);
+        if (q.fn === "multiply") return R(a.n * b.n, a.d * b.d);
+        if (q.fn === "divide") return R(a.n * b.d, a.d * b.n);
         throw 0;
       }
       if (q.type === "FunctionNode") {
         var nm = q.fn.name, A = q.args;
-        if (nm === "mod" && A.length === 2) return mEval(A[0], ev(A[1]));
+        if (nm === "mod" && A.length === 2) return R(mEval(A[0], I(ev(A[1]))));
         if ((nm === "gcd" || nm === "lcm") && A.length >= 2) {
-          var vs = A.map(ev), g = function (x, y) { x = x < 0n ? -x : x; y = y < 0n ? -y : y; while (y) { var t = x % y; x = y; y = t; } return x; };
-          big = big || vs.some(function (x) { return x > 9007199254740991n || x < -9007199254740991n; });
-          if (nm === "gcd") return vs.reduce(g);
-          return vs.reduce(function (x, y) { return x === 0n || y === 0n ? 0n : (x < 0n ? -x : x) / g(x, y) * (y < 0n ? -y : y); });
+          var vs = A.map(function (z) { return I(ev(z)); });
+          if (nm === "gcd") return R(vs.reduce(gcdB));
+          return R(vs.reduce(function (x, y) { return x === 0n || y === 0n ? 0n : (x < 0n ? -x : x) / gcdB(x, y) * (y < 0n ? -y : y); }));
         }
-        if (nm === "factorial" && A.length === 1) return fact(ev(A[0]));
-        if (nm === "abs" && A.length === 1) { var w = ev(A[0]); return w < 0n ? -w : w; }
-        if (nm === "combinations" && A.length === 2) { var nn = ev(A[0]), kk = ev(A[1]); if (kk < 0n || kk > nn || nn > 100000n) throw 0; var c = 1n; for (var i = 1n; i <= kk; i++) c = c * (nn - kk + i) / i; return Bz(c); }
+        if (nm === "factorial" && A.length === 1) return R(fact(I(ev(A[0]))));
+        if (nm === "abs" && A.length === 1) { var w = ev(A[0]); return R(w.n < 0n ? -w.n : w.n, w.d); }
+        if ((nm === "floor" || nm === "ceil") && A.length === 1) { var f = ev(A[0]), fl = f.n / f.d; if (f.n % f.d !== 0n && f.n < 0n) fl -= 1n; return R(nm === "ceil" && f.n % f.d !== 0n ? fl + 1n : fl); }
+        if (nm === "combinations" && A.length === 2) { var nn = I(ev(A[0])), kk = I(ev(A[1])); if (kk < 0n || kk > nn || nn > 100000n) throw 0; var c = 1n; for (var i = 1n; i <= kk; i++) c = c * (nn - kk + i) / i; return R(c); }
       }
       throw 0;
     };
@@ -39026,18 +39051,19 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var mEval = function (q, m) {
       if (m === 0n) throw 0;
       q = st(q);
-      if (q.type === "OperatorNode" && q.fn === "pow") { var e = ev(q.args[1]); if (e < 0n) throw 0; big = true; return mpow(mEval(q.args[0], m), e, m); }
+      if (q.type === "OperatorNode" && q.fn === "pow") { var e = I(ev(q.args[1])); if (e < 0n) throw 0; big = true; return mpow(mEval(q.args[0], m), e, m); }
       if (q.type === "OperatorNode" && (q.fn === "add" || q.fn === "subtract" || q.fn === "multiply")) {
         var a = mEval(q.args[0], m), b = mEval(q.args[1], m);
         return md(q.fn === "add" ? a + b : q.fn === "subtract" ? a - b : a * b, m);
       }
-      return md(ev(q), m);
+      return md(I(ev(q)), m);
     };
     var out;
+    bigIntExact.last = null; bigIntExact.wasBig = false;
     try { out = ev(n0); } catch (e0) { return null; }
-    if (!big && !/\b(mod|gcd|lcm)\b/.test(src)) return null;
-    if (!big) return null;   // small enough: the usual path is exact already
-    var t = out.toString();
+    var t = out.n.toString() + (out.d !== 1n ? "/" + out.d.toString() : "");
+    bigIntExact.wasBig = big;
+    if (!big) { bigIntExact.last = t; return null; }   // small enough: the usual path is exact already
     return t.length > 400 ? t.slice(0, 380) + "…(" + t.length + " digits)" : t;
   }
   function updateValues(mode) {
@@ -39081,9 +39107,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (!isL && !isP) return;
       if (isP && r.sub === "vec" && r.vecDep) return;
       // whole-number arithmetic past 2⁵³ (2¹⁰⁰ mod 7, gcd(2⁶⁴ − 1, 2⁴⁸ − 1), 3²⁰⁰ mod 13): done exactly in big integers
-      if (isP && r.sub === "value" && !(r.bank && r.bank.length)) {
-        var bi = null; try { bi = bigIntExact(r.s); } catch (eBi) { bi = null; }
-        if (bi !== null) { r.valEl.innerHTML = "= <b>" + bi + "</b> <span class=\"errEst\" style=\"font-size:10px;opacity:.75\" title=\"computed exactly with whole numbers of any size\">exact</span>"; return; }
+      if ((isP && r.sub === "value" && !(r.bank && r.bank.length)) || (isL && r.vsrc)) {
+        var bi = null; try { bi = bigIntExact(isL ? r.vsrc : r.s, mode); } catch (eBi) { bi = null; }
+        if (bi !== null) { var biA = ""; if (/\//.test(bi) && !/…/.test(bi)) { try { var pqA = bi.split("/"), nA = pqA[0].replace("-", ""), dA = pqA[1], lA = Math.log10(Number("0." + nA.slice(0, 17))) - Math.log10(Number("0." + dA.slice(0, 17))) + nA.length - dA.length, eA = Math.floor(lA), mA = Math.pow(10, lA - eA), sgA = pqA[0][0] === "-" ? "−" : "";
+            biA = " ≈ " + sgA + (Math.abs(eA) < 6 ? String(+(mA * Math.pow(10, eA)).toPrecision(10)) : (+mA.toPrecision(10)) + "×10<sup>" + eA + "</sup>"); } catch (eA2) { biA = ""; } }
+          r.valEl.innerHTML = "= <b>" + bi + "</b>" + biA + " <span class=\"errEst\" style=\"font-size:10px;opacity:.75\" title=\"computed exactly with whole numbers of any size\">exact</span>"; return; }
       }
       EV.lastIntErr = null;
       var v, ie = null;
