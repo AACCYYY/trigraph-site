@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.9</span>
     </div>
   </header>
 
@@ -25001,8 +25001,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         var r = sol.residual(function (a, b) { return ev(a, b); }, x, t, h, ht), r2 = sol.residual(function (a, b) { return ev(a, b); }, x, t, h / 2, ht / 2);
         if (!isFinite(r.res) || !isFinite(r2.res)) continue;
         // two step sizes must agree, or the point sits on a kink of a weak solution (a corner travelling along a characteristic): skipped
-        if (Math.abs(r.res - r2.res) > 1e-4 * (1 + r.scale)) continue;
-        if (Math.abs(r.res) <= 2e-5 * (1 + r.scale)) pass++; else fails.push("the equation at (" + x.toFixed(3) + ", " + t.toFixed(3) + ")");
+        if (Math.abs(r.res - r2.res) > Math.max(1e-4, 5 * (sol.tol || 0)) * (1 + r.scale)) continue;
+        if (Math.abs(r.res) <= (sol.tol || 2e-5) * (1 + r.scale)) pass++; else fails.push("the equation at (" + x.toFixed(3) + ", " + t.toFixed(3) + ")");
       }
       if (pass < 5) fails.push("the equation (too few checkable points)");
       (sol.condChecks || []).forEach(function (cc) {
@@ -25099,6 +25099,73 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       }
       if (inv) for (var q = 0; q < n; q++) { re[q] /= n; im[q] /= n; }
     }
+    // L[u_p] = −src for L = Σ nz_k ∂ₓ^a ∂ₜ^b (constant coefficients): u_p = Σ c·xⁱtʲ·K, K from the source's exp/sin/cos
+    // factors (both sin and cos), the c by least squares at sample points, snapped to fractions and checked exactly
+    function hiParticular(nz, keys, ordOf, dep, tv, src, pv0) {
+      var srcS = DE.simp(src);
+      if (freeSyms(srcS).some(function (v) { return v !== "x" && v !== tv; })) return null;
+      var kern = { "1": 1 }, lin = function (n) { try { var s0 = n.toString(); return isPolyIn(s0, "x", 1) <= 1 && isPolyIn(s0, tv, 1) <= 1 && isPolyIn(s0, "x", 1) >= 0 && isPolyIn(s0, tv, 1) >= 0; } catch (e) { return false; } };
+      var nd; try { nd = M.parse(srcS); } catch (e) { return null; }
+      // a / e^L → a·e^(−L) (simplifying writes e^(−t) as 1/e^t)
+      nd = nd.transform(function (q) { if (q.isOperatorNode && q.op === "/" && q.args.length === 2) { var dn = q.args[1]; while (dn.isParenthesisNode) dn = dn.content; if (dn.isOperatorNode && dn.op === "^" && dn.args[0].isSymbolNode && dn.args[0].name === "e") return M.parse("(" + q.args[0].toString() + ")*e^(-(" + dn.args[1].toString() + "))"); if (dn.isFunctionNode && dn.fn && dn.fn.name === "exp") return M.parse("(" + q.args[0].toString() + ")*exp(-(" + dn.args[0].toString() + "))"); } return q; });
+      var terms = []; (function split(q, sg) { while (q.isParenthesisNode) q = q.content; if (q.isOperatorNode && (q.op === "+" || q.op === "-") && q.args.length === 2) { split(q.args[0], sg); split(q.args[1], q.op === "-" ? -sg : sg); } else terms.push(q); })(nd, 1);
+      var bad = false;
+      terms.forEach(function (tm) {
+        var fs = []; tm.traverse(function (q) { if (q.isOperatorNode && q.op === "^" && q.args[0].isSymbolNode && q.args[0].name === "e") { if (lin(q.args[1])) fs.push(["exp", q.args[1].toString()]); else if (freeSyms(q.toString()).some(function (v) { return v === "x" || v === tv; })) bad = true; return; }
+          if (q.isFunctionNode && q.fn && q.args.length === 1) { var nm = q.fn.name; if (/^(sin|cos|exp|sinh|cosh)$/.test(nm) && lin(q.args[0])) fs.push([nm, q.args[0].toString()]); else if (freeSyms(q.toString()).some(function (v) { return v === "x" || v === tv; })) bad = true; } });
+        var combos = [""];
+        fs.forEach(function (f) {
+          var opts = f[0] === "exp" ? ["exp(" + f[1] + ")"] : f[0] === "sinh" || f[0] === "cosh" ? ["exp(" + f[1] + ")", "exp(-(" + f[1] + "))"] : ["sin(" + f[1] + ")", "cos(" + f[1] + ")"];
+          var nc = []; combos.forEach(function (c) { opts.forEach(function (o) { nc.push(c ? c + "*" + o : o); }); }); combos = nc;
+        });
+        combos.forEach(function (c) { kern[c || "1"] = 1; });
+      });
+      if (bad) return null;
+      var K = Object.keys(kern); if (K.length > 8) return null;
+      var ordMax = 0; keys.forEach(function (k) { if (k === dep) return; var o = ordOf(k); ordMax = Math.max(ordMax, o.x + o.t); });
+      var Lop = function (g) {   // L[g] as a string
+        var parts = [];
+        keys.forEach(function (k) {
+          var o = k === dep ? { x: 0, t: 0 } : ordOf(k), d = g;
+          for (var a = 0; a < o.x; a++) d = M.derivative(d, "x").toString();
+          for (var b = 0; b < o.t; b++) d = M.derivative(d, tv).toString();
+          parts.push("(" + nz[k] + ")*(" + d + ")");
+        });
+        return parts.join("+");
+      };
+      var rhsF = fn2(DE.simp("-(" + srcS + ")").replace(new RegExp("\\b" + tv + "\\b", "g"), tv === "t" ? "t" : "t"), pv0);
+      if (tv !== "t") rhsF = fn2(DE.sub("-(" + srcS + ")", (function () { var m = {}; m[tv] = "t"; return m; })()), pv0);
+      var tHP = Date.now();
+      for (var dg = 0; dg <= Math.min(8, 3 + ordMax); dg++) {
+        if (Date.now() - tHP > 1500) break;
+        var basis = [];
+        K.forEach(function (kk) { for (var i = 0; i <= dg; i++) for (var j = 0; i + j <= dg; j++) basis.push((i ? "x^" + i + "*" : "") + (j ? tv + "^" + j + "*" : "") + "(" + kk + ")"); });
+        if (basis.length > 90) break;
+        var Lb = basis.map(function (b) { var L1 = DE.simp(Lop(b)); return tv === "t" ? L1 : DE.sub(L1, (function () { var m = {}; m[tv] = "t"; return m; })()); });
+        var Lf = Lb.map(function (q) { return fn2(q, pv0); });
+        var nP = 2 * basis.length + 12, A = [], y = [];
+        for (var p = 0; p < nP; p++) { var xv = -1.3 + 2.9 * ((p * 0.618034) % 1), tv0 = -1.1 + 2.7 * ((p * 0.754877 + 0.31) % 1); A.push(Lf.map(function (f) { return f(xv, tv0); })); y.push(rhsF(xv, tv0)); }
+        if (A.some(function (r) { return r.some(function (v) { return !isFinite(v); }); }) || y.some(function (v) { return !isFinite(v); })) continue;
+        // least squares by Householder QR (columns that are 0 — kernels of L — get coefficient 0)
+        var m = nP, nC = basis.length, Q = A.map(function (r) { return r.slice(); }), b = y.slice(), piv = [];
+        for (var c = 0; c < nC; c++) {
+          var nrm = 0; for (var r = c; r < m; r++) nrm += Q[r][c] * Q[r][c]; nrm = Math.sqrt(nrm);
+          if (nrm < 1e-10) { piv.push(false); continue; } piv.push(true);
+          var al = Q[c][c] > 0 ? -nrm : nrm, v = []; for (var r2 = c; r2 < m; r2++) v.push(Q[r2][c]); v[0] -= al; var vn = 0; v.forEach(function (z) { vn += z * z; }); if (vn < 1e-300) continue;
+          for (var c2 = c; c2 < nC; c2++) { var dt = 0; for (var r3 = c; r3 < m; r3++) dt += v[r3 - c] * Q[r3][c2]; for (var r4 = c; r4 < m; r4++) Q[r4][c2] -= 2 * dt / vn * v[r4 - c]; }
+          var db = 0; for (var r5 = c; r5 < m; r5++) db += v[r5 - c] * b[r5]; for (var r6 = c; r6 < m; r6++) b[r6] -= 2 * db / vn * v[r6 - c];
+        }
+        var coef = new Array(nC).fill(0);
+        for (var c3 = nC - 1; c3 >= 0; c3--) { if (!piv[c3] || Math.abs(Q[c3][c3]) < 1e-9) { coef[c3] = 0; continue; } var sm = b[c3]; for (var c4 = c3 + 1; c4 < nC; c4++) sm -= Q[c3][c4] * coef[c4]; coef[c3] = sm / Q[c3][c3]; }
+        var resid = 0; for (var r7 = nC; r7 < m; r7++) resid = Math.max(resid, Math.abs(b[r7]));
+        if (!(resid < 1e-7 * (1 + Math.max.apply(null, y.map(Math.abs))))) continue;
+        var snapF = function (v) { if (Math.abs(v) < 1e-10) return null; for (var d = 1; d <= 2000; d++) { var nn = Math.round(v * d); if (Math.abs(nn / d - v) < 1e-9 * (1 + Math.abs(v))) return nn + (d > 1 ? "/" + d : ""); } return String(+v.toPrecision(15)); };
+        var pieces = []; coef.forEach(function (cv, i) { var sv = snapF(cv); if (sv !== null) pieces.push("(" + sv + ")*" + basis[i]); });
+        var upS = DE.simp(pieces.join("+") || "0");
+        if (sameFn(Lop(upS), "-(" + srcS + ")")) return upS;
+      }
+      return null;
+    }
     function hiOrder(P, nz, co, src, dep, tv, paramNames, pv0, mode, scope) {
       var keys = Object.keys(nz).filter(function (q) { return q.charAt(0) !== "_"; });
       var ordOf = function (k) { var s = k.slice(dep.length); return { x: (s.match(/x/g) || []).length, t: (s.match(new RegExp(tv, "g")) || []).length }; };
@@ -25123,10 +25190,17 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       }
       // ---- no conditions: exponential solutions e^{αx+βt} with the polynomial P(α, β) = 0
       if (!P.conds.length) {
-        if (hasSrc) return { err: "A source term with a third- or higher-order equation isn't solved yet without conditions" };
         var disp = DE.simp(keys.map(function (k) { var o2 = k === dep ? { x: 0, t: 0 } : ordOf(k); return "(" + nz[k] + ")*alpha^" + o2.x + "*beta^" + o2.t; }).join("+"));
-        var latE = dep + "(x," + tv + ")=\\sum C\\,e^{\\alpha x+\\beta " + tv + "},\\quad " + E(disp) + "=0";
-        return { general: true, lat: latE, how: "constant coefficients: e^{αx+βt} is a solution exactly when (α, β) is on that curve (complex values allowed); sums of solutions are solutions", tv: tv,
+        var up = null;
+        if (hasSrc) {   // a particular solution by undetermined coefficients: (polynomial in x, t) × the source's exponentials and sines
+          up = hiParticular(nz, keys, ordOf, dep, tv, src, pv0);
+          if (!up) return { err: "No particular solution of polynomial–exponential–trigonometric form was found for this source term (its form may need an integral that has no closed form)" };
+        }
+        var latE = dep + "(x," + tv + ")=\\sum C\\,e^{\\alpha x+\\beta " + tv + "}" + (up ? (/^-/.test(E(up)) ? "" : "+") + E(up) : "") + ",\\quad " + E(disp) + "=0";
+        if (up) return { general: true, lat: latE, how: "constant coefficients: the solutions of the equation without the source are the sums of e^{αx+β" + tv + "} with (α, β) on that curve; one particular solution, found by undetermined coefficients, is added", tv: tv,
+          expr: up, exprNote: "(graphed: the particular solution, every C = 0)",
+          work: [{ m: dep + "=e^{\\alpha x+\\beta " + tv + "}", t: "without the source: each $\\partial_x$ brings down $\\alpha$, each $\\partial_" + tv + "$ brings down $\\beta$" }, { m: E(disp) + "=0", t: "the exponential solves it exactly on this curve" }, { m: dep + "_{p}=" + E(up), t: "a particular solution: try polynomials times the source's own exponentials and sines, and match coefficients" }] };
+        return { general: true, lat: latE, how: "constant coefficients: e^{αx+β" + tv + "} is a solution exactly when (α, β) is on that curve (complex values allowed); sums of solutions are solutions", tv: tv,
           work: [{ m: dep + "=e^{\\alpha x+\\beta " + tv + "}", t: "try an exponential: each $\\partial_x$ brings down $\\alpha$, each $\\partial_" + tv + "$ brings down $\\beta$" }, { m: E(disp) + "=0", t: "the exponential cancels: the dispersion relation" }, { m: latE, t: "superpose (a sum or an integral over the curve)" }] };
       }
       var hv = hiEvolve(P, nz, dep, tv, keys, ordOf, src, paramNames, pv0, mode); if (hv) return hv;
@@ -26198,18 +26272,251 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       } };
       return finish({ build: build, lat: dep + "(" + X + "," + Yv + ")=" + E(uS), how: how, kind: "first", tv: Yv, spec: {}, check: chk }, P, paramNames, pv0, dep, mode);
     }
+    // ===================== evolution equations u_t = R(x, t, u, u_x, …, u_x⁽ⁿ⁾) with u(x,0) = f, nonlinear =====================
+    // KdV u_t + a·u·u_x + b·u_xxx = 0: the soliton exactly when f is one (f = A sech²(k(x − x₀)) with A = 12bk²/a);
+    // otherwise (no closed form exists in general: KdV needs inverse scattering, most others have none) numerically:
+    // Fourier pseudo-spectral in x on a long periodic interval, the constant linear part exactly (integrating factor),
+    // the rest by RK4; 2/3 de-aliasing; the solution kept as Fourier coefficients so u(x,t) is smooth in x
+    function evolParse(P, scope, pv0) {
+      var dep = P.dep, T = P.vars.indexOf("t") >= 0 ? "t" : "y", ut = dep + T, ders = P.ders || [], maxJ = 0;
+      if (ders.indexOf(ut) < 0) return null;
+      for (var i = 0; i < ders.length; i++) {
+        if (ders[i] === ut) continue;
+        var m = new RegExp("^" + dep + "(x+)$").exec(ders[i]); if (!m) return null;
+        maxJ = Math.max(maxJ, m[1].length);
+      }
+      if (maxJ > 6) return null;
+      var m1 = {}, m0 = {}; m1[ut] = "1"; m0[ut] = "0";
+      var E1 = DE.sub(P.E, m1), E0 = DE.sub(P.E, m0), ct = DE.simp("(" + E1 + ")-(" + E0 + ")");
+      if (freeSyms(ct).some(function (v) { return v === dep || v === "x" || v === T || ders.indexOf(v) >= 0; })) return null;
+      if (!sameFn(P.E, "(" + ct + ")*(" + ut + ")+(" + E0 + ")")) return null;
+      var ren = {}; ren[dep] = "D0"; for (var j = 1; j <= maxJ; j++) ren[dep + new Array(j + 1).join("x")] = "D" + j; if (T !== "t") ren[T] = "t";
+      var R = DE.simp(DE.sub("-(" + E0 + ")/(" + ct + ")", ren));
+      var ic = P.conds.filter(function (c) { return !c.d && (c.a2 === "0" || (c.a1 === "x" && numv(unApS(Conv.exprOf(c.a2).s), scope) === 0)); });
+      return { dep: dep, T: T, R: R, ct: ct, maxJ: maxJ, ic: ic, f: ic.length ? unApS(Conv.exprOf(ic[0].rhs).s) : null, nConds: P.conds.length };
+    }
+    function kdvExact(P, scope, mode, pv0, paramNames) {
+      var ep = evolParse(P, scope, pv0); if (!ep || ep.maxJ !== 3) return null;
+      var dep = ep.dep, T = ep.T;
+      // R = −a·D0·D1 − b·D3 with a, b constants
+      var Rv = function (d0, d1, d3) { return numv(ep.R, Object.assign({}, pv0, { D0: d0, D1: d1, D2: 0.37, D3: d3, x: 0.29, t: 0.41 })); };
+      var b = -Rv(0, 0, 1), a = -Rv(1, 1, 0);
+      if (!isFinite(a) || !isFinite(b) || a === 0 || b === 0) return null;
+      var aS = DE.simp("-(" + DE.sub(ep.R, { D0: "1", D1: "1", D2: "0", D3: "0" }) + ")"), bS = DE.simp("-(" + DE.sub(ep.R, { D0: "0", D1: "0", D2: "0", D3: "1" }) + ")");
+      if (freeSyms(aS).concat(freeSyms(bS)).some(function (v) { return /^(x|t|D\d)$/.test(v); })) return null;
+      if (!sameFn(ep.R, "-(" + aS + ")*D0*D1-(" + bS + ")*D3")) return null;
+      var solLat = function (kS, x0S) {   // u = (12 b k²/a) sech²(k(x − 4bk² t − x₀))
+        return E(DE.simp("12*(" + bS + ")*(" + kS + ")^2/(" + aS + ")")) + "\\operatorname{sech}^{2}\\left(" + E(DE.simp("(" + kS + ")*(x-4*(" + bS + ")*(" + kS + ")^2*" + T + (x0S === "0" ? "" : "-(" + x0S + ")") + ")")) + "\\right)";
+      };
+      if (!ep.f) {
+        if (ep.nConds) return null;
+        var lat0 = dep + "(x," + T + ")=" + solLat("k", "x0").replace(/x_\{0\}|x0/g, "x_{0}");
+        return { general: true, lat: lat0, how: "the Korteweg–de Vries equation: no general solution in closed form (it is solved by inverse scattering); the solitary waves u = (12bk²/a)·sech²(k(x − 4bk²t − x₀)) are exact for every k, x₀",
+          expr: DE.simp("12*(" + bS + ")/(" + aS + ")*sech(x-4*(" + bS + ")*" + T + ")^2"), exprNote: "(one soliton, graphed with k = 1, x₀ = 0; add a condition u(x,0) = f(x) for one solution)", tv: T,
+          work: [{ m: dep + "=A\\operatorname{sech}^{2}\\left(k(x-c" + T + "-x_{0})\\right)", t: "a travelling wave of fixed shape" }, { m: "A=\\frac{12bk^{2}}{a},\\quad c=4bk^{2}", t: "substituting and matching the powers of sech: $a=" + E(aS) + "$, $b=" + E(bS) + "$" }] };
+      }
+      // f = A sech²(k(x − x₀))? fit at its peak, then check everywhere
+      var ff = fn2(ep.f, pv0), best = -Infinity, xp = 0;
+      for (var i = -4000; i <= 4000; i++) { var xv = i / 100, fv = ff(xv, 0); if (isFinite(fv) && Math.abs(fv) > best) { best = Math.abs(fv); xp = xv; } }
+      for (var it = 0; it < 60; it++) { var h = 1e-4, d1 = (ff(xp + h, 0) - ff(xp - h, 0)) / (2 * h), d2 = (ff(xp + h, 0) - 2 * ff(xp, 0) + ff(xp - h, 0)) / (h * h); if (!d2) break; var st = d1 / d2; xp -= st; if (Math.abs(st) < 1e-13) break; }
+      var A = ff(xp, 0), h2 = 1e-3, curv = (ff(xp + h2, 0) - 2 * A + ff(xp - h2, 0)) / (h2 * h2);
+      if (!(A !== 0 && curv / A < 0)) return null;
+      var k = Math.sqrt(-curv / (2 * A));   // A sech²(kx) ≈ A(1 − k²x²)
+      if (isFinite(k) && k > 0) { var dl = 0.7 / k, fr0 = A / ff(xp + dl, 0); if (fr0 >= 1) k = Math.acosh(Math.sqrt(fr0)) / dl; }   // exact from one point: A/f = cosh²(kδ)
+      var shapeOK = [-3, -1.3, -0.4, 0.6, 1.7, 3.1].every(function (s) { var x = xp + s / k, ch = Math.cosh(k * (x - xp)); return Math.abs(ff(x, 0) - A / (ch * ch)) < 1e-7 * (1 + Math.abs(A)); });
+      if (!shapeOK || Math.abs(A - 12 * b * k * k / a) > 1e-7 * (1 + Math.abs(A))) return null;
+      var snap = function (v) { var fr = math.fraction(v); try { fr = math.fraction(v).simplify(1e-12); } catch (e) { } return Math.abs(Number(fr.n) / Number(fr.d) * fr.s - v) < 1e-10 && fr.d < 1000 ? (fr.s < 0 ? "-" : "") + fr.n + (fr.d > 1 ? "/" + fr.d : "") : String(+v.toPrecision(12)); };
+      var kS = snap(k), x0S = snap(xp);
+      var uS = DE.simp("12*(" + bS + ")*(" + kS + ")^2/(" + aS + ")*sech((" + kS + ")*(x-4*(" + bS + ")*(" + kS + ")^2*t-(" + x0S + ")))^2");
+      var build = function (pv) { var g = fn2(uS, pv); return { eval: function (x, t) { return t >= 0 ? g(x, t) : g(x, t); } }; };
+      var check = { box: { x: [xp - 3 / k, xp + 3 / k], t: [0.05, 1.5] }, condChecks: [], residual: function (Uf, x, t, h, ht) {
+        var u = Uf(x, t), uxv = nd1(function (z) { return Uf(z, t); }, x, h), utv = nd1(function (z) { return Uf(x, z); }, t, ht);
+        var u3 = (Uf(x + 2 * h, t) - 2 * Uf(x + h, t) + 2 * Uf(x - h, t) - Uf(x - 2 * h, t)) / (2 * h * h * h);
+        return { res: utv + a * u * uxv + b * u3, scale: Math.abs(utv) + Math.abs(a * u * uxv) + Math.abs(b * u3) };
+      } };
+      return finish({ build: build, lat: dep + "(x," + T + ")=" + solLat(kS, x0S), how: "the Korteweg–de Vries equation: the initial wave is exactly a soliton (A = 12bk²/a with a = " + E(aS) + ", b = " + E(bS) + ", k = " + kS + "), which keeps its shape and moves at speed 4bk²", kind: "first", tv: T, spec: {}, check: check }, P, paramNames, pv0, dep, mode);
+    }
+    function evolveNum(P, scope, mode, pv0, paramNames) {
+      var ep = evolParse(P, scope, pv0); if (!ep) return null;
+      var dep = ep.dep, T = ep.T, J = ep.maxJ;
+      if (!ep.f) return { err: "This nonlinear equation has no general solution in closed form; give its initial condition " + dep + "(x,0) = f(x) to solve it numerically" };
+      if (ep.nConds > 1) return null;
+      if (freeSyms(ep.R).indexOf("t") >= 0 && J >= 2) { /* time-dependent coefficients: fine in the nonlinear part */ }
+      var Nn = 512, L = 40;
+      var memo = {};
+      var build = function (pv) { var key = JSON.stringify(pv, function (k, v) { return typeof v === "function" ? undefined : v; }); if (!(key in memo)) { memo = {}; memo[key] = build0(pv); } return memo[key]; };
+      var build0 = function (pv) {
+        var ff = fn2(ep.f, pv);
+        // the interval: a decaying f on [−40, 40]; a 2π-periodic f on a whole number of periods
+        var fa = ff(-L, 0), fb = ff(L, 0), Lx = L;
+        if (!(Math.abs(fa) < 1e-6 && Math.abs(fb) < 1e-6)) {
+          var per = [-3, -1.1, 0.4, 2.2].every(function (x) { return Math.abs(ff(x, 0) - ff(x + 2 * Math.PI, 0)) < 1e-9 * (1 + Math.abs(ff(x, 0))); });
+          if (!per) return { bad: "the initial condition should die away for large |x|, or repeat every 2π" };
+          Lx = 4 * Math.PI;   // [−4π, 4π): four periods
+        }
+        var n = per2(Lx), dx = 2 * Lx / n, xs = new Float64Array(n), kk = new Float64Array(n);
+        function per2(LL) { return LL > 20 ? Nn : 256; }
+        for (var i = 0; i < n; i++) { xs[i] = -Lx + i * dx; kk[i] = (i < n / 2 ? i : i - n) * Math.PI / Lx; }
+        var cut = new Uint8Array(n); for (var i2 = 0; i2 < n; i2++) cut[i2] = Math.abs(i2 < n / 2 ? i2 : i2 - n) < n / 3 ? 1 : 0;
+        var filt = new Float64Array(n); for (var i6 = 0; i6 < n; i6++) { var kr = Math.abs(i6 < n / 2 ? i6 : i6 - n) / (n / 2); filt[i6] = Math.exp(-36 * Math.pow(kr, 36)); }   // Hou–Li filter: damps only the last few wavelengths
+        // linear constant part: λ(k) = Σ c_j (ik)^j, c_j from R at the zero state (constant in x, t, u)
+        var nat = nativeCompile(ep.R), Rc = M.compile(ep.R), sc = Object.assign({}, pv), ov = { x: 0, t: 0 };
+        var DK = []; for (var q8 = 0; q8 <= J; q8++) DK.push("D" + q8);
+        var Rf = function (x, t, D) { ov.x = x; ov.t = t; for (var q = 0; q <= J; q++) ov[DK[q]] = D[q]; if (nat) { try { var r = nat(sc, ov); if (typeof r === "number") return r; } catch (e) { } } var o = Object.assign({}, sc, ov), v = Rc.evaluate(o); return typeof v === "number" ? v : NaN; };
+        var cj = [], Z = new Array(J + 1).fill(0);
+        for (var j = 0; j <= J; j++) {
+          var vals = [[0.3, 0.2], [-1.7, 0.9], [2.4, 0.05]].map(function (pt) { var D = Z.slice(), D2 = Z.slice(); D[j] = 1; D2[j] = 2; var r0 = Rf(pt[0], pt[1], Z), r1 = Rf(pt[0], pt[1], D), r2 = Rf(pt[0], pt[1], D2); return [r1 - r0, (r2 - r0) / 2]; });
+          var c0 = vals[0][0]; cj.push(vals.every(function (v) { return Math.abs(v[0] - c0) < 1e-9 * (1 + Math.abs(c0)) && Math.abs(v[1] - c0) < 1e-9 * (1 + Math.abs(c0)); }) ? c0 : 0);
+        }
+        var lr = new Float64Array(n), li = new Float64Array(n), maxRe = -Infinity;
+        for (var q = 0; q < n; q++) { var re = 0, im = 0, pr = 1, pi = 0; for (var j2 = 0; j2 <= J; j2++) { re += cj[j2] * pr; im += cj[j2] * pi; var npr = -pi * kk[q], npi = pr * kk[q]; pr = npr; pi = npi; } lr[q] = re; li[q] = im; if (cut[q]) maxRe = Math.max(maxRe, re); }
+        if (maxRe > 50) return { bad: "the equation is ill-posed forward in time (its linear part grows like e^{" + (+maxRe.toPrecision(3)) + "t} at short wavelengths, as the backward heat equation does)" };
+        var Dk = []; // spectral derivative work arrays
+        var u0r = new Float64Array(n), u0i = new Float64Array(n);
+        for (var i3 = 0; i3 < n; i3++) { u0r[i3] = ff(xs[i3], 0); if (!isFinite(u0r[i3])) return { bad: "the initial condition isn't defined on the whole interval" }; }
+        fft(u0r, u0i, false); for (var c2 = 0; c2 < n; c2++) if (!cut[c2]) { u0r[c2] = 0; u0i[c2] = 0; }
+        // N(û, t): the transform of R − Σ c_j ∂^j u
+        var dr = [], di = []; for (var j3 = 0; j3 <= J; j3++) { dr.push(new Float64Array(n)); di.push(new Float64Array(n)); }
+        var Dv = new Array(J + 1);
+        // derivatives N needs: those not entering R only as c_j·u⁽ʲ⁾ (constant, no cross terms) — the rest is in λ exactly
+        var need = []; for (var jn = 0; jn <= J; jn++) {
+          var lin1 = [[0.3, 0.2, 0.7], [-1.1, 0.6, -1.3], [2.2, 1.4, 0.4]].every(function (pt) { var D = []; for (var q = 0; q <= J; q++) D.push(pt[2] * (q + 1) * 0.37 + 0.11 * q); var D2 = D.slice(); D2[jn] += 1; return Math.abs(Rf(pt[0], pt[1], D2) - Rf(pt[0], pt[1], D) - cj[jn]) < 1e-9 * (1 + Math.abs(cj[jn])); });
+          need.push(!lin1 || cj[jn] === 0 && !lin1);
+        }
+        var ikR = [], ikI = [];   // (ik)^j
+        for (var j5 = 0; j5 <= J; j5++) { var aR = new Float64Array(n), aI = new Float64Array(n); for (var q7 = 0; q7 < n; q7++) { var kp = Math.pow(kk[q7], j5); switch (j5 % 4) { case 0: aR[q7] = kp; break; case 1: aI[q7] = kp; break; case 2: aR[q7] = -kp; break; default: aI[q7] = -kp; } } ikR.push(aR); ikI.push(aI); }
+        var Nf = function (ar, ai, t, outR, outI) {
+          for (var j = 0; j <= J; j++) {
+            if (!need[j]) continue;
+            var r = dr[j], m = di[j], pR = ikR[j], pI = ikI[j];
+            for (var q = 0; q < n; q++) { r[q] = ar[q] * pR[q] - ai[q] * pI[q]; m[q] = ar[q] * pI[q] + ai[q] * pR[q]; }
+            fft(r, m, true);
+          }
+          for (var i = 0; i < n; i++) {
+            var lin = 0; for (var j4 = 0; j4 <= J; j4++) { if (need[j4]) { Dv[j4] = dr[j4][i]; lin += cj[j4] * Dv[j4]; } else Dv[j4] = 0; }
+            outR[i] = Rf(xs[i], t, Dv) - lin; outI[i] = 0;
+          }
+          fft(outR, outI, false);
+          for (var q2 = 0; q2 < n; q2++) if (!cut[q2]) { outR[q2] = 0; outI[q2] = 0; }
+        };
+        // ETDRK4 (Cox–Matthews, coefficients by a contour mean as Kassam–Trefethen): the stiff linear part exactly
+        var Tm = 8, dtS = 0.02, nS = Math.round(Tm / dtS), snR = [], snI = [], tEnd = 0;
+        var ur = Float64Array.from(u0r), ui = Float64Array.from(u0i), t0 = performance.now(), maxU = 0;
+        for (var i4 = 0; i4 < n; i4++) maxU = Math.max(maxU, Math.abs(ff(xs[i4], 0)));
+        // the step: from how fast the nonlinear part moves things (its speed ∂N/∂u_x and rate ∂N/∂u at the start)
+        var cEff = 0, rEff = 0;
+        (function () {
+          var Dr = [], Di = [];
+          for (var j = 0; j <= J; j++) { var r = new Float64Array(n), m = new Float64Array(n); for (var q = 0; q < n; q++) { var kp = Math.pow(kk[q], j), pr, pi; switch (j % 4) { case 0: pr = kp; pi = 0; break; case 1: pr = 0; pi = kp; break; case 2: pr = -kp; pi = 0; break; default: pr = 0; pi = -kp; } r[q] = u0r[q] * pr - u0i[q] * pi; m[q] = u0r[q] * pi + u0i[q] * pr; } fft(r, m, true); Dr.push(r); }
+          var D = new Array(J + 1);
+          for (var i = 0; i < n; i += 2) {
+            for (var j2 = 0; j2 <= J; j2++) D[j2] = Dr[j2][i];
+            var r0 = Rf(xs[i], 0, D), dlt = 1e-6 * (1 + Math.abs(D[0]));
+            if (J >= 1) { var D1 = D.slice(); D1[1] += dlt; cEff = Math.max(cEff, Math.abs((Rf(xs[i], 0, D1) - r0) / dlt - cj[1])); }
+            var D0 = D.slice(); D0[0] += dlt; rEff = Math.max(rEff, Math.abs((Rf(xs[i], 0, D0) - r0) / dlt - cj[0]));
+          }
+        })();
+        if (!isFinite(cEff)) cEff = maxU; if (!isFinite(rEff)) rEff = 0;
+        var h = Math.min(dtS, 0.25 * dx / (cEff + 1e-9), 0.05 / (rEff + 1e-9)); h = dtS / Math.ceil(dtS / h);
+        var nsub = Math.round(dtS / h); if (nsub > 400) return { bad: "the initial values are too large for this step size" };
+        Tm = Math.min(Tm, Math.max(1, Math.floor(6000 / nsub) * dtS)); nS = Math.round(Tm / dtS);
+        // ETDRK4 coefficients for a step hh (contour means, Kassam–Trefethen; complex λ kept complex)
+        var MC = 32;
+        var makeCoef = function (hh) {
+          var C = { Er: new Float64Array(n), Ei: new Float64Array(n), E2r: new Float64Array(n), E2i: new Float64Array(n), Qr: new Float64Array(n), Qi: new Float64Array(n), f1r: new Float64Array(n), f1i: new Float64Array(n), f2r: new Float64Array(n), f2i: new Float64Array(n), f3r: new Float64Array(n), f3i: new Float64Array(n) };
+          for (var q = 0; q < n; q++) {
+            var Lr = lr[q] * hh, Li = li[q] * hh, ex = Math.exp(Lr); C.Er[q] = ex * Math.cos(Li); C.Ei[q] = ex * Math.sin(Li);
+            var ex2 = Math.exp(Lr / 2); C.E2r[q] = ex2 * Math.cos(Li / 2); C.E2i[q] = ex2 * Math.sin(Li / 2);
+            var q0 = 0, q1 = 0, a0 = 0, a1 = 0, b0 = 0, b1 = 0, c0 = 0, c1 = 0;
+            for (var m = 1; m <= MC; m++) {
+              var ang = Math.PI * (m - 0.5) / MC, rr = Lr + Math.cos(ang), ri = Li + Math.sin(ang);
+              var e1 = Math.exp(rr), er = e1 * Math.cos(ri), ei = e1 * Math.sin(ri), eh = Math.exp(rr / 2), ehr = eh * Math.cos(ri / 2), ehi = eh * Math.sin(ri / 2);
+              var r2r = rr * rr - ri * ri, r2i = 2 * rr * ri, r3r = r2r * rr - r2i * ri, r3i = r2r * ri + r2i * rr;
+              var d1 = rr * rr + ri * ri, d3 = r3r * r3r + r3i * r3i;
+              var nr = ehr - 1, ni = ehi; q0 += (nr * rr + ni * ri) / d1; q1 += (ni * rr - nr * ri) / d1;
+              var tr = 4 - 3 * rr + r2r, ti = -3 * ri + r2i, pr = er * tr - ei * ti, pi = er * ti + ei * tr; nr = -4 - rr + pr; ni = -ri + pi; a0 += (nr * r3r + ni * r3i) / d3; a1 += (ni * r3r - nr * r3i) / d3;
+              tr = rr - 2; ti = ri; pr = er * tr - ei * ti; pi = er * ti + ei * tr; nr = 2 + rr + pr; ni = ri + pi; b0 += (nr * r3r + ni * r3i) / d3; b1 += (ni * r3r - nr * r3i) / d3;
+              tr = 4 - rr; ti = -ri; pr = er * tr - ei * ti; pi = er * ti + ei * tr; nr = -4 - 3 * rr - r2r + pr; ni = -3 * ri - r2i + pi; c0 += (nr * r3r + ni * r3i) / d3; c1 += (ni * r3r - nr * r3i) / d3;
+            }
+            C.Qr[q] = hh * q0 / MC; C.Qi[q] = hh * q1 / MC; C.f1r[q] = hh * a0 / MC; C.f1i[q] = hh * a1 / MC; C.f2r[q] = hh * b0 / MC; C.f2i[q] = hh * b1 / MC; C.f3r[q] = hh * c0 / MC; C.f3i[q] = hh * c1 / MC;
+          }
+          return C;
+        };
+        var Nu_r = new Float64Array(n), Nu_i = new Float64Array(n), Na_r = new Float64Array(n), Na_i = new Float64Array(n), Nb_r = new Float64Array(n), Nb_i = new Float64Array(n), Nc_r = new Float64Array(n), Nc_i = new Float64Array(n);
+        var ar_ = new Float64Array(n), ai_ = new Float64Array(n), br_ = new Float64Array(n), bi_ = new Float64Array(n), cr_ = new Float64Array(n), ci_ = new Float64Array(n);
+        var step = function (ur, ui, t, hh, C) {   // one ETDRK4 step, in place
+          Nf(ur, ui, t, Nu_r, Nu_i);
+          for (var q = 0; q < n; q++) { ar_[q] = C.E2r[q] * ur[q] - C.E2i[q] * ui[q] + C.Qr[q] * Nu_r[q] - C.Qi[q] * Nu_i[q]; ai_[q] = C.E2r[q] * ui[q] + C.E2i[q] * ur[q] + C.Qr[q] * Nu_i[q] + C.Qi[q] * Nu_r[q]; }
+          Nf(ar_, ai_, t + hh / 2, Na_r, Na_i);
+          for (var q2 = 0; q2 < n; q2++) { br_[q2] = C.E2r[q2] * ur[q2] - C.E2i[q2] * ui[q2] + C.Qr[q2] * Na_r[q2] - C.Qi[q2] * Na_i[q2]; bi_[q2] = C.E2r[q2] * ui[q2] + C.E2i[q2] * ur[q2] + C.Qr[q2] * Na_i[q2] + C.Qi[q2] * Na_r[q2]; }
+          Nf(br_, bi_, t + hh / 2, Nb_r, Nb_i);
+          for (var q3 = 0; q3 < n; q3++) { var dr2 = 2 * Nb_r[q3] - Nu_r[q3], di2 = 2 * Nb_i[q3] - Nu_i[q3]; cr_[q3] = C.E2r[q3] * ar_[q3] - C.E2i[q3] * ai_[q3] + C.Qr[q3] * dr2 - C.Qi[q3] * di2; ci_[q3] = C.E2r[q3] * ai_[q3] + C.E2i[q3] * ar_[q3] + C.Qr[q3] * di2 + C.Qi[q3] * dr2; }
+          Nf(cr_, ci_, t + hh, Nc_r, Nc_i);
+          for (var q4 = 0; q4 < n; q4++) {
+            var sr = Na_r[q4] + Nb_r[q4], si = Na_i[q4] + Nb_i[q4];
+            var nr = C.Er[q4] * ur[q4] - C.Ei[q4] * ui[q4] + (C.f1r[q4] * Nu_r[q4] - C.f1i[q4] * Nu_i[q4]) + 2 * (C.f2r[q4] * sr - C.f2i[q4] * si) + (C.f3r[q4] * Nc_r[q4] - C.f3i[q4] * Nc_i[q4]);
+            var ni = C.Er[q4] * ui[q4] + C.Ei[q4] * ur[q4] + (C.f1r[q4] * Nu_i[q4] + C.f1i[q4] * Nu_r[q4]) + 2 * (C.f2r[q4] * si + C.f2i[q4] * sr) + (C.f3r[q4] * Nc_i[q4] + C.f3i[q4] * Nc_r[q4]);
+            ur[q4] = nr * filt[q4]; ui[q4] = ni * filt[q4];
+          }
+        };
+        var C0 = makeCoef(h), t = 0;
+        snR.push(Float64Array.from(ur)); snI.push(Float64Array.from(ui));
+        for (var sN = 0; sN < nS; sN++) {
+          for (var st = 0; st < nsub; st++) { step(ur, ui, t, h, C0); t += h; }
+          // blow-up, or a shock forming (energy piling up at the shortest kept wavelengths): stop there
+          var mx = 0, tail = 0, tot = 0, pr2 = Float64Array.from(ur), pi2 = Float64Array.from(ui); fft(pr2, pi2, true);
+          for (var i5 = 0; i5 < n; i5++) mx = Math.max(mx, Math.abs(pr2[i5]));
+          for (var q6 = 0; q6 < n; q6++) { if (!cut[q6]) continue; var mg = ur[q6] * ur[q6] + ui[q6] * ui[q6]; tot += mg; var kq = Math.abs(q6 < n / 2 ? q6 : q6 - n); if (kq > n / 4) tail += mg; }
+          if (!isFinite(mx) || mx > 1e6 * (1 + maxU) || tail > 1e-6 * tot || performance.now() - t0 > 5000) break;
+          snR.push(Float64Array.from(ur)); snI.push(Float64Array.from(ui)); tEnd = t;
+        }
+        // u(x, t): the spectrum at t is the nearest earlier snapshot stepped on to t (the same ETDRK4, a few steps), kept for
+        // every x at that t (a curve at one time, or one row of a surface, costs one such step)
+        var tc = [], coefC = {};
+        var specAt = function (tt) {
+          for (var c = 0; c < tc.length; c++) if (tc[c].t === tt) return tc[c];
+          var s0 = Math.min(Math.floor(tt / dtS + 1e-9), snR.length - 1), tau = tt - s0 * dtS, R = Float64Array.from(snR[s0]), I = Float64Array.from(snI[s0]);
+          if (tau > 1e-13) {
+            var m = Math.max(1, Math.ceil(tau / h - 1e-9)), hh = tau / m, key = hh.toPrecision(15);
+            var Cc = coefC[key]; if (!Cc) { if (Object.keys(coefC).length > 40) coefC = {}; Cc = coefC[key] = makeCoef(hh); }
+            var tt0 = s0 * dtS; for (var k = 0; k < m; k++) { step(R, I, tt0, hh, Cc); tt0 += hh; }
+          }
+          var e = { t: tt, R: R, I: I }; tc.push(e); if (tc.length > 8) tc.shift(); return e;
+        };
+        return { tEnd: tEnd, Lx: Lx, eval: function (x, tt) {
+          if (!(tt >= 0) || tt > tEnd + 1e-12 || !isFinite(x)) return NaN;
+          if (Lx > 20 && Math.abs(x) > Lx * 0.75) return NaN;
+          var e = specAt(tt), th = (x + Lx) * Math.PI / Lx, v = 0;
+          for (var q = 0; q < n; q++) if (cut[q]) { var a = (q < n / 2 ? q : q - n) * th; v += e.R[q] * Math.cos(a) - e.I[q] * Math.sin(a); }
+          return v / n;
+        } };
+      };
+      var inst = build(pv0);
+      if (!inst || inst.bad) return { err: "Solving numerically: " + (inst ? inst.bad : "failed") };
+      var check = { tol: 1e-4, box: { x: [-2, 2], t: [0.05, Math.min(1.5, Math.max(0.1, 0.8 * inst.tEnd))] }, condChecks: [], residual: function (Uf, x, t, h, ht) {
+        var D = [Uf(x, t)];
+        for (var j = 1; j <= J; j++) { var hj = Math.max(h, 2e-3) , s = 0; s = ndJ(function (z) { return Uf(z, t); }, x, j, hj); D.push(s); }
+        var utv = nd1(function (z) { return Uf(x, z); }, t, ht), sc = Object.assign({}, pv0, { x: x, t: t }); for (var q = 0; q <= J; q++) sc["D" + q] = D[q];
+        var rv = numv(ep.R, sc);
+        return { res: utv - rv, scale: Math.abs(utv) + Math.abs(rv) + 1e-3 };
+      } };
+      function ndJ(fn, x0, j, h) { if (j === 1) return nd1(fn, x0, h); return (ndJ(fn, x0 + h, j - 1, h) - ndJ(fn, x0 - h, j - 1, h)) / (2 * h); }
+      var how = "no closed form exists in general for this nonlinear equation: solved numerically (Fourier pseudo-spectral in x on [−" + (+inst.Lx.toPrecision(4)) + ", " + (+inst.Lx.toPrecision(4)) + "), periodic; the linear part exactly, the rest by ETDRK4; checked against the equation to 1e-4), to " + T + " = " + (+inst.tEnd.toFixed(2)) + (inst.tEnd < 9.99 ? " (it stops where the solution blows up or forms a shock)" : "");
+      return finish({ build: build, lat: dep + "(x," + T + ")\\ \\text{(numerical)}", how: how, kind: "first", tv: T, spec: {}, check: check, numeric: true }, P, paramNames, pv0, dep, mode);
+    }
     // ===================== nonlinear: quasi-linear first order, and Burgers' equation =====================
     // A(x,t,u)·u_x + B(x,t,u)·u_t = C(x,t,u), u(x,0) = f: along dx/dt = A/B, du/dt = C/B (numerically), each point traced back to its foot
     // u_t + β·u·u_x = ν·u_xx (viscous Burgers): Cole–Hopf, u = −2ν φ_x/φ with φ solving the heat equation
     function nonlinearSolve(P, scope, mode, pv0, paramNames) {
       var dep = P.dep, ux = dep + "x", T = P.vars.indexOf("t") >= 0 ? "t" : "y", ut = dep + T, uxx = dep + "xx";
       var others = (P.ders || []).filter(function (d) { return d !== ux && d !== ut && d !== uxx; });
-      if (others.length) return null;
+      if (others.length) { var kdv = kdvExact(P, scope, mode, pv0, paramNames); if (kdv) return kdv; return evolveNum(P, scope, mode, pv0, paramNames); }
       var Z = {}; [ux, ut, uxx].forEach(function (d) { Z[d] = "0"; });
       var at = function (m) { return DE.sub(P.E, Object.assign({}, Z, m)); };
       var E0 = at({}), cx = DE.simp("(" + at((function () { var m = {}; m[ux] = "1"; return m; })()) + ")-(" + E0 + ")"), ct = DE.simp("(" + at((function () { var m = {}; m[ut] = "1"; return m; })()) + ")-(" + E0 + ")"), cxx = DE.simp("(" + at((function () { var m = {}; m[uxx] = "1"; return m; })()) + ")-(" + E0 + ")");
       var lin = "(" + cx + ")*" + ux + "+(" + ct + ")*" + ut + "+(" + cxx + ")*" + uxx + "+(" + E0 + ")";
       if (!sameFn(P.E, lin)) { var hjr = hamJacobi(P, scope, pv0, paramNames, dep, mode); if (hjr) return hjr; var chr = charpit(P, scope, pv0, paramNames, dep, mode); if (chr) return chr; }
+      if (!sameFn(P.E, lin)) { var evN = evolveNum(P, scope, mode, pv0, paramNames); if (evN && !evN.err) return evN; }
       if (!sameFn(P.E, lin)) return { err: "This PDE is nonlinear in the derivatives themselves (like (u_x)² or u_x·u_t); the nonlinear equations solved are quasi-linear first-order ones and Burgers' equation" };
       var ic = P.conds.filter(function (c) { return !c.d && (c.a2 === "0" || (c.a1 === "x" && numv(unApS(Conv.exprOf(c.a2).s), scope) === 0)); });
       var sw = function (s) { var m = {}; m[T] = "t"; m[dep] = "U"; return DE.sub(s, m); };
@@ -26234,7 +26541,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var f = unApS(Conv.exprOf(ic[0].rhs).s);
       if (nu !== "0") {   // Burgers: B u_t + β u u_x = ν' u_xx
         var beta = DE.simp("(" + A + ")/U"), nuS = DE.simp("-(" + nu + ")/(" + B + ")"), bS = DE.simp("(" + beta + ")/(" + B + ")");
-        if (freeSyms(beta).indexOf("U") >= 0 || [beta, B, nuS].some(function (q) { return freeSyms(q).some(function (v) { return /^(x|t|U)$/.test(v); }); }) || DE.simp(Cq) !== "0") return { err: "The second-order nonlinear equation solved is Burgers' equation u_t + β·u·u_x = ν·u_xx" };
+        if (freeSyms(beta).indexOf("U") >= 0 || [beta, B, nuS].some(function (q) { return freeSyms(q).some(function (v) { return /^(x|t|U)$/.test(v); }); }) || DE.simp(Cq) !== "0") return evolveNum(P, scope, mode, pv0, paramNames) || { err: "The second-order nonlinear equation solved exactly is Burgers' equation u_t + β·u·u_x = ν·u_xx" };
         return burgers(P, f, bS, nuS, pv0, paramNames, dep, mode);
       }
       if (DE.simp(B) === "0") return { err: "This quasi-linear equation has no " + dep + "_" + T + " term, so the condition at " + T + " = 0 doesn't determine it" };
@@ -28094,7 +28401,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         residual = function (U, x, t, h, ht) { var ux = nd1(function (q) { return U(q, t); }, x, h), ut = nd1(function (q) { return U(x, q); }, t, ht), u = U(x, t); return { res: av * ux + bv * ut + dv * u, scale: Math.abs(av * ux) + Math.abs(bv * ut) + Math.abs(dv * u) }; };
       }
       }
-      var fails = verify({ eval: inst.eval, box: box, residual: residual, condChecks: condChecks }, P, pv0);
+      var fails = verify({ eval: inst.eval, box: box, residual: residual, condChecks: condChecks, tol: sol.check && sol.check.tol }, P, pv0);
       if (fails.length) return { err: "A solution was found but it failed its own check (" + fails[0] + "), so it isn't shown" };
       return { work: sol.work ? wkSplit(sol.work) : null, id: id, box: sol.kind === "laplace" ? [numv(sp.x0, pv0), numv(sp.x1, pv0), numv(sp.y0, pv0), numv(sp.y1, pv0)] : null, lat: sol.lat, how: sol.how, kind: sol.kind, params: paramNames, tv: sol.tv || (sol.kind === "laplace" ? "y" : "t"), closed: sol.closed || (sol.spec && sol.spec.closed) };
     }
