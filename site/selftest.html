@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.8</span>
     </div>
   </header>
 
@@ -11999,7 +11999,11 @@ function MAIN() {
     try { validateVars(row, mode, res.vars, res.sub === "implicit" ? "implicit" : res.sub === "isosurface" ? "isosurface" : null); } catch (e) { row._undefVars = keep; return; }
     var U = (row._undefVars || []).slice(); row._undefVars = keep;
     var okL = function (v) { return /^[A-Za-z]$/.test(v) && v !== "e" && v !== "i" && v !== "z" && v !== "t" && v !== "x" && v !== "y"; };
-    U = U.filter(okL);
+    // the unknown of a differential equation (u in ∂u/∂y = ∂u/∂x, u_t = u_xx) is the function solved for, never an axis
+    var depL = {}, latD = String(row.latex || ""), mDp, reDp = /\\frac\{\s*\\partial(?:\^\{?\d+\}?)?\s*([A-Za-z])\s*\}|\\partial_\{?[A-Za-z]+\}?\s*([A-Za-z])|\b([A-Za-z])_\{?[xyt]+\}?|\b([A-Za-z])'+|\\frac\{\s*d(?:\^\{?\d+\}?)?\s*([A-Za-z])\s*\}/g;
+    if (/\\partial|_\{?[xyt]|'|\\frac\{\s*d/.test(latD) && (row._isPDE || /\bU[pn]\d|\bpde|nderiv|ndiffn/.test(String(res.s || "") + (row.odeLatex || "") + (row.odeNote || "")) || /\\partial/.test(latD)))
+      while ((mDp = reDp.exec(latD))) { var dl = mDp[1] || mDp[2] || mDp[3] || mDp[4] || mDp[5]; if (dl && !/^[xyz]$/.test(dl)) depL[dl] = 1; }
+    U = U.filter(function (v) { return okL(v) && !depL[v]; });
     var nUndef = U.length, undefL = U.slice();
     // letters that now have a slider keep their switch in a row that showed it (a = 1 added from "constant")
     var seen = (row.axisSeen || []).concat(Object.keys(row.axisPick || {}));
@@ -12668,6 +12672,9 @@ function MAIN() {
   function parseRow(row, mode, noCascade) {
     var kind0 = row.kind;
     row._odeSymChk = null;
+    // letters-as-axes from the last parse don't carry over (a half-typed ∂u/∂y = ∂u/∂ read u as an axis; the finished
+    // PDE then showed u(u, y) = F(y + u)): axisRename sets them again if this parse reaches it
+    row._axisMap = null; row._axisOpts = null; row._axisCand = null; row._axisCurve = null;
     try {
       var out1 = parseRowNamed(row, mode, noCascade);
       // an equation with letters that no formula in letters was found for: solved with values for the letters (1, or a
