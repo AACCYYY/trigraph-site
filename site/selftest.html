@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.6</span>
     </div>
   </header>
 
@@ -12289,18 +12289,32 @@ function MAIN() {
         return n;
       });
       var src2 = 'arrowtail((' + node.toString({ implicit: "show" }) + '),"' + names.join(",") + '","' + mode + '")';
-      // one arrow through a matrix (Q·Rx·Ry·Rz with Q = P + t·d): the whole arrow is mapped, so its tail moves too — P·R + t·d·R
-      if (names.length === 1) {
-        var hasMat = false; node.traverse(function (n) { if (n.isSymbolNode && n.name !== names[0]) { var mv = sc[n.name]; if (mv && (mv.isMatrix || isMat(mv))) hasMat = true; } });
-        if (hasMat) {
-          var nodeT = math.parse(orig).transform(function (n, path, parent) {
-            if (n.isSymbolNode && n.name === names[0] && !(parent && parent.isFunctionNode && path === "fn")) return math.parse('arrowtp("' + n.name + '","' + mode + '")');
-            return n;
-          });
-          var srcM = 'arrowmapped((' + node.toString({ implicit: "show" }) + '),(' + nodeT.toString({ implicit: "show" }) + '))';
-          try { var vM = math.compile(srcM).evaluate(sc); if (isVec(vM) && vM.tail) src2 = srcM; } catch (eM) { }
+      // arrows through matrices (Q·Rx·Ry·Rz, cross(Q·R, K·R) with Q = P + t·d): the matrices map the tail too,
+      // so the result starts at P·R — used when every arrow in the row, mapped or not, lands on the same start
+      try {
+        var isMatS = function (n) { while (n.isParenthesisNode) n = n.content; if (!n.isSymbolNode || names.indexOf(n.name) >= 0) return false; var mv = sc[n.name]; return !!(mv && (mv.isMatrix || isMat(mv))); };
+        var flatM = function (n, out) { while (n.isParenthesisNode) n = n.content; if (n.isOperatorNode && n.fn === "multiply" && n.args.length === 2) { flatM(n.args[0], out); flatM(n.args[1], out); } else out.push(n); return out; };
+        var occ = [], anyMap = false;
+        var walkM = function (n, parent, path) {
+          if (n.isOperatorNode && n.fn === "multiply") {
+            var fc = flatM(n, []), f0 = fc[0];
+            if (f0.isFunctionNode && f0.name === "arrowv" && fc.length > 1 && fc.slice(1).every(isMatS)) {
+              var nmA = f0.args[0].value;
+              occ.push({ nm: nmA, src: 'arrowtp("' + nmA + '","' + mode + '")*' + fc.slice(1).map(function (q) { return q.toString(); }).join("*") }); anyMap = true; return;
+            }
+          }
+          if (n.isFunctionNode && n.name === "arrowv") { occ.push({ nm: n.args[0].value, src: 'arrowtp("' + n.args[0].value + '","' + mode + '")' }); return; }
+          n.forEach(function (c, p2) { walkM(c, n, p2); });
+        };
+        walkM(node, null, "");
+        if (anyMap && occ.length) {
+          var tv0 = null, sameT = occ.every(function (o) { var tv = math.compile(o.src).evaluate(sc); if (!isVec(tv)) return false; tv = tv.v.map(rnum); if (!tv0) { tv0 = tv; return true; } return tv.length === tv0.length && tv.every(function (z, k) { return Math.abs(z - tv0[k]) < 1e-9 * (1 + Math.abs(z)); }); });
+          if (sameT) {
+            var srcM = 'arrowmapped((' + node.toString({ implicit: "show" }) + '),(' + occ.filter(function (o) { return /\*/.test(o.src); })[0].src + '))';
+            var vM = math.compile(srcM).evaluate(sc); if (isVec(vM) && vM.tail) src2 = srcM;
+          }
         }
-      }
+      } catch (eM) { }
       var v = math.compile(src2).evaluate(sc);
       var isNum = typeof v === "number" && isFinite(v);
       if (numOnly ? !isNum : !(isVec(v) || (allowNum && isNum))) return false;   // a number in a plotted row (|a + b|, a · b): arrowValue
