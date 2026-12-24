@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.0</span>
     </div>
   </header>
 
@@ -13184,11 +13184,13 @@ function MAIN() {
         var mq = /^(d|\\partial)\s*(?:\^\{?(\d+)\}?)?\s*(.*)$/.exec(num), vars = denomVars(den);
         if (mq && vars && (!mq[2] || +mq[2] === vars.length)) {
           var body = mq[3].trim();
+          // d(n(t))/dt, as an integral writes dn/dt: the parentheses around the call go
+          var mW = /^\\left\(([\s\S]*)\\right\)$/.exec(body); if (mW && nameAt(mW[1].trim(), 0)) body = mW[1].trim();
           if (body) {   // the function is inside the fraction
             n = nameAt(body, 0);
             if (n && (body.length === n.length || (a = readArgs(body, n.length)) && a.end === body.length)) {
               var inner = body.length === n.length ? null : a.inner, sp = specOf(n, vars);
-              if (sp && paramArgs(n, inner)) { var pt = inner === null ? readArgs(s, ge2 + 1) : null; i = emitP(function () { return pdv(n, sp, pt ? pt.inner : null); }, pt ? pt.end : ge2 + 1); continue; }
+              if (sp && paramArgs(n, inner)) { var pt = inner === null ? readArgs(s, ge2 + 1) : null; i = emitP(function () { return pdv(n, sp, pt ? pt.inner : inner); }, pt ? pt.end : ge2 + 1); continue; }
               if (sp) { out += "\\frac{" + mq[1] + (vars.length > 1 ? "^{" + vars.length + "}" : "") + "}{" + den + "}\\left(" + body + "\\right)"; i = ge2 + 1; continue; }   // f(g(x)) inside: the operator on it
             }
           } else {   // operator d/dx followed by f, or by [ … ]
@@ -34895,6 +34897,21 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         } catch (eFT) { }
       }
     }
+    // ∫ₐᵇ f′(t) dt = f(b) − f(a) for a defined f (fundamental theorem): exact whether or not f′ has a nice antiderivative
+    var mFT2 = /^\(*nint\((\d+),"(\w+)",([\s\S]+)\)\)*$/.exec(row.s.replace(/\s+/g, ""));
+    if (mFT2 && row.bank) {
+      try {
+        var igd = (row.bank[+mFT2[1]] || "").replace(/\s+/g, ""), tv2 = mFT2[2], mP = /^\(*pdv\(\(?(\w+)\)?,\(?1\)?,\(?(\w+)\)?\)\)*$/.exec(igd);
+        var pr2 = (function (z) { var o = [], d = 0, st = 0; for (var i = 0; i < z.length; i++) { var c = z[i]; if (c === "(" || c === "[") d++; else if (c === ")" || c === "]") d--; else if (c === "," && !d) { o.push(z.slice(st, i)); st = i + 1; } } o.push(z.slice(st)); return o; })(mFT2[3]);
+        if (mP && mP[2] === tv2 && defs[mP[1]] && pr2.length === 2 && !/nint|nsum|nderiv/.test(pr2.join(""))) {
+          var dF = defs[mP[1]], at = function (b) { var o = {}; o[dF.p] = "(" + b + ")"; return DE.sub(dF.s, o); };
+          var fold0 = function (z) { try { return DE.simp(math.parse(z).transform(function (q) { if (q.isFunctionNode && q.fn && q.args.length === 1) { var a0 = q.args[0]; while (a0.isParenthesisNode) a0 = a0.content; var nm = q.fn.name; if (a0.isConstantNode && Number(a0.value) === 0) { if (/^(sin|tan|sinh|tanh|asin|atan)$/.test(nm)) return new math.ConstantNode(0); if (/^(cos|cosh|exp)$/.test(nm)) return new math.ConstantNode(1); } if (a0.isConstantNode && Number(a0.value) === 1 && nm === "log") return new math.ConstantNode(0); } return q; }).toString()); } catch (eF) { return z; } };
+          var resI = fold0(DE.simp("(" + at(pr2[1]) + ")-(" + at(pr2[0]) + ")"));
+          row.odeLatex = "=" + DE.lat(resI); row.odeNote = "fundamental theorem of calculus: ∫ₐᵇ " + mP[1] + "′(" + tv2 + ") d" + tv2 + " = " + mP[1] + "(b) − " + mP[1] + "(a)";
+          return;
+        }
+      } catch (eFT2) { }
+    }
     var ctx = { n: 0, integrals: 0, op: null, bare: /\\int(?!_)/.test(row.latex || "") };
     var ast;
     try { ast = casSimp(exToCas(row.s, row.bank || [], defs, ctx, 0)); if (!ast) throw new Error("no CAS form"); if (/^\(*nderiv\(/.test(row.s)) { var astG = casGather(ast); if (astG) ast = astG; } } catch (e) {
@@ -38478,7 +38495,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       else if (typeof val !== "function") ok = false; // function names are resolved (or refused) by the engine
     });
     if (!ok || S.settings.deg) return { failed: true, msg: "uses non-numeric names or degree mode" };
-    var payload = { s: r.s, bank: r.bank || [], vars: vars, digits: digits, seeds: { root: seedVal } };
+    // defined functions and their derivatives (dn/dt with n(t) = …) written out, so the engine can take them to full precision
+    var inl = function (src) { if (!/\bpdv\(|\bprd\(/.test(src)) return src; try { return dsymInline(math.parse(src), scope, r.bank || [], 0).toString(); } catch (eI) { return src; } };
+    var payload = { s: inl(r.s), bank: (r.bank || []).map(inl), vars: vars, digits: digits, seeds: { root: seedVal } };
     var srcAll = r.s + " " + (r.bank || []).join(" ");
     if (/nsum|nprod/.test(srcAll)) payload.extraGuard = digits + 10; // Levin's alternating binomial weights cancel ~digits
     if (/nlim/.test(srcAll)) payload.extraGuard = (payload.extraGuard || 0) + digits + 10;
@@ -39045,14 +39064,17 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       li4: ["\\mathrm{Li}_4(1/2)", null, LI4], z3l2: ["\\zeta(3)\\ln 2", "zeta(3)*log(2)", Z3.times(l2)],
       pi2l2s: ["\\pi^{2}\\ln^{2}2", "pi^2*log(2)^2", pi.pow(2).times(l2.pow(2))], l2q: ["\\ln^{4}2", "log(2)^4", l2.pow(4)],
       cl2: ["\\mathrm{Cl}_2(\\pi/3)", null, CL2], r3cl2: ["\\sqrt{3}\\,\\mathrm{Cl}_2(\\pi/3)", null, D.sqrt(3).times(CL2)],
-      G14: ["\\Gamma(1/4)", null, G14], G13: ["\\Gamma(1/3)", null, G13]
+      G14: ["\\Gamma(1/4)", null, G14], G13: ["\\Gamma(1/3)", null, G13],
+      // the lemniscate constant ϖ = Γ(1/4)²/(2√(2π)) (arc lengths of the lemniscate, ∫₀¹ dt/√(1−t⁴) = ϖ/2) and Γ(1/4)²/√π
+      lem: ["\\varpi", null, new D("2.62205755429211981046483958989111941368275495143162316281682170380079058707041425023029553296143")],
+      lemi: ["\\frac{1}{\\varpi}", null, new D(1).div(new D("2.62205755429211981046483958989111941368275495143162316281682170380079058707041425023029553296143"))]
     };
   }
   var PSLQ_BASES = [["pi"], ["pi2"], ["r2"], ["r3"], ["r5"], ["r6"], ["l2"], ["l3"], ["l5"], ["e"], ["ei"], ["rpi"], ["pi3"], ["pi4"], ["z3"], ["z5"], ["G"], ["g"], ["as1"], ["lphi"],
     ["pi", "l2"], ["pi", "r3"], ["pi", "r2"], ["pir3"], ["pir2"], ["pi2", "l2s"], ["pi2", "z3"], ["pi", "pi2"], ["l2", "l3"], ["G", "pi"], ["G", "pil2"], ["pi", "G"],
     ["pi2", "l2s", "pil2"], ["z3", "pi2l2", "l2c"], ["pi", "l2", "G"], ["pi2", "z3", "l2s"], ["r2", "r3"], ["pi", "pi2", "l2"],
     ["pi", "z3"], ["pi2", "l2"], ["G", "l2"], ["pi", "r5"], ["e", "ei"], ["pi", "e"], ["pi", "l3"], ["pi", "r3", "l2"], ["pi", "pi3"], ["z3", "pi3"],
-    ["cl2"], ["r3cl2"], ["pi", "r3cl2"], ["pi2", "r3cl2"], ["G", "pi2"], ["G", "pi", "pi2"], ["Gpi"], ["Gpi", "pi2"], ["Gpi", "pi2l2"], ["G", "pi", "pil2"], ["pi4", "li4", "z3l2", "pi2l2s", "l2q"], ["pi4", "z3l2", "pi2l2s", "l2q"]];
+    ["cl2"], ["r3cl2"], ["pi", "r3cl2"], ["pi2", "r3cl2"], ["G", "pi2"], ["G", "pi", "pi2"], ["Gpi"], ["Gpi", "pi2"], ["Gpi", "pi2l2"], ["G", "pi", "pil2"], ["pi4", "li4", "z3l2", "pi2l2s", "l2q"], ["pi4", "z3l2", "pi2l2s", "l2q"], ["lem"], ["lemi"], ["lem", "pi"], ["lemi", "pi"]];
   var IDX = { cache: new Map(), queue: [], timer: null };
   // the relation a₀x + Σ aᵢcᵢ = 0 as x = Σ qᵢcᵢ: LaTeX, mathjs (or null) and a size measure
   function pslqForm(rel, names, C) {
