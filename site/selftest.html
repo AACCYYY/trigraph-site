@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 15.5</span>
     </div>
   </header>
 
@@ -14480,8 +14480,22 @@ function MAIN() {
           (S[mode].rows || []).forEach(function (r2) { if (r2 !== row && r2.kind === "listdef" && !r2.vecDep && r2.ldef && r2.ldef.name === nm && /\barrowtail\(/.test(String(r2.s || r2.vsrc || ""))) derivedV.push(nm); });
         });
         var keyS = res.kind === "listdef" && res.expr ? "expr" : "s";
-        if (derivedV.length && res[keyS] && !/^arrow(tail|line)\(/.test(res[keyS]))
-          res[keyS] = 'arrowtail((' + res[keyS] + '),"' + derivedV.join(",") + '","' + mode + '")';
+        if (derivedV.length && res[keyS] && !/^arrow(tail|line|mapped)\(/.test(res[keyS])) {
+          var srcDV = 'arrowtail((' + res[keyS] + '),"' + derivedV.join(",") + '","' + mode + '")';
+          // M·Rx·Ry·Rz with M drawn from a tail (M = cross(Q, K)): the matrix maps the tail as well
+          if (derivedV.length === 1) {
+            try {
+              var scDV = makeScope(mode), ndDV = math.parse(res[keyS]), matDV = false;
+              ndDV.traverse(function (n) { if (n.isSymbolNode && n.name !== derivedV[0]) { var mv = scDV[n.name]; if (mv && (mv.isMatrix || isMat(mv))) matDV = true; } });
+              if (matDV) {
+                var tlDV = ndDV.transform(function (n, path, parent) { if (n.isSymbolNode && n.name === derivedV[0] && !(parent && parent.isFunctionNode && path === "fn")) return math.parse('arrowtp("' + n.name + '","' + mode + '")'); return n; });
+                var srcM2 = 'arrowmapped((' + res[keyS] + '),(' + tlDV.toString({ implicit: "show" }) + '))', vM2 = math.compile(srcM2).evaluate(scDV);
+                if (isVec(vM2) && vM2.tail) srcDV = srcM2;
+              }
+            } catch (eDV) { }
+          }
+          res[keyS] = srcDV;
+        }
       }
       if (mode === "threed") axisRename(res, row, mode);
       if (mode === "cart") inlineXDeps(res, mode, row);
