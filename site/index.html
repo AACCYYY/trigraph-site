@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.2</span>
     </div>
   </header>
 
@@ -34912,46 +34912,101 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           return;
         }
       } catch (eFT2) { }
-      // complete elliptic integrals: an integrand with 1/f² = A + B·sin²t (or cos²t), over multiples of π/2:
-      // ∫₀^{π/2} dt/√(A + B sin²t) = K(−B/A)/√A, K(0) = π/2, K(−1) = ϖ/2, K(1/2) = ϖ/√2 (ϖ = Γ(1/4)²/(2√(2π)), the lemniscate constant)
+      // elliptic integrals: an integrand f = ±(A + B·sin²t)^s (cos²t too, through cos² = 1 − sin²), s = ±1/2, ±3/2, −5/2, ±1, ±2.
+      // With m = −B/A, over whole quarter periods ∫₀^{π/2}(1 − m sin²t)^s dt is a combination of the complete integrals K(m), E(m)
+      // (elementary for integer s); between any limits, s = ∓1/2 give the incomplete F(φ|m), E(φ|m).
+      // Values with closed forms: K(0) = E(0) = π/2; K(−1) = ϖ/2, E(−1) = π/(2ϖ) + ϖ/2; K(1/2) = ϖ/√2, E(1/2) = π/(2√2ϖ) + ϖ/(2√2),
+      // ϖ = Γ(1/4)²/(2√(2π)) the lemniscate constant (Legendre's relation and the imaginary-modulus transformation). For other
+      // rational m, K(m) and E(m) are themselves the closed form (the only rational singular value of the modulus is m = 1/2).
       try {
         var igE = row.bank[+mFT2[1]] || "", tvE = mFT2[2], prE = (function (z) { var o = [], d = 0, st = 0; for (var i = 0; i < z.length; i++) { var c = z[i]; if (c === "(" || c === "[") d++; else if (c === ")" || c === "]") d--; else if (c === "," && !d) { o.push(z.slice(st, i)); st = i + 1; } } o.push(z.slice(st)); return o; })(mFT2[3]);
         var scE = makeScope(mode), fE = igE, numE = function (z, o) { try { var v = math.evaluate(z, Object.assign({}, o)); return typeof v === "number" ? v : (v && v.re !== undefined && Math.abs(v.im) < 1e-14 ? v.re : NaN); } catch (e) { return NaN; } };
         if (/\bpdv\(|\bprd\(|\b[a-zA-Z]\w*\(/.test(fE)) { try { fE = dsymInline(math.parse(fE), scE, row.bank, 0).toString(); } catch (eIn) { } }
-        if (prE.length === 2 && !/nint|nsum|nderiv|pdv|prd/.test(fE + prE.join(""))) {
-          var loE = numE(prE[0], scE), hiE = numE(prE[1], scE), qE = Math.PI / 2, nLo = loE / qE, nHi = hiE / qE;
+        if (prE.length === 2 && !/nint|nsum|nderiv|pdv|prd/.test(fE + prE.join("")) && new RegExp("\\b(sin|cos)\\(").test(fE)) {
+          var loE = numE(prE[0], scE), hiE = numE(prE[1], scE), qE = Math.PI / 2;
           var fv = function (t) { var o = Object.assign({}, scE); o[tvE] = t; return numE(fE, o); };
-          if (isFinite(nLo) && isFinite(nHi) && Math.abs(nLo - Math.round(nLo)) < 1e-12 && Math.abs(nHi - Math.round(nHi)) < 1e-12 && Math.round(nHi) !== Math.round(nLo)) {
-            var g0 = 1 / Math.pow(fv(0.3), 2), g1 = 1 / Math.pow(fv(1.1), 2), s0q = Math.pow(Math.sin(0.3), 2), s1q = Math.pow(Math.sin(1.1), 2);
-            var BE = (g1 - g0) / (s1q - s0q), AE = g0 - BE * s0q, sgnE = fv(0.7) > 0 ? 1 : -1;
-            var snapE = function (v) { for (var d = 1; d <= 500; d++) { var nn = Math.round(v * d); if (Math.abs(nn / d - v) < 1e-11 * (1 + Math.abs(v))) return [nn, d]; } return null; };
-            var Aq = snapE(AE), Bq = snapE(BE);
-            var okE = Aq && Bq && AE > 0 && AE + BE > 0 && [0.05, 0.4, 0.9, 1.3, 1.9, 2.6, 3.3, 4.4, 5.1, 6.0, -0.8, -2.2].every(function (t) { var v = fv(t), w = sgnE / Math.sqrt(AE + BE * Math.pow(Math.sin(t), 2)); return isFinite(v) && Math.abs(v - w) < 1e-11 * (1 + Math.abs(w)); });
-            if (okE) {
-              var Atx = Aq[1] === 1 ? String(Aq[0]) : Aq[0] + "/" + Aq[1], Btx = Bq[1] === 1 ? String(Bq[0]) : Bq[0] + "/" + Bq[1];
-              // the identity itself, symbolically: f = ±1/√(A + B sin²t)
-              var pfE = null; try { pfE = proveStep({ s: fE, bank: [] }, { s: sgnE + "/sqrt(" + Atx + "+(" + Btx + ")*sin(" + tvE + ")^2)", bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); } catch (ePf) { pfE = null; }
-              var provedE = !!(pfE && pfE.status === "proved");
-              if (!provedE && sgnE > 0) {   // f = √X: prove X = 1/(A + B sin²t) instead (the root is the positive one, f > 0 was checked)
-                try { var nX = math.parse(fE); while (nX.isParenthesisNode) nX = nX.content;
-                  var nmX = nX.isOperatorNode && nX.op === "/" ? nX.args[0] : null; while (nmX && nmX.isParenthesisNode) nmX = nmX.content;
-                  if (nmX && nmX.isConstantNode) { var dX = nX.args[1]; while (dX.isParenthesisNode) dX = dX.content; if (dX.isFunctionNode && dX.fn.name === "sqrt") { var cX = Number(nmX.value); var pfD = proveStep({ s: dX.args[0].toString(), bank: [] }, { s: "(" + cX + ")^2*(" + Atx + "+(" + Btx + ")*sin(" + tvE + ")^2)", bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); provedE = !!(pfD && pfD.status === "proved"); } }
-                  else if (nX.isFunctionNode && nX.fn.name === "sqrt") { var pfX = proveStep({ s: nX.args[0].toString(), bank: [] }, { s: "1/(" + Atx + "+(" + Btx + ")*sin(" + tvE + ")^2)", bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); provedE = !!(pfX && pfX.status === "proved"); } } catch (ePX) { }
+          var snapE = function (v) { for (var d = 1; d <= 500; d++) { var nn = Math.round(v * d); if (Math.abs(nn / d - v) < 1e-11 * (1 + Math.abs(v))) return [nn, d]; } return null; };
+          var fr = function (q) { return q[1] === 1 ? String(q[0]) : "(" + q[0] + "/" + q[1] + ")"; };
+          var PTS = [0.05, 0.4, 0.9, 1.3, 1.9, 2.6, 3.3, 4.4, 5.1, 6.0, -0.8, -2.2], sgnE = fv(0.7) > 0 ? 1 : -1, hit = null;
+          [[-1, 2], [1, 2], [-3, 2], [3, 2], [-5, 2], [-1, 1], [1, 1], [-2, 1], [2, 1]].some(function (sq) {
+            var sv = sq[0] / sq[1], hf = function (t) { return Math.pow(sgnE * fv(t), 1 / sv); };
+            var s0q = Math.pow(Math.sin(0.3), 2), s1q = Math.pow(Math.sin(1.1), 2), h0 = hf(0.3), h1 = hf(1.1);
+            var Bv = (h1 - h0) / (s1q - s0q), Av = h0 - Bv * s0q, Aq = snapE(Av), Bq = snapE(Bv);
+            if (!Aq || !Bq || Bq[0] === 0 || !(Av > 0) || !(Av + Bv > 0)) return false;
+            var ok = PTS.every(function (t) { var v = fv(t), w = sgnE * Math.pow(Av + Bv * Math.pow(Math.sin(t), 2), sv); return isFinite(v) && Math.abs(v - w) < 1e-11 * (1 + Math.abs(w)); });
+            if (ok) hit = { s: sq, sv: sv, Av: Av, Bv: Bv, Aq: Aq, Bq: Bq };
+            return ok;
+          });
+          if (hit) {
+            var Atx = fr(hit.Aq), Btx = fr(hit.Bq), base = Atx + "+" + Btx + "*sin(" + tvE + ")^2", sTx = hit.s[1] === 1 ? String(hit.s[0]) : "(" + hit.s[0] + "/" + hit.s[1] + ")";
+            // the identity, by the proof kernel: f = ±base^s, or f² = base^{2s} (f has one sign: the base is never 0 and f is continuous)
+            var tryP = function (a, b) { try { var p = proveStep({ s: a, bank: [] }, { s: b, bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); return !!(p && p.status === "proved"); } catch (e) { return false; } };
+            var provedE = tryP(fE, sgnE + "*(" + base + ")^" + sTx) || tryP("(" + fE + ")^2", "(" + base + ")^(2*" + sTx + ")");
+            if (!provedE) { try { var nX = math.parse(fE); while (nX.isParenthesisNode) nX = nX.content;
+              var numX = nX.isOperatorNode && nX.op === "/" ? nX.args[0] : null, denX = numX ? nX.args[1] : null; while (numX && numX.isParenthesisNode) numX = numX.content; while (denX && denX.isParenthesisNode) denX = denX.content;
+              if (numX && numX.isConstantNode && denX && denX.isFunctionNode && denX.fn.name === "sqrt") provedE = tryP(denX.args[0].toString(), "(" + numX.value + ")^2*(" + base + ")^(" + (-2 * hit.sv) + ")");
+              else if (nX.isFunctionNode && nX.fn.name === "sqrt") provedE = tryP(nX.args[0].toString(), "(" + base + ")^(" + (2 * hit.sv) + ")");
+            } catch (ePX) { } }
+            var mF = math.fraction(-hit.Bq[0] * hit.Aq[1], hit.Bq[1] * hit.Aq[0]), mN = mF.valueOf(), mTx = (mF.s < 0 ? "-" : "") + (mF.d === 1 ? mF.n : "\\frac{" + mF.n + "}{" + mF.d + "}");
+            var mS = "(" + (mF.s < 0 ? "-" : "") + mF.n + "/" + mF.d + ")", sv = hit.sv, key = hit.s.join("/");
+            // ∫₀^{π/2}(1 − m sin²t)^s dt with KK = K(m), EE = E(m)
+            var J0 = { "-1/2": "KK", "1/2": "EE", "-3/2": "EE/(1-m)", "3/2": "(2*(2-m)*EE-(1-m)*KK)/3", "-5/2": "(2*(2-m)*EE-(1-m)*KK)/(3*(1-m)^2)",
+              "-1/1": "pi/(2*sqrt(1-m))", "1/1": "pi/2*(1-m/2)", "-2/1": "pi*(2-m)/(4*(1-m)^(3/2))", "2/1": "pi/2*(1-m+3*m^2/8)" }[key];
+            var nLo = loE / qE, nHi = hiE / qE, whole = isFinite(nLo) && isFinite(nHi) && Math.abs(nLo - Math.round(nLo)) < 1e-12 && Math.abs(nHi - Math.round(nHi)) < 1e-12;
+            var body = null, incomplete = false;
+            if (whole && Math.round(nHi) !== Math.round(nLo)) body = "(" + (Math.round(nHi) - Math.round(nLo)) + ")*(" + J0.replace(/\bm\b/g, mS) + ")";
+            else if (!whole && (key === "-1/2" || key === "1/2")) { incomplete = true; body = key === "-1/2" ? "(FF(" + prE[1] + ")-FF(" + prE[0] + "))" : "(EI(" + prE[1] + ")-EI(" + prE[0] + "))"; }
+            if (body) {
+              // the answer as exact coefficients times ϖ, π/ϖ, π, K(m), E(m) (or the incomplete F, E): each coefficient a fraction
+              // or a fraction times a square root, found from its value and checked
+              var C0 = sgnE * Math.pow(hit.Av, sv), nQ = whole ? Math.round(nHi) - Math.round(nLo) : 0, om = 1 - mN, co = { vp: 0, pv: 0, pi: 0, K: 0, E: 0 };
+              if (!incomplete) {
+                var al = 0, be = 0, ga = 0;
+                if (key === "-1/2") al = 1; else if (key === "1/2") be = 1; else if (key === "-3/2") be = 1 / om;
+                else if (key === "3/2") { al = -om / 3; be = 2 * (2 - mN) / 3; } else if (key === "-5/2") { al = -1 / (3 * om); be = 2 * (2 - mN) / (3 * om * om); }
+                else if (key === "-1/1") ga = 1 / (2 * Math.sqrt(om)); else if (key === "1/1") ga = (1 - mN / 2) / 2; else if (key === "-2/1") ga = (2 - mN) / (4 * Math.pow(om, 1.5)); else if (key === "2/1") ga = (1 - mN + 3 * mN * mN / 8) / 2;
+                al *= C0 * nQ; be *= C0 * nQ; ga *= C0 * nQ; co.pi += ga;
+                if (mN === 0) co.pi += (al + be) / 2;
+                else if (mN === -1) { co.vp += al / 2 + be / 2; co.pv += be / 2; }
+                else if (mN === 0.5) { co.vp += al * Math.SQRT1_2 + be / (2 * Math.SQRT2); co.pv += be / (2 * Math.SQRT2); }
+                else { co.K += al; co.E += be; }
               }
-              if (provedE || okE) {
-                var nQ = Math.round(nHi) - Math.round(nLo), mE = math.fraction(-Bq[0] * Aq[1], Bq[1] * Aq[0]), mN = mE.valueOf();
-                var coefE = sgnE * nQ, kap = mN === 0 ? 0.5 : mN === -1 ? 0.5 : mN === 0.5 ? Math.SQRT1_2 : 1, tail = mN === 0 ? "\\pi" : mN === -1 || mN === 0.5 ? "\\varpi" : "K\\left(" + (mE.s < 0 ? "-" : "") + (mE.d === 1 ? mE.n : "\\frac{" + mE.n + "}{" + mE.d + "}") + "\\right)";
-                // the coefficient n·κ/√A exactly: a fraction, or a fraction times a square root
-                var cV = coefE * kap / Math.sqrt(AE), fracL = function (v) { var r = snapE(v); if (!r) return null; var sg = r[0] < 0 ? "-" : "", nn = Math.abs(r[0]); return r[1] === 1 ? sg + nn : sg + "\\frac{" + nn + "}{" + r[1] + "}"; };
-                var cL = fracL(cV);
-                if (cL === null) { var c2 = snapE(cV * cV); if (c2) { var den = c2[1], num = c2[0] * den; var rt = Math.sqrt(num), rtI = Math.round(rt); var outK = 1, inK = num; for (var f2 = 2; f2 * f2 <= inK; f2++) while (inK % (f2 * f2) === 0) { inK /= f2 * f2; outK *= f2; }
-                  var gO = (function g(a, b) { return b ? g(b, a % b) : a; })(outK, den); outK /= gO; den /= gO;
-                  var inner = Math.abs(rt - rtI) < 1e-9 ? String(rtI * gO === rtI * gO ? rtI / gO * 1 : rtI) : (outK === 1 ? "" : outK) + "\\sqrt{" + inK + "}";
-                  if (Math.abs(rt - rtI) < 1e-9) { var gg = (function g(a, b) { return b ? g(b, a % b) : a; })(rtI, c2[1]); inner = String(rtI / gg); den = c2[1] / gg; } cL = (cV < 0 ? "-" : "") + (den === 1 ? inner : "\\frac{" + inner + "}{" + den + "}"); } }
-                if (cL === null) cL = String(+cV.toPrecision(15));
-                var latE = cL === "1" ? tail : cL === "-1" ? "-" + tail : cL + tail;
+              var cTex = function (v) {   // exact coefficient: p/q or (p/q)√r
+                var r = snapE(v); if (r) return r;
+                var r2 = snapE(v * v); if (!r2 || r2[0] <= 0) return null;
+                var num = r2[0] * r2[1], den = r2[1], out = 1, inn = num; for (var f2 = 2; f2 * f2 <= inn; f2++) while (inn % (f2 * f2) === 0) { inn /= f2 * f2; out *= f2; }
+                var g = (function gc(a, b) { return b ? gc(b, a % b) : a; })(out, den); out /= g; den /= g;
+                return [v < 0 ? -out : out, den, inn];
+              };
+              var parts = [], badC = false, tvC = 0;
+              var addT = function (v, sym, val) {
+                if (Math.abs(v) < 1e-13) return; var q = cTex(v); if (!q) { badC = true; return; }
+                var sg = q[0] < 0 ? "-" : "+", n0 = Math.abs(q[0]), d0 = q[1], rt = q[2] ? "\\sqrt{" + q[2] + "}" : "";
+                var cf = d0 === 1 ? (n0 === 1 && !rt && sym ? "" : n0 === 1 && rt ? "" : String(n0)) + rt : "\\frac{" + (n0 === 1 && rt ? "" : n0) + rt + "}{" + d0 + "}";
+                if (d0 !== 1 && !rt && n0 === 1 && sym) cf = "\\frac{1}{" + d0 + "}";
+                parts.push(sg + cf + (sym ? (cf && /\d$/.test(cf) && /^[\d]/.test(sym) ? "\\cdot " : "") + sym : (cf || "1")));
+                tvC += v * val;
+              };
+              var Kn = function (m) { var a = 1, b = Math.sqrt(1 - m); for (var i = 0; i < 40; i++) { var a2 = (a + b) / 2; b = Math.sqrt(a * b); a = a2; } return Math.PI / (2 * a); };
+              var simpson = function (g, a, b) { var n = 4000, h = (b - a) / n, s = 0; for (var i = 0; i <= n; i++) { var w = i === 0 || i === n ? 1 : i % 2 ? 4 : 2; s += w * g(a + i * h); } return s * h / 3; };
+              var En = function (m) { return simpson(function (t) { return Math.sqrt(1 - m * Math.pow(Math.sin(t), 2)); }, 0, qE); };
+              var VP = 2.6220575542921198;
+              if (!incomplete) {
+                addT(co.vp, "\\varpi", VP); addT(co.pv, "\\frac{\\pi}{\\varpi}", Math.PI / VP); addT(co.pi, "\\pi", Math.PI);
+                addT(co.K, "K\\left(" + mTx + "\\right)", Kn(mN)); addT(co.E, "E\\left(" + mTx + "\\right)", En(mN));
+              } else {
+                var pw = key === "-1/2" ? -0.5 : 0.5, nm = key === "-1/2" ? "F" : "E", fI = function (ph) { return simpson(function (t) { return Math.pow(1 - mN * Math.pow(Math.sin(t), 2), pw); }, 0, ph); };
+                var phTx = function (z) { try { return DE.lat(DE.simp(z)); } catch (e) { return z; } };
+                addT(C0, nm + "\\left(" + phTx(prE[1]) + "\\mid " + mTx + "\\right)", fI(hiE));
+                if (Math.abs(loE) > 1e-15) addT(-C0, nm + "\\left(" + phTx(prE[0]) + "\\mid " + mTx + "\\right)", fI(loE));
+              }
+              var direct = simpson(fv, loE, hiE);
+              if (!badC && parts.length && Math.abs(tvC - direct) < 1e-8 * (1 + Math.abs(direct))) {
+                var latE = parts.join("").replace(/^\+/, "");
                 row.odeLatex = "=" + latE; row._ellExact = { tex: latE, proved: provedE };
-                row.odeNote = (provedE ? "" : "(the integrand identity checked at 12 points to 1e-11, not proved symbolically) ") + "a complete elliptic integral: the integrand is exactly " + (sgnE < 0 ? "−" : "") + "1/√(" + Atx + (Bq[0] < 0 ? " − " : " + ") + (Math.abs(Bq[0]) === 1 && Bq[1] === 1 ? "" : (Bq[1] === 1 ? Math.abs(Bq[0]) : Math.abs(Bq[0]) + "/" + Bq[1]) + "·") + "sin²" + tvE + ")" + (provedE ? " (proved)" : "") + ", and over each quarter period ∫₀^{π/2} dt/√(A + B sin²t) = K(m)/√A with m = −B/A" + (mN === -1 || mN === 0.5 ? "; K(" + (mN === -1 ? "−1) = ϖ/2" : "1/2) = ϖ/√2") + ", ϖ = Γ(1/4)²/(2√(2π)) the lemniscate constant" : "");
+                var KK = !incomplete && (mN === 0 || mN === -1 || mN === 0.5);
+                var baseTx = Atx.replace(/[()]/g, "") + (hit.Bq[0] < 0 ? " − " : " + ") + (Math.abs(hit.Bq[0]) === 1 && hit.Bq[1] === 1 ? "" : fr([Math.abs(hit.Bq[0]), hit.Bq[1]]).replace(/[()]/g, "") + "·") + "sin²" + tvE;
+                row.odeNote = (provedE ? "" : "(the integrand identity checked at 12 points to 1e-11, not proved symbolically) ") + "the integrand is exactly " + (sgnE < 0 ? "−" : "") + "(" + baseTx + ")^" + sTx.replace(/[()]/g, "") + (provedE ? " (proved)" : "") + "; with m = −B/A = " + mF.toFraction() + ", " + (incomplete ? "between these limits it is an incomplete elliptic integral (F(φ|m) = ∫₀^φ dθ/√(1 − m sin²θ), E(φ|m) = ∫₀^φ √(1 − m sin²θ) dθ)" : "over whole quarter periods it is " + (Math.abs(sv) === 1 || Math.abs(sv) === 2 ? "elementary" : "a combination of the complete elliptic integrals K(m), E(m)") + (KK && Math.abs(sv) !== 1 && Math.abs(sv) !== 2 ? ", whose values here are known in closed form (ϖ = Γ(1/4)²/(2√(2π)), the lemniscate constant)" : ""));
                 return;
               }
             }
@@ -39844,7 +39899,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         }
         // a complete elliptic integral recognised exactly (exactForm): its closed form, exact when the integrand identity is proved
         if (r._ellExact && r._ellExact.proved && cvE && !cvE.im) {
-          r.valEl.innerHTML = "= <span class=\"exVal\" style=\"font-weight:600\">" + exactHTML(r._ellExact.tex) + "</span> <span class=\"errEst\" title=\"exact: the integrand is proved (TriGraph's proof kernel) to be 1/√(A + B sin²t), so over whole quarter periods the integral is a complete elliptic integral K(m); K(0) = π/2, K(−1) = ϖ/2, K(1/2) = ϖ/√2 with ϖ = Γ(1/4)²/(2√(2π)) are theorems\" style=\"font-size:10px;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:0 3px\">exact</span> <span class=\"exApprox\" style=\"font-size:11px;opacity:.65;margin-left:4px;white-space:nowrap\">\u2248 " + fmtNum(cvE.re, 10) + "</span>";
+          r.valEl.innerHTML = "= <span class=\"exVal\" style=\"font-weight:600\">" + exactHTML(r._ellExact.tex) + "</span> <span class=\"errEst\" title=\"exact: the integrand is proved (TriGraph's proof kernel) to be 1/√(A + B sin²t), so over whole quarter periods the integral is a complete elliptic integral K(m); with m = −B/A it is a complete or incomplete elliptic integral (K, E, F); the closed-form values used are theorems\" style=\"font-size:10px;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:0 3px\">exact</span> <span class=\"exApprox\" style=\"font-size:11px;opacity:.65;margin-left:4px;white-space:nowrap\">\u2248 " + fmtNum(cvE.re, 10) + "</span>";
           return;
         }
         // no exact form from the kernel: an integer-relation search (PSLQ) at 60–75 digits, in the background
