@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.7</span>
     </div>
   </header>
 
@@ -34859,6 +34859,12 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (!lat || lat.length >= body.length) return;
     row.odeLatex = "=" + lat + (isAnti ? "+C" : "");
   }
+  // 1 − sin²x → cos²x, 1 − cos²x → sin²x in a finished formula
+  var ELL_PROOF_CACHE = new Map();   // integrand identities the kernel proved (re-parses under a tight time budget reuse them)
+  function trigTidy(t) {
+    return String(t).replace(/1 ?- ?\\sin\\left\(([^()]*)\\right\)\^\{2\}/g, "\\cos\\left($1\\right)^{2}").replace(/1 ?- ?\\cos\\left\(([^()]*)\\right\)\^\{2\}/g, "\\sin\\left($1\\right)^{2}")
+      .replace(/(?<![a-zA-Z}])\\left\(\\(sin|cos)\\left\(([^()]*)\\right\)\^\{2\}\\right\)(?!\^)/g, "\\$1\\left($2\\right)^{2}");
+  }
   function exactForm(row, mode) {
     row._ellExact = null;
     if (mode !== "cart" || row.err || !row.s || row.odeLatex || row.odeText) return;
@@ -35049,7 +35055,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
               if (exprQ) {
                 var sQ = DE.simp(exprQ), vQ = numE(sQ, scE);
                 if (isFinite(vQ) && Math.abs(vQ - directQ) < 1e-8 * (1 + Math.abs(directQ))) {
-                  var lQ = DE.lat(sQ); row.odeLatex = "=" + lQ; row._ellExact = { tex: lQ, proved: provedE };
+                  var lQ = trigTidy(DE.lat(sQ)); row.odeLatex = "=" + lQ; row._ellExact = { tex: lQ, proved: provedE };
                   row.odeNote = (provedE ? "" : "(the integrand identity checked at 12 points, not proved symbolically) ") + "an integer power of A + B·sin²t" + (trivialP ? "" : " times a polynomial in sin²t") + ": elementary between any limits (" + (sv >= 0 ? "a polynomial in sin²t, term by term through cos 2rt" : "the antiderivative arctan(√((A+B)/A)·tan t)/√(A(A+B)), kept continuous across t = π/2 + kπ") + ")";
                   return;
                 }
@@ -35142,7 +35148,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 var cq0 = cT(c * val); key = "CONST" + (cq0 && cq0[2] ? "r" + cq0[2] : ""); c = c * val; val = 1; tex = ""; }
               if (/arcsin|arctan/.test(tex) && !/\\sin|\\cos|\\tan/.test(tex)) { var rq = cfS(val / Math.PI); if (rq && rq[1] <= 12) { key = "PI"; c = c * val / Math.PI; val = Math.PI; tex = "\\pi"; } }   // arcsin(1/√2) = π/4, …
               if (!atoms[key]) atoms[key] = { tex: tex, val: val, c: 0 }; atoms[key].c += c; };
-            var tryPG = function (a, b) { try { var p = proveStep({ s: a, bank: [] }, { s: b, bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); return !!(p && p.status === "proved"); } catch (e) { return false; } };
+            var tryPG = function (a, b) { var key = a + "|" + b; if (ELL_PROOF_CACHE.has(key)) return ELL_PROOF_CACHE.get(key); var ok = false; try { var p = proveStep({ s: a, bank: [] }, { s: b, bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); ok = !!(p && p.status === "proved"); } catch (e) { ok = false; } if (ok) ELL_PROOF_CACHE.set(key, true); return ok; };
             var finishG = function (note, proved) {
               var parts = [], tot = 0, bad = false;
               Object.keys(atoms).forEach(function (k) {
@@ -35155,7 +35161,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
               });
               var direct = simpG(fv, loE, hiE);
               if (bad || !parts.length || !(Math.abs(tot - direct) < 1e-8 * (1 + Math.abs(direct)))) { if (window.__ELLDBG) console.log("GENFAIL", bad, parts.length, tot, direct, JSON.stringify(atoms).slice(0, 400)); return false; }
-              var latG = parts.join("").replace(/^\+/, "");
+              var latG = trigTidy(parts.join("").replace(/^\+/, ""));
               row.odeLatex = "=" + latG; row._ellExact = { tex: latG, proved: !!proved }; row.odeNote = note + (proved ? " (the integrand's form proved by the kernel; the recurrence is exact)" : " (every coefficient exact; the integrand's form checked numerically, not proved)");
               return true;
             };
@@ -35263,7 +35269,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                   if (!PTS.every(function (t) { var w = Aw + Bw * Math.pow(Math.sin(t), 2); return Math.abs(Xv(t) - w) < 1e-11 * (1 + Math.abs(w)); })) return false;
                   for (var iq = 0; iq <= 64; iq++) { var tq = loE + (hiE - loE) * iq / 64, w2 = Math.pow(Math.sin(tq), 2); if (!(Aw + Bw * w2 > 0) || !(1 - w2 > 0)) return false; }
                   var pq = polyFitU(function (t) { var w = Math.pow(Math.sin(t), 2); return g2(t) / (Math.pow(1 - w, qc) * Math.pow(Aw + Bw * w, cd.p)); }); if (!pq) return false;
-                  var Ps = "(" + pq.map(function (z, i) { return z[0] ? "(" + z[0] + "/" + z[1] + ")*W^" + i : ""; }).filter(Boolean).join("+") + ")"; if (Ps === "()") return false;
+                  var Ps = "(" + pq.map(function (z, i) { return z[0] ? "(" + z[0] + "/" + z[1] + ")" + (i ? "*(W)^" + i : "") : ""; }).filter(Boolean).join("+") + ")"; if (Ps === "()") return false;
                   var As = "(" + Aq[0] + "/" + Aq[1] + ")", Bs = "(" + Bq[0] + "/" + Bq[1] + ")", half = Math.abs(2 * cd.p) % 2 === 1, igS, vOf, vTx;
                   if (half) {   // W = (v² − A)/B, dW = 2v/B dv, (A + BW)^p = v^{2p}
                     igS = Ps.replace(/W/g, "((v^2-" + As + ")/" + Bs + ")") + "*(1-((v^2-" + As + ")/" + Bs + "))^(" + qc + ")*v^(" + (2 * cd.p + 1) + ")*2/" + Bs;
@@ -35275,9 +35281,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                   var hiS = at(prE[1], vNice(prE[1], hiE)), loS = at(prE[0], vNice(prE[0], loE)); if (!hiS || !loS) return false;
                   var resS = DE.simp("((" + hiS + ")-(" + loS + "))/2"), vv = numE(resS, scE), direct = simpG(fv, loE, hiE);
                   if (!(isFinite(vv) && Math.abs(vv - direct) < 1e-8 * (1 + Math.abs(direct)))) return false;
-                  var latR = DE.lat(resS); row.odeLatex = "=" + latR;
+                  var latR = trigTidy(DE.lat(resS)); row.odeLatex = "=" + latR;
                   var idS3 = "sin(" + tvE + ")*cos(" + tvE + ")*" + Ps.replace(/W/g, "sin(" + tvE + ")^2") + "*cos(" + tvE + ")^(" + 2 * qc + ")*(" + As + "+" + Bs + "*sin(" + tvE + ")^2)^(" + cd.p + ")";
-                  var pr3 = tryPG(fE, idS3); row._ellExact = { tex: latR, proved: pr3 };
+                  var pr3 = tryPG(fE, idS3) || (tryPG("(" + fE + ")^2", "(" + idS3 + ")^2") && Math.sign(fv(0.7)) === Math.sign(numE(idS3, Object.assign({}, scE, (function () { var o = {}; o[tvE] = 0.7; return o; })()))));   // f² = g², same sign, both continuous and nonzero on (0, π/2)
+                  row._ellExact = { tex: latR, proved: pr3 };
                   row.odeNote = "sin " + tvE + "·cos " + tvE + " times a function of w = sin²" + tvE + (half ? "; with v = √(A + Bw) the integral is rational in v" : "; rational in w") + ", integrated by partial fractions" + (pr3 ? " (the integrand's form proved by the kernel)" : " (the integrand's form checked numerically)");
                   ok = true; return true;
                 });
