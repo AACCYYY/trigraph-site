@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 17.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 17.9</span>
     </div>
   </header>
 
@@ -8618,6 +8618,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
   var makeTower = function (rads) {
     var bg = function (x) { return BigInt(x); }, ab = function (x) { return x < 0n ? -x : x; };
     var g2 = function (a, b) { a = ab(a); b = ab(b); while (b) { var t = a % b; a = b; b = t; } return a; };
+    var Rf = function (x) { return x; };
     var Rn = function (n, d) { if (d === 0n) throw new Error("zero"); if (d < 0n) { n = -n; d = -d; } var g = g2(n, d) || 1n; return [n / g, d / g]; };
     var L = rads.length, o = { L: L, rads: rads };
     // a level is √r (rads[k−1] an element: pairs {a, b}) or a general algebraic θ (rads[k−1] = { poly: [c₀ … c_{d−1}], gval, name }:
@@ -8646,7 +8647,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
       var nrm = add(mul(x.a, x.a, k - 1), neg(mul(mul(x.b, x.b, k - 1), rads[k - 1], k - 1), k - 1), k - 1), ni = inv(nrm, k - 1);
       return { a: mul(x.a, ni, k - 1), b: neg(mul(x.b, ni, k - 1), k - 1) }; };
     var val = function (x, k) { if (G(k)) { var gv = rads[k - 1].gval, s = 0, pw = 1; x.g.forEach(function (e) { s += val(e, k - 1) * pw; pw *= gv; }); return s; } return k === 0 ? Number(x[0]) / Number(x[1]) : val(x.a, k - 1) + val(x.b, k - 1) * Math.sqrt(val(rads[k - 1], k - 1)); };
-    var rat = function (x, k) { if (k === 0) return x; if (G(k)) { for (var i = 1; i < x.g.length; i++) if (!isZ(x.g[i], k - 1)) return null; return rat(x.g[0], k - 1); } if (!isZ(x.b, k - 1)) return null; return rat(x.a, k - 1); };
+    var rat = function (x, k) { if (k === 0) return Rf(x); if (G(k)) { for (var i = 1; i < x.g.length; i++) if (!isZ(x.g[i], k - 1)) return null; return rat(x.g[0], k - 1); } if (!isZ(x.b, k - 1)) return null; return rat(x.a, k - 1); };
     o.add = function (x, y) { return add(x, y, L); }; o.neg = function (x) { return neg(x, L); }; o.sub = function (x, y) { return add(x, neg(y, L), L); };
     o.mul = function (x, y) { return mul(x, y, L); }; o.inv = function (x) { return inv(x, L); }; o.div = function (x, y) { return mul(x, inv(y, L), L); };
     o.isZ = function (x) { return isZ(x, L); }; o.eq = function (x, y) { return isZ(add(x, neg(y, L), L), L); }; o.val = function (x) { return val(x, L); };
@@ -8669,7 +8670,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
     };
     var sqrtK = function (x, k) {
       if (G(k)) { for (var ig = 1; ig < x.g.length; ig++) if (!isZ(x.g[ig], k - 1)) return null; var sg0 = sqrtK(x.g[0], k - 1); return sg0 ? lift(sg0, k - 1, k) : null; }
-      if (k === 0) { if (x[0] < 0n) return null; var sn = isqrt(x[0]), sd = isqrt(x[1]); return sn !== null && sd !== null ? Rn(sn, sd) : null; }
+      if (k === 0) { x = Rf(x); if (x[0] < 0n) return null; var sn = isqrt(x[0]), sd = isqrt(x[1]); return sn !== null && sd !== null ? Rn(sn, sd) : null; }
       if (isZ(x.b, k - 1)) { var s0 = sqrtK(x.a, k - 1); if (s0) return { a: s0, b: zero(k - 1) };
         var t0 = sqrtK(mul(x.a, inv(rads[k - 1], k - 1), k - 1), k - 1); return t0 ? { a: zero(k - 1), b: t0 } : null; }   // a = r·t² → √a = t√r
       var N = add(mul(x.a, x.a, k - 1), neg(mul(mul(x.b, x.b, k - 1), rads[k - 1], k - 1), k - 1), k - 1), sN = sqrtK(N, k - 1); if (!sN) return null;
@@ -8685,7 +8686,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
       var base = o.fromQ(a[0], a[1]); if (!b[0]) return base; var s = o.sqrt(o.n(r)); if (!s) throw new Error("radical not in the field");
       return o.add(base, o.mul(o.fromQ(b[0], b[1]), s)); };
     var texK = function (x, k) {
-      if (k === 0) return frB(x);
+      if (k === 0) return frB(Rf(x));
       if (G(k)) { var nm = rads[k - 1].name || "\\theta", parts = []; x.g.forEach(function (e, i) { if (isZ(e, k - 1)) return; var et = texK(e, k - 1), er = rat(e, k - 1), pw = i === 0 ? "" : rads[k - 1].pw ? rads[k - 1].pw(i) : i === 1 ? nm : nm + "^{" + i + "}";
           var ct = !pw ? et : er ? (et === "1" ? "" : et === "-1" ? "-" : et) : "\\left(" + et + "\\right)"; parts.push(ct + pw); });
         return parts.length ? parts.join("+").replace(/\+-/g, "-") : "0"; }
@@ -8886,7 +8887,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
     return best;
   };
   var join = function (items) {   // items: {co: {tex, e}, t} → "a T + b U …"
-    return items.map(function (it, i) { var t = it.co.tex, neg = t.charAt(0) === "-", ab = neg ? t.slice(1) : t; if (ab === "1") ab = ""; return (neg ? "-" : i ? "+" : "") + ab + it.t; }).join("");
+    return items.map(function (it, i) { var t = it.co.tex, neg = t.charAt(0) === "-", ab = neg ? t.slice(1) : t; if (ab === "1" && it.t) ab = ""; if (!ab && !it.t) ab = "1"; return (neg ? "-" : i ? "+" : "") + ab + it.t; }).join("");
   };
   // ---- exact proof: the derivative identity becomes a rational-function identity over Q(√r); it is checked exactly
   // (BigInt arithmetic) at more points than its degree, which proves it
@@ -8963,12 +8964,28 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
     var dtdph = function (ph) { var cc = Math.cos(ph / 2), ss = Math.sin(ph / 2); return lam / (cc * cc + L2 * ss * ss); };
     var D = function (ph) { return Math.sqrt(1 - m * Math.pow(Math.sin(ph), 2)); };
     var mS = snap2(m); if (!mS) return null;
+    // the displayed constants (m, the pole data p, q, n and the arctan/log factors) exactly from the field once the exact solve has
+    // them (EXF), else snapped numerically
+    var EXF = null, Zx = function (e) { return { tex: X.tex(e), e: X.val(e), ex: e }; };
+    var mZ = function () { return EXF ? Zx(EXF.m) : mS; };
+    var facZ = function (fi) { if (!EXF || !EXF.fac[fi]) return null; var P0 = EXF.fac[fi].p, Q0 = EXF.fac[fi].q, A0x = X.sub(X.mul(P0, P0), X.mul(Q0, Q0)), B0x = X.mul(Q0, Q0); return { p: P0, q: Q0, A0: A0x, B0: B0x, AB: X.add(X.mul(A0x, EXF.m), B0x) }; };
+    // √(p/q) = (a/b)√r with r square-free (r = 1: rational)
+    var radQ = function (pq, inv) { var pp = inv ? pq[1] : pq[0], qq = inv ? pq[0] : pq[1], N = pp * qq, a1 = 1n; for (var f = 2n; f < 5000n && f * f <= N; f++) while (N % (f * f) === 0n) { N /= f * f; a1 *= f; }
+      // √(p/q) = a1√N / q
+      var g = function (u, v) { while (v) { var t = u % v; u = v; v = t; } return u; }, gg = g(a1, qq), nu = a1 / gg, de = qq / gg, core = (nu === 1n && N !== 1n ? "" : nu.toString()) + (N === 1n ? "" : "\\sqrt{" + N.toString() + "}");
+      return de === 1n ? core : "\\frac{" + core + "}{" + de.toString() + "}"; };
+    var rootX = function (e) { var sq = X.val(e) > 0 ? X.sqrt(e) : null; if (sq) return minusT(Zx(sq)); var rq = X.ratOf(e); if (rq && rq[0] > 0n) return radQ(rq, false); return "\\sqrt{" + bare(X.tex(e)) + "}"; };
+    var invRootX = function (e) { var sq = X.sqrt(e); if (sq) return "\\frac{1}{" + bare(X.tex(sq)) + "}"; var rq = X.ratOf(e); if (rq && rq[0] > 0n) return radQ(rq, true); return "\\frac{1}{\\sqrt{" + bare(X.tex(e)) + "}}"; };
+    // at φ = π/2 (odd multiples) the elementary terms are constants: |B| written out (sin = ±1, cos = 0)
+    var rootT = function (v) { if (!(v > 0)) return null; var r = snap2(Math.sqrt(v)); if (r && r.cx < 80) return minusT(r); var q = snap2(v); return q ? "\\sqrt{" + bare(q.tex) + "}" : null; };
+    var absT = function (z) { if (z.ex && z.e < 0) return bare(X.tex(X.neg(z.ex))); var t = bare(z.tex); if (z.e >= 0) return t; if (!topSum(t) && t.charAt(0) === "-") return t.slice(1); var a2 = snap2(-z.e); return a2 ? bare(a2.tex) : "\\left|" + t + "\\right|"; };
     var basis = [
-      { mt: { k: "F" }, d: function (ph) { return 1 / D(ph); }, B: function (ph) { return Fn(ph, m); }, t: function (P) { return "F\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)"; } },
-      { mt: { k: "E" }, d: function (ph) { return D(ph); }, B: function (ph) { return En(ph, m); }, t: function (P) { return "E\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)"; } },
+      { mt: { k: "F" }, d: function (ph) { return 1 / D(ph); }, B: function (ph) { return Fn(ph, m); }, t: function (P) { return "F\\left(" + P + "\\mid " + bare(mZ().tex) + "\\right)"; } },
+      { mt: { k: "E" }, d: function (ph) { return D(ph); }, B: function (ph) { return En(ph, m); }, t: function (P) { return "E\\left(" + P + "\\mid " + bare(mZ().tex) + "\\right)"; } },
       { mt: { k: "AS" }, d: function (ph) { return Math.cos(ph) / D(ph); }, B: function (ph) { var s = Math.sin(ph); return m > 0 ? Math.asin(Math.sqrt(m) * s) / Math.sqrt(m) : m < 0 ? Math.asinh(Math.sqrt(-m) * s) / Math.sqrt(-m) : s; },
-        t: function (P) { if (Math.abs(m) < 1e-14) return "\\sin " + P; var sm = snap2(Math.abs(m)); if (!sm) return null; var r = "\\sqrt{" + bare(sm.tex) + "}"; return "\\frac{" + (m > 0 ? "\\arcsin" : "\\operatorname{arsinh}") + "\\left(" + r + "\\sin " + P + "\\right)}{" + r + "}"; } },
-      { mt: { k: "R", fi: -1, kk: 0 }, d: function (ph) { var s = Math.sin(ph), c = Math.cos(ph), Dv = D(ph); return c * Dv - m * s * s * c / Dv; }, B: function (ph) { return Math.sin(ph) * D(ph); }, t: function (P) { return "\\sin " + P + "\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}"; } }
+        t: function (P) { if (Math.abs(m) < 1e-14) return "\\sin " + P; var sm = snap2(Math.abs(m)); if (!sm) return null; var r = EXF ? rootX(m > 0 ? EXF.m : X.neg(EXF.m)) : "\\sqrt{" + bare(sm.tex) + "}"; return "\\frac{" + (m > 0 ? "\\arcsin" : "\\operatorname{arsinh}") + "\\left(" + r + "\\sin " + P + "\\right)}{" + r + "}"; },
+        tf: function () { if (Math.abs(m) < 1e-14) return "1"; var r = EXF ? rootX(m > 0 ? EXF.m : X.neg(EXF.m)) : rootT(Math.abs(m)); return r ? "\\frac{" + (m > 0 ? "\\arcsin" : "\\operatorname{arsinh}") + "\\left(" + r + "\\right)}{" + r + "}" : null; } },
+      { mt: { k: "R", fi: -1, kk: 0 }, d: function (ph) { var s = Math.sin(ph), c = Math.cos(ph), Dv = D(ph); return c * Dv - m * s * s * c / Dv; }, B: function (ph) { return Math.sin(ph) * D(ph); }, t: function (P) { return "\\sin " + P + "\\sqrt{1-" + minusT(mZ()) + "\\sin^{2}" + P + "}"; }, tf: function () { return EXF ? rootX(X.sub(X.n(1), EXF.m)) : rootT(1 - m); }, tfX: function () { return EXF ? X.sqrt(X.sub(X.n(1), EXF.m)) : null; }, tfQ: function () { var q = EXF ? X.ratOf(X.sub(X.n(1), EXF.m)) : null; return q && q[0] > 0n ? { el: X.n(1), rad: q } : null; } }
     ];
     // denominators p + q cos φ: the pole of cos t(φ) itself (with high powers) and one per pole c₀ of R
     var facs = [{ p: b0, q: b1, K: Math.max(2, Rdeg + 2) }];
@@ -8978,25 +8995,36 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
       var p = fc.p, q = fc.q; if (Math.abs(q) < 1e-12 * (1 + Math.abs(p))) return;
       var A0 = p * p - q * q, B0 = q * q, nP = -B0 / A0, AB = A0 * m + B0, edge = Math.abs(A0) < 1e-12 * (p * p + q * q);   // p = ±q: a pole at φ = 0 or π (an end of the stretch)
       var pS = snap2(p), qS = snap2(q), nS = edge ? { tex: "" } : snap2(nP); if (!pS || !qS || !nS) { ok = false; return; }
-      var denT = function (P) { return bare(pS.tex) + plusT(qS) + "\\cos " + P; };
-      if (!edge && Math.abs(nP - 1) > 1e-9) basis.push({ mt: { k: "P", fi: fi }, n: nP, fd: function (ph) { var s2 = Math.pow(Math.sin(ph), 2); return s2 / ((1 - nP * s2) * D(ph)); }, d: function (ph) { return 1 / ((1 - nP * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Pn(nP, ph, m); }, t: function (P) { return "\\Pi\\left(" + bare(nS.tex) + ";" + P + "\\mid " + bare(mS.tex) + "\\right)"; } });
+      var pZ = function () { var f2 = facZ(fi); return f2 ? Zx(f2.p) : pS; }, qZ = function () { var f2 = facZ(fi); return f2 ? Zx(f2.q) : qS; };
+      var denT = function (P) { return bare(pZ().tex) + plusT(qZ()) + "\\cos " + P; };
+      var nZ = function () { var f2 = facZ(fi); return f2 ? Zx(X.neg(X.div(f2.B0, f2.A0))) : nS; };
+      var scTf = function () { var f2 = facZ(fi); if (!f2) return scT; var pr = X.mul(f2.A0, f2.AB); if (X.val(pr) < 0) pr = X.neg(pr); return invRootX(pr); };
+      var rtZ = function (num, fn) { var f2 = facZ(fi); if (!f2) return rootT(num); var e = fn(f2); return X.val(e) > 0 ? rootX(e) : null; };
+      if (!edge && Math.abs(nP - 1) > 1e-9) basis.push({ mt: { k: "P", fi: fi }, n: nP, fd: function (ph) { var s2 = Math.pow(Math.sin(ph), 2); return s2 / ((1 - nP * s2) * D(ph)); }, d: function (ph) { return 1 / ((1 - nP * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Pn(nP, ph, m); }, t: function (P) { return "\\Pi\\left(" + bare(nZ().tex) + ";" + P + "\\mid " + bare(mZ().tex) + "\\right)"; } });
       var scS = snap2(Math.abs(A0 * AB)), scT = scS ? "\\frac{1}{\\sqrt{" + bare(scS.tex) + "}}" : null;
       if (!edge && A0 > 0 && AB > 0) { var sc = Math.sqrt(A0 * AB), rr = snap2(AB / A0);
         basis.push({ mt: { k: "AT", fi: fi }, d: function (ph) { return Math.cos(ph) / ((A0 + B0 * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Math.atan(Math.sin(ph) * Math.sqrt(AB / A0) / D(ph)) / sc; },
-          t: function (P) { if (!rr) return null; if (!scT) return null; var r1 = snap1(Math.sqrt(AB / A0)), rT = r1 ? r1.tex : "\\sqrt{" + bare(rr.tex) + "}"; return scT + "\\arctan\\left(\\frac{" + (rT === "1" ? "" : rT) + "\\sin " + P + "}{\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}}\\right)"; } }); }
+          t: function (P) { if (!rr) return null; if (!scT) return null; var r1 = snap1(Math.sqrt(AB / A0)), rT = facZ(fi) ? rtZ(0, function (f2) { return X.div(f2.AB, f2.A0); }) : r1 ? r1.tex : "\\sqrt{" + bare(rr.tex) + "}"; return scTf() + "\\arctan\\left(\\frac{" + (rT === "1" ? "" : rT) + "\\sin " + P + "}{\\sqrt{1-" + minusT(mZ()) + "\\sin^{2}" + P + "}}\\right)"; },
+          tf: function () { if (!scT) return null; var g = rtZ(AB / (A0 * (1 - m)), function (f2) { return X.div(f2.AB, X.mul(f2.A0, X.sub(X.n(1), EXF.m))); }); return g ? scTf() + "\\arctan\\left(" + g + "\\right)" : null; } }); }
       else if (!edge && A0 < 0 && AB > 0) {   // a pole of 1/(p + q cos φ) on the real φ-line: the logarithmic form (a principal value across it)
         var sc3 = Math.sqrt(-A0 * AB), rr3 = snap2(-A0 / AB);
         basis.push({ mt: { k: "AT", fi: fi }, d: function (ph) { return Math.cos(ph) / ((A0 + B0 * Math.pow(Math.sin(ph), 2)) * D(ph)); },
           B: function (ph) { var w = Math.sin(ph) / D(ph), r0 = Math.sqrt(-A0 / AB); return Math.log(Math.abs((w - r0) / (w + r0))) / (2 * sc3); },
-          t: function (P) { if (!rr3 || !scT) return null; var w = "\\frac{\\sin " + P + "}{\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}}", r0 = "\\sqrt{" + bare(rr3.tex) + "}"; return "\\frac{1}{2}" + scT + "\\ln\\left|\\frac{" + w + "-" + r0 + "}{" + w + "+" + r0 + "}\\right|"; } });
+          t: function (P) { if (!rr3 || !scT) return null; var w = "\\frac{\\sin " + P + "}{\\sqrt{1-" + minusT(mZ()) + "\\sin^{2}" + P + "}}", r0 = facZ(fi) ? rtZ(0, function (f2) { return X.neg(X.div(f2.A0, f2.AB)); }) : "\\sqrt{" + bare(rr3.tex) + "}"; return "\\frac{1}{2}" + scTf() + "\\ln\\left|\\frac{" + w + "-" + r0 + "}{" + w + "+" + r0 + "}\\right|"; },
+          tf: function () { if (!scT) return null; var W = rtZ(1 / (1 - m), function () { return X.inv(X.sub(X.n(1), EXF.m)); }), Rr = rtZ(-A0 / AB, function (f2) { return X.neg(X.div(f2.A0, f2.AB)); }); if (!W || !Rr) return null; var wv = 1 / Math.sqrt(1 - m), rv = Math.sqrt(-A0 / AB), up = Math.abs((wv - rv) / (wv + rv)) < 1;
+            return "\\frac{1}{2}" + scTf() + "\\ln\\left|\\frac{" + W + (up ? "+" : "-") + Rr + "}{" + W + (up ? "-" : "+") + Rr + "}\\right|"; } });
       }
       else if (!edge && A0 > 0 && AB < 0) { var sc2 = Math.sqrt(-A0 * AB), rr2 = snap2(-AB / A0);
         basis.push({ mt: { k: "AT", fi: fi }, d: function (ph) { return Math.cos(ph) / ((A0 + B0 * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Math.atanh(Math.sin(ph) * Math.sqrt(-AB / A0) / D(ph)) / sc2; },
-          t: function (P) { if (!rr2 || !scT) return null; return scT + "\\operatorname{artanh}\\left(\\frac{\\sqrt{" + bare(rr2.tex) + "}\\sin " + P + "}{\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}}\\right)"; } }); }
+          t: function (P) { if (!rr2 || !scT) return null; return scTf() + "\\operatorname{artanh}\\left(\\frac{" + (facZ(fi) ? rtZ(0, function (f2) { return X.neg(X.div(f2.AB, f2.A0)); }) : "\\sqrt{" + bare(rr2.tex) + "}") + "\\sin " + P + "}{\\sqrt{1-" + minusT(mZ()) + "\\sin^{2}" + P + "}}\\right)"; },
+          tf: function () { if (!scT) return null; var g = rtZ(-AB / (A0 * (1 - m)), function (f2) { return X.neg(X.div(f2.AB, X.mul(f2.A0, X.sub(X.n(1), EXF.m)))); }); return g ? scTf() + "\\operatorname{artanh}\\left(" + g + "\\right)" : null; } }); }
       for (var k = 1; k <= fc.K; k++) (function (k) {
         basis.push({ mt: { k: "R", fi: fi, kk: k }, d: function (ph) { var s = Math.sin(ph), c = Math.cos(ph), Dv = D(ph), Dp = -m * s * c / Dv, den = p + q * c; return (c * Dv + s * Dp) / Math.pow(den, k) + k * q * s * s * Dv / Math.pow(den, k + 1); },
           B: function (ph) { return Math.sin(ph) * D(ph) / Math.pow(p + q * Math.cos(ph), k); },
-          t: function (P) { return "\\frac{\\sin " + P + "\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}}{" + (k === 1 ? denT(P) : "\\left(" + denT(P) + "\\right)^{" + k + "}") + "}"; } });
+          t: function (P) { return "\\frac{\\sin " + P + "\\sqrt{1-" + minusT(mZ()) + "\\sin^{2}" + P + "}}{" + (k === 1 ? denT(P) : "\\left(" + denT(P) + "\\right)^{" + k + "}") + "}"; },
+          tfQ: function () { var f2 = facZ(fi), q = EXF ? X.ratOf(X.sub(X.n(1), EXF.m)) : null; if (!f2 || !q || q[0] <= 0n) return null; var pa = X.val(f2.p) < 0 ? X.neg(f2.p) : f2.p, pk = X.n(1); if (X.isZ(pa)) return null; for (var i = 0; i < k; i++) pk = X.mul(pk, pa); return { el: X.inv(pk), rad: q }; },
+          tfX: function () { var f2 = facZ(fi), r1 = EXF ? X.sqrt(X.sub(X.n(1), EXF.m)) : null; if (!f2 || !r1) return null; var pa = X.val(f2.p) < 0 ? X.neg(f2.p) : f2.p, pk = X.n(1); if (X.isZ(pa)) return null; for (var i = 0; i < k; i++) pk = X.mul(pk, pa); return X.div(r1, pk); },
+          tf: function () { var rt = EXF ? rootX(X.sub(X.n(1), EXF.m)) : rootT(1 - m); if (!rt) return null; var pa = absT(pZ()); return pa === "1" ? rt : "\\frac{" + rt + "}{" + (k === 1 ? pa : "\\left(" + pa + "\\right)^{" + k + "}") + "}"; } });
       })(k);
     });
     if (!ok) return null;
@@ -9011,11 +9039,32 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
     var kap = Math.pow(A * C, 0.25), acS = snap2(A * C); if (!acS) return null; acS = { tex: bare(acS.tex), e: acS.e };
     var k2r = cf(Math.sqrt(A * C), 10000), kT = "\\sqrt[4]{" + acS.tex + "}";
     if (k2r && Math.abs(k2r[0] / k2r[1] - Math.sqrt(A * C)) < 1e-13) { var k1r = cf(Math.sqrt(k2r[0] / k2r[1]), 10000); kT = k1r && Math.abs(k1r[0] / k1r[1] - kap) < 1e-13 ? fr(k1r[0], k1r[1]) : "\\sqrt{" + fr(k2r[0], k2r[1]) + "}"; }
+    // a coefficient w/κ (or wκ for R-terms), κ = ⁴√(AC) with √(AC) = sAC in the field: exact when κ is in the field, else
+    // (field element)·⁴√r with r 4th-power-free when AC is rational; null otherwise (the caller keeps its own form)
+    // rad = [p, q]: an extra factor √(p/q) folded into the same root
+    var coTex = function (w, isR, sAC, rad) {
+      var sg1 = function (t) { return t === "1" ? "" : t === "-1" ? "-" : t; };
+      var kq = X.sqrt(sAC); if (kq && !rad) { var t0 = X.tex(isR ? X.mul(w, kq) : X.div(w, kq)); return t0; }
+      var acq = X.ratOf(X.mul(sAC, sAC)); if (!acq || acq[0] <= 0n) return null;
+      var pp = acq[0], qq = acq[1], N = isR ? pp * qq * qq * qq : qq * pp * pp * pp, den = isR ? qq : pp, mm = 1n;
+      if (rad) { N *= rad[0] * rad[0] * rad[1] * rad[1]; den *= rad[1]; }   // ⁴√N/den · √(p/q) = ⁴√(N p² q²)/(den q)
+      for (var f = 2n; f < 3000n; f++) { var f4 = f * f * f * f; if (f4 > N) break; while (N % f4 === 0n) { N /= f4; mm *= f; } }
+      var coef = X.mul(w, X.fromQ(mm, den)), sq = TG.isqrt(N), rT = N === 1n ? "" : sq !== null ? "\\sqrt{" + sq.toString() + "}" : "\\sqrt[4]{" + N.toString() + "}";
+      var ct = X.tex(coef), tA = rT ? sg1(ct) + rT : ct;
+      // or with the root left in the denominator (1/κ = ⁴√q/⁴√p), when that is shorter: (c/⁴√p)
+      if (!isR && !rad) { var red = function (M) { var m1 = 1n; for (var f = 2n; f < 3000n; f++) { var f4 = f * f * f * f; if (f4 > M) break; while (M % f4 === 0n) { M /= f4; m1 *= f; } } return [m1, M]; };
+        var rp = red(pp), rq = red(qq), cB = X.mul(w, X.fromQ(rq[0], rp[0])), rootS = function (M) { var s2 = TG.isqrt(M); return M === 1n ? "" : s2 !== null ? "\\sqrt{" + s2.toString() + "}" : "\\sqrt[4]{" + M.toString() + "}"; };
+        if (rp[1] !== 1n) { var num = rq[1] === 1n ? X.tex(cB) : sg1(X.tex(cB)) + rootS(rq[1]), neg = num.charAt(0) === "-"; if (neg) num = num.slice(1); if (num === "") num = "1";
+          var tB = (neg ? "-" : "") + "\\frac{" + num + "}{" + rootS(rp[1]) + "}"; if (tB.length < tA.length) return tB; } }
+      return tA;
+    };
     var mul = [[kap, kT, 1], [1 / kap, "\\frac{1}{" + kT + "}", -1], [kap * kap, "\\sqrt{" + acS.tex + "}", 2], [1 / (kap * kap), "\\frac{1}{\\sqrt{" + acS.tex + "}}", -2], [Math.pow(kap, 3), kT + "^{3}", 3], [Math.pow(kap, -3), "\\frac{1}{" + kT + "^{3}}", -3]];
     var rhoS = snap2(C / A); if (!rhoS) return null; rhoS = { tex: bare(rhoS.tex), e: rhoS.e };
     var lamT = "\\sqrt[4]{" + rhoS.tex + "}";
     var phT = function (S, t) { var h = t / 2, k = Math.round(h / Math.PI), tn = Math.tan(h - k * Math.PI), piP = k ? (2 * k === 1 ? "" : 2 * k) + "\\pi" : "";
-      if (Math.abs(tn) < 1e-15) return piP || "0"; return "2\\arctan\\left(\\frac{" + (opt.tanHalf && opt.tanHalf(S) || "\\tan\\left(" + lat(simp("(" + S + ")/2")) + "\\right)") + "}{" + lamT + "}\\right)" + (piP ? "+" + piP : ""); };
+      if (Math.abs(tn) < 1e-15) return piP || "0";
+      var pT = opt.phiTan ? opt.phiTan(S, tn / lam) : null; if (pT) return "2\\arctan\\left(" + pT + "\\right)" + (piP ? "+" + piP : "");
+      return "2\\arctan\\left(\\frac{" + (opt.tanHalf && opt.tanHalf(S) || "\\tan\\left(" + lat(simp("(" + S + ")/2")) + "\\right)") + "}{" + lamT + "}\\right)" + (piP ? "+" + piP : ""); };
     // ---- exact coefficients: on the chosen terms, solve Σ wᵢ Lᵢ(x) = RHS(x) by exact linear algebra in the field (wᵢ = cᵢκ, or cᵢ/κ for
     // the elementary R-terms), then confirm it at more points than the identity's degree — this proves it
     var exactSol = null;
@@ -9028,10 +9077,11 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
       var tolF = function (i) { return i > 0 && poles[i - 1] && poles[i - 1].k > 1 ? 1e-4 : 1e-8; };   // a multiple pole is only known to ~√ε numerically
       if (facX.some(function (fp, i) { return i < facs.length && (Math.abs(X.val(fp.p) - facs[i].p) > tolF(i) || Math.abs(X.val(fp.q) - facs[i].q) > tolF(i)); })) return null;
       var Dl = X.D, one = Dl.c(X.n(1)), L2D = Dl.c(L2X);
+      var supSet = null;
       var at = function (xi) {   // all Lᵢ and the right side at x = xi, exactly
         var xD = [X.n(xi), X.n(1)], y2 = Dl.div(Dl.mul(xD, xD), L2D), onep = Dl.add(one, y2), cphi = Dl.div(Dl.sub(one, y2), onep), s2 = Dl.div(Dl.mul(Dl.c(X.n(4)), y2), Dl.mul(onep, onep));
         var x2 = Dl.mul(xD, xD), N = Dl.add(Dl.add(Dl.mul(Dl.c(AX), Dl.mul(x2, x2)), Dl.mul(Dl.c(bX), x2)), Dl.c(CX)), D2 = Dl.div(N, Dl.mul(Dl.c(CX), Dl.mul(onep, onep)));
-        var Ls = basis.map(function (b) { var mt = b.mt;
+        var Ls = basis.map(function (b, bix) { var mt = b.mt; if (supSet && !supSet[bix]) return null;   // only the columns in use
           if (mt.k === "F") return X.n(2); if (mt.k === "E") return X.mul(X.n(2), D2[0]); if (mt.k === "AS") return X.mul(X.n(2), cphi[0]);
           if (mt.k === "P" || mt.k === "AT") { var fp = facX[mt.fi], A0 = X.sub(X.mul(fp.p, fp.p), X.mul(fp.q, fp.q)), B0 = X.mul(fp.q, fp.q);
             return mt.k === "P" ? X.div(X.n(2), X.add(X.n(1), X.mul(X.div(B0, A0), s2[0]))) : X.div(X.mul(X.n(2), cphi[0]), X.add(A0, X.mul(B0, s2[0]))); }
@@ -9044,6 +9094,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
         return { L: Ls, r: rhs };
       };
       var sup = []; co.forEach(function (v, i) { if (Math.abs(v) > 1e-10) sup.push(i); }); if (!sup.length) return null;
+      supSet = {}; sup.forEach(function (i) { supSet[i] = true; });
       var w = exactSolve(sup, at); if (!w) return null;
       // confirm at more points than the degree of the identity (all terms are rational in x)
       var bound = 30 + 8 * facs.reduce(function (s0, fc) { return s0 + fc.K + 1; }, 0) + 6 * (rf.dn + rf.dd), hits = 0;
@@ -9058,14 +9109,16 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
         if (Math.abs(cv - co[i]) > 1e-6 * (1 + Math.abs(co[i]))) throw new Error("mismatch");
         // write it as (field element)·κ^{±1}, choosing w/κ = (w/κ²)·κ when shorter
         var t1 = X.tex(w[j]), t2 = X.tex(X.div(w[j], sAC)), t3 = X.tex(X.mul(w[j], sAC));
-        var tex = isR ? (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + kT : (t2.length < t1.length ? (t2 === "1" ? "" : t2 === "-1" ? "-" : t2) + kT : (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + "\\frac{1}{" + kT + "}");
+        var tex0 = coTex(w[j], isR, sAC);
+        var tex = tex0 !== null ? tex0 : isR ? (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + kT : (t2.length < t1.length ? (t2 === "1" ? "" : t2 === "-1" ? "-" : t2) + kT : (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + "\\frac{1}{" + kT + "}");
         if (X.isZ(w[j])) tex = "0";
         out[i] = { tex: tex, e: cv, exact: true };
       });
-      out.w = []; sup.forEach(function (i, j) { out.w[i] = w[j]; }); out.sAC = sAC;
+      out.w = []; sup.forEach(function (i, j) { out.w[i] = w[j]; }); out.sAC = sAC; out.facX = facX; out.mX = mX;
       return out;
     })(); } catch (eS) { exactSol = null; }
-    var items = [], valE = 0, usedP = [false, false], coE = basis.map(function () { return 0; }), ceA = [];
+    if (exactSol && exactSol.facX) EXF = { fac: exactSol.facX, m: exactSol.mX };
+    var items = [], valE = 0, usedP = [false, false], coE = basis.map(function () { return 0; }), ceA = [], cstItems = [], radItems = [];
     if (exactSol) co = co.map(function (v, i) { return exactSol[i] ? exactSol[i].e : 0; });
     for (var bi = 0; bi < basis.length && ok; bi++) {
       if (Math.abs(co[bi]) < 1e-14) continue;
@@ -9074,9 +9127,16 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
         // φ a multiple jπ/2: complete integrals (F → jK, E → jE, Π → jΠ) and the elementary terms at that angle
         var jq = Math.round(2 * e[0] / Math.PI), full = Math.abs(e[0] - jq * Math.PI / 2) < 1e-12 && jq !== 0, kk2 = basis[bi].mt.k, sgnE = e[1], tt;
         if (full && (kk2 === "F" || kk2 === "E" || kk2 === "P")) {
-          var mid = kk2 === "F" ? "K\\left(" + bare(mS.tex) + "\\right)" : kk2 === "E" ? "E\\left(" + bare(mS.tex) + "\\right)" : basis[bi].t("\\frac{\\pi}{2}").replace(/;\\frac\{\\pi\}\{2\}\\mid /, "\\mid ");
+          var mid = kk2 === "F" ? "K\\left(" + bare(mZ().tex) + "\\right)" : kk2 === "E" ? "E\\left(" + bare(mZ().tex) + "\\right)" : basis[bi].t("\\frac{\\pi}{2}").replace(/;\\frac\{\\pi\}\{2\}\\mid /, "\\mid ");
           tt = mid; sgnE *= jq;   // j·K, j·E, j·Π: the multiple goes into the coefficient
-        } else if (full) { var vT = jq % 4 === 0 ? "0" : null; tt = basis[bi].t(Math.abs(jq) === 1 ? "\\frac{\\pi}{2}" : jq + "\\cdot\\frac{\\pi}{2}"); }
+        } else if (full) { var tF = jq % 2 && basis[bi].tf ? basis[bi].tf() : null;
+          if (tF) { tt = tF; sgnE = e[1] * (Bv > 0 ? 1 : -1);   // the constant |B(jπ/2)|; its sign goes into the multiplier
+            // a constant in the field itself: folded into one exact constant term
+            var elx = basis[bi].tfX && exactSol && exactSol.w && exactSol.w[bi] ? basis[bi].tfX() : null; var tv0 = ce.e * e[1] * Bv; if (elx && !(Math.abs(X.val(X.mul(X.mul(exactSol.w[bi], elx), X.n(sgnE))) * kap - tv0) < 1e-9 * (1 + Math.abs(tv0)))) elx = null;   // the folded constant must be the term's value
+            if (elx) { cstItems.push(X.mul(X.mul(exactSol.w[bi], elx), X.n(sgnE))); valE += tv0; return; }
+            var qx = !elx && basis[bi].tfQ && exactSol && exactSol.w && exactSol.w[bi] ? basis[bi].tfQ() : null;
+            if (qx) { var wq3 = X.mul(X.mul(exactSol.w[bi], qx.el), X.n(sgnE)), tq3 = coTex(wq3, true, exactSol.sAC, qx.rad); if (tq3 !== null && Math.abs(X.val(wq3) * kap * Math.sqrt(Number(qx.rad[0]) / Number(qx.rad[1])) - tv0) < 1e-9 * (1 + Math.abs(tv0))) { radItems.push({ co: { tex: tq3, e: X.val(wq3) * kap * Math.sqrt(Number(qx.rad[0]) / Number(qx.rad[1])) }, t: "" }); valE += ce.e * e[1] * Bv; return; } } }
+          else tt = basis[bi].t(Math.abs(jq) === 1 ? "\\frac{\\pi}{2}" : jq + "\\cdot\\frac{\\pi}{2}"); }
         else { tt = basis[bi].t(e[2]); usedP[e[1] > 0 ? 1 : 0] = true; }
         if (tt === null) { ok = false; return; }
         valE += ce.e * e[1] * Bv; items.push({ co: sgnE > 0 ? ce : { tex: ce.tex.charAt(0) === "-" ? ce.tex.slice(1) : "-" + ce.tex, e: -ce.e }, t: tt, bi: bi, mult: sgnE, end: e[1] > 0 ? 1 : 0, full: full }); });
@@ -9087,9 +9147,12 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
     if (ok && exactSol && exactSol.w) { var byT = {}, order = []; items.forEach(function (it) { if (!byT[it.t]) { byT[it.t] = { bi: it.bi, m: 0 }; order.push(it.t); } byT[it.t].m += it.mult; });
       var merged = []; order.forEach(function (tt) { var z = byT[tt]; if (!z.m) return; var wz = X.mul(exactSol.w[z.bi], X.n(z.m)), isR = basis[z.bi].mt.k === "R";
         var t1 = X.tex(wz), t2 = X.tex(X.div(wz, exactSol.sAC)), cv = (isR ? X.val(wz) * kap : X.val(wz) / kap);
-        var tex = isR ? (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + kT : (t2.length < t1.length ? (t2 === "1" ? "" : t2 === "-1" ? "-" : t2) + kT : (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + "\\frac{1}{" + kT + "}");
+        var tex0 = coTex(wz, isR, exactSol.sAC);
+        var tex = tex0 !== null ? tex0 : isR ? (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + kT : (t2.length < t1.length ? (t2 === "1" ? "" : t2 === "-1" ? "-" : t2) + kT : (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + "\\frac{1}{" + kT + "}");
         merged.push({ co: { tex: tex, e: cv }, t: tt }); });
       items = merged; }
+    if (ok && cstItems.length) { var CX = cstItems.reduce(function (a2, b2) { return X.add(a2, b2); }, X.n(0)); if (!X.isZ(CX)) { var ctx2 = coTex(CX, true, exactSol.sAC); items.push({ co: { tex: ctx2 !== null ? ctx2 : X.tex(CX) + kT, e: X.val(CX) * kap }, t: "" }); } }
+    if (ok) radItems.forEach(function (it) { items.push(it); });
     // along the path itself: Π beyond its pole as a principal value; the R-terms (finite parts) from their closed form
     var singPhi = []; basis.forEach(function (b, i) { if (!coE[i]) return; if (b.n > 1) { var a0 = Math.asin(1 / Math.sqrt(b.n)); for (var kk = -4; kk <= 4; kk++) singPhi.push(kk * Math.PI + a0, kk * Math.PI - a0); } });
     if (ok && items.length) valE = basis.reduce(function (s0, b, i) { if (!coE[i]) return s0; if (b.mt && b.mt.k === "R") return s0 + coE[i] * (b.B(ph1) - b.B(ph0)); return s0 + coE[i] * (opt.allowPV ? pvIntegrate(b.d, ph0, ph1, singPhi) : gl(b.d, ph0, ph1, 128)); }, 0);
@@ -9181,10 +9244,11 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
         var P = X.mul(X.sub(X.n(1), X.mul(c, c)), Qx(c)); return X.div(X.mul(X.mul(dcds, dcds), X.mul(v, X.mul(X.sub(X.n(1), v), X.sub(X.n(1), X.mul(mX, v))))), P); };
       var k2X = kap2At(X.fromQ(1, 3)), kp = Math.abs(M.kap); if (Math.abs(X.val(k2X) - kp * kp) > 1e-9 * (1 + kp * kp)) return null;
       var sgn = (M.b - M.a) * (M.b - M.d) * (M.a - M.d) > 0 ? 1 : -1;
+      var supSet2 = null;
       var at = function (vi) {   // Lᵢ(v) and −2σR(c)Q^{(e+1)/2} at v = vi/(vi + 7), exactly; also κ² must be the same constant
         var v = X.fromQ(vi, vi + 7), w = X.sub(X.n(1), v), Dm = X.sub(X.n(1), X.mul(mX, v));
         if (!X.eq(kap2At(v), k2X)) throw new Error("kappa");
-        var Ls = basis.map(function (b) { var mt = b.mt;
+        var Ls = basis.map(function (b, bix) { var mt = b.mt; if (supSet2 && !supSet2[bix]) return null;
           if (mt.k === "F") return X.n(1); if (mt.k === "E") return Dm; if (mt.k === "P") return X.inv(X.sub(X.n(1), X.mul(nsX[mt.ni], v)));
           var n = nsX[mt.ni], de = X.sub(X.n(1), X.mul(n, v)), base = X.sub(X.mul(X.sub(X.n(1), X.mul(X.n(2), v)), Dm), X.mul(mX, X.mul(v, w)));
           var L = X.div(base, X.pow(de, mt.kk)); if (!X.isZ(n)) L = X.add(L, X.div(X.mul(X.mul(X.n(2 * mt.kk), n), X.mul(v, X.mul(w, Dm))), X.pow(de, mt.kk + 1))); return L; });
@@ -9192,6 +9256,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
         return { L: Ls, r: rhs };
       };
       var sup = []; co.forEach(function (v, i) { if (Math.abs(v) > 1e-10) sup.push(i); }); if (!sup.length) return null;
+      supSet2 = {}; sup.forEach(function (i) { supSet2[i] = true; });
       var u = exactSolve(sup, function (vi) { return at(vi + 1); }); if (!u) return null;
       var bound = 20 + 4 * ns.reduce(function (s0, z) { return s0 + z.K + 1; }, 0) + 4 * (rf.dn + rf.dd), hits = 0;
       for (var vi = 3; hits <= bound && vi < bound + 80; vi++) { var ev; try { ev = at(vi); } catch (eA) { if (/kappa/.test(eA.message)) return null; continue; }
@@ -9455,6 +9520,7 @@ function algSqrtSolve(f, Pco, a, b, opt) {
   // the cos-form integrand from f exactly: for rational c, x(c) and dx/dc in the field, f(x) = B·√P(x) evaluated in the field,
   // √P(x(c)) = √Q(c)·√(1 − c²)/den(c)² (P(x)den⁴ = (1 − c²)Q(c) checked), so h = −sg·B·(1 − c²)·x'(c)/den²·√Q must equal R(c)·Q^{e/2};
   // a rational identity in c of bounded degree, checked at more points than that degree
+  var exC = null;
   var proveExact = function (ER) {
     try {
       var X = ER.X, L0 = X.L, PQ = Pco.slice(0, deg + 1).map(function (c) { return cfr(c); }); if (!PQ.every(Boolean)) return false;
@@ -9483,11 +9549,19 @@ function algSqrtSolve(f, Pco, a, b, opt) {
           if (!X.eq(Lh, Rv)) return false; hits++;
         } catch (eC) { if (eC && /outside|nested/.test(eC.message)) return false; }
       }
+      if (hits > Dg) exC = { X: X, M: M, Qr: Qr, pe: pe };
       return hits > Dg;
     } catch (eX) { return false; }
   };
   var res = ellQuadSolve(h, tLo, tHi, [gq, bq, aq], {
-    baseRads: BASE ? [BASE] : null, radHints: HINT, lat: opt.lat, simp: opt.simp, loS: loS, hiS: hiS, keepEnd: opt.antiS ? (sg < 0 ? "lo" : "hi") : null,
+    baseRads: BASE ? [BASE] : null, radHints: HINT, lat: opt.lat,
+    phiTan: function (S, want) { if (!exC) return null; try {
+      var xe = S === loS ? (sg < 0 ? b : a) : S === hiS ? (sg < 0 ? a : b) : null; if (xe === null) return null; var X = exC.X, M = exC.M, c;
+      if (!isFinite(xe)) c = X.sub(X.div(X.mul(X.n(2), M[0]), M[2]), X.n(1));
+      else { var xq = cfr(xe); if (!xq || xq[0] / xq[1] !== xe) return null; var xx = X.fromQ(xq[0], xq[1]); c = X.sub(X.div(X.mul(X.n(2), X.add(X.mul(M[0], xx), M[1])), X.add(X.mul(M[2], xx), M[3])), X.n(1)); }
+      var Qr = exC.Qr, Qv = function (cc) { return exC.pe([Qr[2], Qr[1], Qr[0]], cc); };
+      return TG.phiTanTex(X, c, Qv(X.n(-1)), Qv(X.n(1)), want);
+    } catch (eT) { return null; } }, simp: opt.simp, loS: loS, hiS: hiS, keepEnd: opt.antiS ? (sg < 0 ? "lo" : "hi") : null,
     tanHalf: function (Ss) { var cs = cSof[Ss]; return cs ? "\\sqrt{" + opt.lat(opt.simp("(1-(" + cs + "))/(1+(" + cs + "))")) + "}" : null; },
     cosOf: function (Ss) { return cTexOf[Ss] ? "\\left(" + cTexOf[Ss] + "\\right)" : null; },
     proveForm: opt.proveSub || opt.fExact ? function (ER) { if (opt.fExact && ER && proveExact(ER)) return true; return opt.proveSub ? opt.proveSub(ER, function (cs) { return xStr(cs); }, function (cs) { return dxStr(cs); }, sg, h, tLo, tHi) : false; } : null
@@ -9503,6 +9577,7 @@ var TG = (function () {
   var makeTower = function (rads) {
     var bg = function (x) { return BigInt(x); }, ab = function (x) { return x < 0n ? -x : x; };
     var g2 = function (a, b) { a = ab(a); b = ab(b); while (b) { var t = a % b; a = b; b = t; } return a; };
+    var Rf = function (x) { return x; };
     var Rn = function (n, d) { if (d === 0n) throw new Error("zero"); if (d < 0n) { n = -n; d = -d; } var g = g2(n, d) || 1n; return [n / g, d / g]; };
     var L = rads.length, o = { L: L, rads: rads };
     // a level is √r (rads[k−1] an element: pairs {a, b}) or a general algebraic θ (rads[k−1] = { poly: [c₀ … c_{d−1}], gval, name }:
@@ -9531,7 +9606,7 @@ var TG = (function () {
       var nrm = add(mul(x.a, x.a, k - 1), neg(mul(mul(x.b, x.b, k - 1), rads[k - 1], k - 1), k - 1), k - 1), ni = inv(nrm, k - 1);
       return { a: mul(x.a, ni, k - 1), b: neg(mul(x.b, ni, k - 1), k - 1) }; };
     var val = function (x, k) { if (G(k)) { var gv = rads[k - 1].gval, s = 0, pw = 1; x.g.forEach(function (e) { s += val(e, k - 1) * pw; pw *= gv; }); return s; } return k === 0 ? Number(x[0]) / Number(x[1]) : val(x.a, k - 1) + val(x.b, k - 1) * Math.sqrt(val(rads[k - 1], k - 1)); };
-    var rat = function (x, k) { if (k === 0) return x; if (G(k)) { for (var i = 1; i < x.g.length; i++) if (!isZ(x.g[i], k - 1)) return null; return rat(x.g[0], k - 1); } if (!isZ(x.b, k - 1)) return null; return rat(x.a, k - 1); };
+    var rat = function (x, k) { if (k === 0) return Rf(x); if (G(k)) { for (var i = 1; i < x.g.length; i++) if (!isZ(x.g[i], k - 1)) return null; return rat(x.g[0], k - 1); } if (!isZ(x.b, k - 1)) return null; return rat(x.a, k - 1); };
     o.add = function (x, y) { return add(x, y, L); }; o.neg = function (x) { return neg(x, L); }; o.sub = function (x, y) { return add(x, neg(y, L), L); };
     o.mul = function (x, y) { return mul(x, y, L); }; o.inv = function (x) { return inv(x, L); }; o.div = function (x, y) { return mul(x, inv(y, L), L); };
     o.isZ = function (x) { return isZ(x, L); }; o.eq = function (x, y) { return isZ(add(x, neg(y, L), L), L); }; o.val = function (x) { return val(x, L); };
@@ -9554,7 +9629,7 @@ var TG = (function () {
     };
     var sqrtK = function (x, k) {
       if (G(k)) { for (var ig = 1; ig < x.g.length; ig++) if (!isZ(x.g[ig], k - 1)) return null; var sg0 = sqrtK(x.g[0], k - 1); return sg0 ? lift(sg0, k - 1, k) : null; }
-      if (k === 0) { if (x[0] < 0n) return null; var sn = isqrt(x[0]), sd = isqrt(x[1]); return sn !== null && sd !== null ? Rn(sn, sd) : null; }
+      if (k === 0) { x = Rf(x); if (x[0] < 0n) return null; var sn = isqrt(x[0]), sd = isqrt(x[1]); return sn !== null && sd !== null ? Rn(sn, sd) : null; }
       if (isZ(x.b, k - 1)) { var s0 = sqrtK(x.a, k - 1); if (s0) return { a: s0, b: zero(k - 1) };
         var t0 = sqrtK(mul(x.a, inv(rads[k - 1], k - 1), k - 1), k - 1); return t0 ? { a: zero(k - 1), b: t0 } : null; }   // a = r·t² → √a = t√r
       var N = add(mul(x.a, x.a, k - 1), neg(mul(mul(x.b, x.b, k - 1), rads[k - 1], k - 1), k - 1), k - 1), sN = sqrtK(N, k - 1); if (!sN) return null;
@@ -9570,7 +9645,7 @@ var TG = (function () {
       var base = o.fromQ(a[0], a[1]); if (!b[0]) return base; var s = o.sqrt(o.n(r)); if (!s) throw new Error("radical not in the field");
       return o.add(base, o.mul(o.fromQ(b[0], b[1]), s)); };
     var texK = function (x, k) {
-      if (k === 0) return frB(x);
+      if (k === 0) return frB(Rf(x));
       if (G(k)) { var nm = rads[k - 1].name || "\\theta", parts = []; x.g.forEach(function (e, i) { if (isZ(e, k - 1)) return; var et = texK(e, k - 1), er = rat(e, k - 1), pw = i === 0 ? "" : rads[k - 1].pw ? rads[k - 1].pw(i) : i === 1 ? nm : nm + "^{" + i + "}";
           var ct = !pw ? et : er ? (et === "1" ? "" : et === "-1" ? "-" : et) : "\\left(" + et + "\\right)"; parts.push(ct + pw); });
         return parts.length ? parts.join("+").replace(/\+-/g, "-") : "0"; }
@@ -9664,7 +9739,23 @@ var TG = (function () {
     A.pow = function (p, k) { var r = A.c(), bse = k < 0 ? A.inv(p) : p; for (var i = 0; i < Math.abs(k); i++) r = A.mul(r, bse); return r; };
     return A;
   };
-  return { makeTower: makeTower, isqrt: isqrt, frB: frB, lll: lll, snapIn: snapIn, pairAr: pairAr, degAr: degAr };
+  // tan(φ/2) at an end, φ the Legendre angle (tan(t/2) = λ tan(φ/2), λ⁴ = Q(1)/Q(−1)): (tan(φ/2))⁴ = ((1 − c)/(1 + c))²·Q(−1)/Q(1)
+  // exactly from cos t = c, Q(−1), Q(1) in a tower; tex (a root of a field element when it is not in the field), checked numerically
+  var phiTanTex = function (X, c, Qm, Qp, want) {
+    var T2 = X.div(X.sub(X.n(1), c), X.add(X.n(1), c)), q4 = X.mul(X.mul(T2, T2), X.div(Qm, Qp)); if (!(X.val(q4) > 0)) return null;
+    var sq = X.sqrt(q4), t4 = sq ? X.sqrt(sq) : null, sgn = want < 0 ? -1 : 1, tex, vv;
+    var rad = function (e, k) { var rq = X.ratOf(e); if (rq && k === 2) { var N = rq[0] * rq[1], a1 = 1n; for (var f = 2n; f < 5000n && f * f <= N; f++) while (N % (f * f) === 0n) { N /= f * f; a1 *= f; } var g = function (u, v) { while (v) { var t = u % v; u = v; v = t; } return u; }, gg = g(a1, rq[1]), nu = a1 / gg, de = rq[1] / gg, core = (nu === 1n && N !== 1n ? "" : nu.toString()) + (N === 1n ? "" : "\\sqrt{" + N.toString() + "}"); return de === 1n ? core : "\\frac{" + core + "}{" + de.toString() + "}"; }
+      var t0 = X.tex(e); t0 = t0.replace(/^\\left\((.*)\\right\)$/, "$1"); return (k === 2 ? "\\sqrt{" : "\\sqrt[4]{") + t0 + "}"; };
+    var q4r = X.ratOf(q4);
+    if (t4) { vv = X.val(t4); tex = X.tex(t4); }
+    else if (q4r && q4r[0] > 0n) { var N4 = q4r[0] * q4r[1] * q4r[1] * q4r[1], m4 = 1n; for (var f4 = 2n; f4 < 3000n; f4++) { var ff = f4 * f4 * f4 * f4; if (ff > N4) break; while (N4 % ff === 0n) { N4 /= ff; m4 *= f4; } }
+      var gq = function (u, v) { while (v) { var t = u % v; u = v; v = t; } return u; }, g4 = gq(m4, q4r[1]), nu4 = m4 / g4, de4 = q4r[1] / g4, sN = isqrt(N4), core4 = (nu4 === 1n && N4 !== 1n ? "" : nu4.toString()) + (N4 === 1n ? "" : sN !== null ? "\\sqrt{" + sN.toString() + "}" : "\\sqrt[4]{" + N4.toString() + "}");
+      vv = Math.pow(X.val(q4), 0.25); tex = de4 === 1n ? core4 : "\\frac{" + core4 + "}{" + de4.toString() + "}"; }
+    else if (sq) { vv = Math.sqrt(X.val(sq)); tex = rad(sq, 2); } else { vv = Math.pow(X.val(q4), 0.25); tex = rad(q4, 4); }
+    if (!(Math.abs(sgn * vv - want) < 1e-9 * (1 + Math.abs(want)))) return null;
+    return sgn < 0 ? "-" + (/^[^+-]*$/.test(tex.slice(1)) ? tex : "\\left(" + tex + "\\right)") : tex;
+  };
+  return { makeTower: makeTower, isqrt: isqrt, frB: frB, lll: lll, snapIn: snapIn, pairAr: pairAr, degAr: degAr, phiTanTex: phiTanTex };
 })();
 
 // ∫_a^b N(v)/D(v) dv exactly: R fitted numerically, made exact over Q(√r), D factored exactly (squarefree parts, then linear and
@@ -10158,6 +10249,14 @@ function algQuartNoReal0(f, Pco, a, b, opt, swapPair) {
   var even0 = [0.31, 1.13, 2.07, -0.77].every(function (u) { return Math.abs(he(u)) < 1e-12 * (1 + Math.abs(h(u))); });
   var ev = even0 ? { tex: "", val: 0, note: "zero" } : ellQuadSolve(function (u) { return sg * he(u); }, uLo, uHi, [0, rho, M0], { lat: lat, simp: sim, loS: loKey, hiS: hiKey,
     allowPV: true,
+    phiTan: EXK ? function (S, want) { try {
+      var xe = S === loKey ? (sg > 0 ? a : b) : S === hiKey ? (sg > 0 ? b : a) : null; if (xe === null) return null;
+      var C0 = EXK.build(TG.makeTower([])), X = C0.X, g = C0.get, cd = X.div(g("cA"), g("rho")), sd = X.div(g("sB"), g("rho")), c;
+      if (!isFinite(xe)) c = X.neg(cd);
+      else { var xq = cfr(xe); if (!xq || xq[0] / xq[1] !== xe) return null; var tt = X.div(X.mul(X.n(sig0), X.add(X.fromQ(xq[0], xq[1]), X.div(g("p"), X.n(2)))), g("s0")), op = X.add(X.n(1), X.mul(tt, tt));
+        c = X.add(X.mul(X.div(X.sub(X.n(1), X.mul(tt, tt)), op), cd), X.mul(X.div(X.mul(X.n(2), tt), op), sd)); }
+      return TG.phiTanTex(X, c, X.sub(g("M0"), g("rho")), X.add(g("M0"), g("rho")), want);
+    } catch (eT) { return null; } } : null,
     tanHalf: function (S) { var cs = S === loKey ? cLoS : S === hiKey ? cHiS : null; if (!cs) return null; var uu = S === loKey ? uLo : uHi, sgn = Math.sin(uu) >= 0 ? "" : "-"; return sgn + "\\sqrt{" + lat(sim("(1-(" + cs + "))/(1+(" + cs + "))")) + "}"; },
     cosOf: function (S) { return S === loKey ? "\\left(" + lat(cLoS) + "\\right)" : S === hiKey ? "\\left(" + lat(cHiS) + "\\right)" : null; } });
   if (!ev) return null;
