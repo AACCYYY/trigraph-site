@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.1</span>
     </div>
   </header>
 
@@ -26892,6 +26892,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var A = Conv.exprOf(main.slice(0, eq)), B = Conv.exprOf(main.slice(eq + 1));
       if ((A.bank && A.bank.length) || (B.bank && B.bank.length)) return { err: "This PDE has an integral or sum in it; that form isn't handled" };
       var E = "(" + A.s + ")-(" + B.s + ")";
+      // y(2 − y) is read as an application ap(y, 2 − y); with y a variable (not a defined function) it is a product
+      try { E = M.parse(E).transform(function (q) { return q.isFunctionNode && q.fn && q.fn.name === "ap" && q.args.length === 2 && q.args[0].isSymbolNode && q.args[0].name !== dep && !(typeof USER_FN !== "undefined" && USER_FN[q.args[0].name]) ? new M.OperatorNode("*", "multiply", [q.args[0], new M.ParenthesisNode(q.args[1])]) : q; }).toString(); } catch (eAp) { }
       // derivative symbols present: dep + subscript letters
       var syms = {};
       M.parse(E).traverse(function (n, p, par) { if (n.isSymbolNode && !(par && par.isFunctionNode && par.fn === n)) syms[n.name] = 1; });
@@ -29454,6 +29456,26 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     // ===================== general first-order linear PDEs a·u_x + b·u_y + d·u = q (any of a, b zero; coefficients may vary) =====================
     // characteristics: dy/dx = b/a gives an invariant η(x, y); along each characteristic the equation is the linear ODE a·du/dx + d·u = q,
     // so u = (P + F(η))/μ with μ = e^{∫d/a dx}, P = ∫ μ·q/a dx. A condition on a line fixes F.
+    function expLogs(s, noAbs) {
+      var nd = M.parse(s); while (nd.isParenthesisNode) nd = nd.content;
+      if (!(nd.isFunctionNode && nd.fn.name === "exp" && nd.args.length === 1)) return null;
+      var terms = [], ok = true, un = function (q) { while (q.isParenthesisNode) q = q.content; return q; };
+      (function walk(q, sg) { q = un(q);
+        if (q.isOperatorNode && q.fn === "add") { walk(q.args[0], sg); walk(q.args[1], sg); return; }
+        if (q.isOperatorNode && q.fn === "subtract") { walk(q.args[0], sg); walk(q.args[1], -sg); return; }
+        if (q.isOperatorNode && q.fn === "unaryMinus") { walk(q.args[0], -sg); return; }
+        var k = sg, lg = q;
+        if (q.isOperatorNode && q.fn === "multiply" && un(q.args[0]).isConstantNode) { k *= +un(q.args[0]).value; lg = un(q.args[1]); }
+        else if (q.isOperatorNode && q.fn === "divide" && un(q.args[1]).isConstantNode) { k /= +un(q.args[1]).value; lg = un(q.args[0]); }
+        if (!(lg.isFunctionNode && lg.fn.name === "log" && lg.args.length === 1) || !isFinite(k)) { ok = false; return; }
+        var ar = un(lg.args[0]); if (noAbs && ar.isFunctionNode && ar.fn.name === "abs" && ar.args.length === 1) ar = un(ar.args[0]);
+        terms.push({ f: ar.toString(), k: k });
+      })(nd.args[0], 1);
+      if (!ok || !terms.length) return null;
+      var num = [], den = [];
+      terms.forEach(function (t) { var a = Math.abs(t.k), pw = a === 1 ? "(" + t.f + ")" : "(" + t.f + ")^(" + (Number.isInteger(a) ? a : DE.simp(String(a))) + ")"; (t.k > 0 ? num : den).push(pw); });
+      return (num.length ? num.join("*") : "1") + (den.length ? "/(" + den.join("*") + ")" : "");
+    }
     function funcName(F, used) { var c = ["F", "G", "H", "\\Phi"]; for (var i = 0; i < c.length; i++) if (used.indexOf(c[i]) < 0) return c[i]; return "F"; }
     function genFirst(P, co, srcS, X, Yv, paramNames, pv0, dep, mode, scope) {
       var a = DE.simp(co[dep + X] || "0"), b = DE.simp(co[dep + Yv] || "0"), d = DE.simp(co[dep] || "0"), q = DE.simp("-(" + srcS + ")");
@@ -29477,17 +29499,53 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           var iso = null; try { iso = DE.isolate(Yx, "YQ", CC, CC); } catch (e) { iso = null; }
           if (iso) eta = DE.sub(iso, { YQ: "(" + Yv + ")" });
         } else if (ch && ch.G) eta = DE.sub(ch.G, { y: "(" + Yv + ")" });
+        if (!eta) {   // separable dy/dx = g(x)·h(y): η = ∫dy/h − ∫g dx (autonomous slopes like y − y² included)
+          try {
+            var sl = DE.sub(slope, (function () { var m = {}; m[Yv] = "YS"; return m; })()), x0s = null;
+            [0.37, 0.71, 1.3, 2.1].some(function (xv) { var e = Object.assign({}, pv0); e[X] = xv; e.YS = 0.43; var v = numv(sl, e); if (isFinite(v) && Math.abs(v) > 1e-9) { x0s = xv; return true; } return false; });
+            if (x0s !== null) {
+              var hS = DE.simp(DE.sub(sl, (function () { var m = {}; m[X] = "(" + x0s + ")"; return m; })())), gS = DE.simp("(" + sl + ")/(" + hS + ")");
+              if (freeSyms(gS).indexOf("YS") >= 0) { var gS2 = DE.simp(DE.sub(gS, { YS: "0.43" })); if (sameFn(gS, gS2, pv0)) gS = gS2; }
+              if (freeSyms(gS).indexOf("YS") < 0 && freeSyms(hS).indexOf(X) < 0) {
+                var Ih = DE.anti("1/(" + hS + ")", "YS"), Ig = DE.simp(gS) === "0" ? "0" : DE.anti(gS, X);
+                if (Ih !== null && Ig !== null) eta = DE.simp(DE.sub("(" + Ih + ")-(" + Ig + ")", { YS: "(" + Yv + ")" }));
+              }
+            }
+          } catch (eSep) { eta = null; }
+        }
         if (!eta) return { err: "The characteristic curves dy/dx = " + slope + " couldn't be found in closed form" };
         var dq = DE.simp(d) === "0" && DE.simp(q) === "0";
         if (dq) U = { mu: "1", P: "0", eta: eta };
-        else if (Yx) {   // along y = Y(x, C): a·du/dx + d·u = q with everything in x and C
-          var onC = function (s) { var m = {}; m[Yv] = "(" + Yx + ")"; return DE.sub(s, m); };
-          var r2 = DE.simp("(" + onC(d) + ")/(" + onC(a) + ")"), I2 = r2 === "0" ? "0" : DE.anti(r2, X); if (I2 === null) return { err: "The integrating factor along the characteristics has no closed form" };
-          var mu2 = I2 === "0" ? "1" : "exp(" + I2 + ")", P2 = DE.simp(q) === "0" ? "0" : DE.anti("(" + mu2 + ")*(" + onC(q) + ")/(" + onC(a) + ")", X);
-          if (P2 === null) return { err: "The integral along the characteristics has no closed form" };
-          var back = function (s) { return DE.sub(s, (function () { var m = {}; m[CC] = "(" + eta + ")"; return m; })()); };
-          U = { mu: back(mu2), P: back(P2), eta: eta };
-        } else return { err: "With a source or a u-term, the characteristics have to be explicit curves y = Y(x); these are only known implicitly" };
+        else {
+          // along a characteristic, parametrised by v (x or y) with the other variable w = W(v, C) on it:
+          // c·du/dv + d·u = q (c = a for v = x, c = b for v = y), so μ = e^{∫d/c dv}, P = ∫μ·q/c dv, then C → η.
+          // Tried in x along y = Y(x, C) first, then in y or x directly when d/c and q/c don't involve the other variable
+          // (no curve needed: 2x·u_x − y(2 − y)·u_y + 2(1 − y)·u = 0 integrates in y alone)
+          var why = null;
+          // ∫ with the characteristic's constant C as a power factor pulled out (the antiderivative routine misses k·f(v) with k = 1/C)
+          var antiC = function (e, v) {
+            var r = DE.anti(e, v); if (r !== null || freeSyms(e).indexOf(CC) < 0) return r;
+            var e1 = DE.simp(DE.sub(e, (function () { var m = {}; m[CC] = "1"; return m; })())), ks = [-1, 1, -2, 2];
+            for (var i = 0; i < ks.length; i++) { var cand = "(" + CC + ")^(" + ks[i] + ")*(" + e1 + ")"; if (sameFn(e, cand, pv0)) { var r1 = DE.anti(e1, v); return r1 === null ? null : DE.simp("(" + CC + ")^(" + ks[i] + ")*(" + r1 + ")"); } }
+            return null;
+          };
+          var along = function (v, w, cv, Wsub) {
+            var onW = function (s) { if (!Wsub) return s; var m = {}; m[w] = "(" + Wsub + ")"; return DE.sub(s, m); };
+            var r2 = DE.simp("(" + onW(d) + ")/(" + onW(cv) + ")"); if (freeSyms(r2).indexOf(w) >= 0) return null;
+            var I2 = r2 === "0" ? "0" : antiC(r2, v); if (I2 === null) { why = why || "The integrating factor along the characteristics has no closed form"; return null; }
+            // μ only has to satisfy μ′ = (d/c)·μ, so e^{ln|f|} may be taken as f itself (sign constant on each region)
+            var mu2 = I2 === "0" ? "1" : "exp(" + I2 + ")", muP = null; try { muP = expLogs(mu2, true); } catch (eMu) { muP = null; } if (muP) mu2 = DE.simp(muP);
+            var qc = DE.simp(q) === "0" ? "0" : DE.simp("(" + onW(q) + ")/(" + onW(cv) + ")");
+            if (qc !== "0" && freeSyms(qc).indexOf(w) >= 0) return null;
+            var P2 = qc === "0" ? "0" : antiC("(" + mu2 + ")*(" + qc + ")", v);
+            if (P2 === null) { why = why || "The integral along the characteristics has no closed form"; return null; }
+            var back = function (s) { if (!Wsub) return s; var m = {}; m[CC] = "(" + eta + ")"; return DE.sub(s, m); };
+            return { mu: back(mu2), P: back(P2), eta: eta };
+          };
+          var Xy = null; try { Xy = DE.isolate(eta, CC, X); } catch (eXy) { Xy = null; }   // x = X(y, C) from η = C
+          U = along(X, Yv, a, null) || along(Yv, X, b, null) || (Yx ? along(X, Yv, a, Yx) : null) || (Xy ? along(Yv, X, b, Xy) : null);
+          if (!U) return { err: why || "With a source or a u-term, the characteristics have to be explicit curves y = Y(x); these are only known implicitly" };
+        }
       }
       if (!U) return { err: "The integrals in the solution have no closed form" };
       var Fname = "FARB";
@@ -29508,6 +29566,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (!conds.length) {
         var used = paramNames.concat(Object.keys(scope || {})), Fn = funcName(null, used);
         var Fpart = Fn + "\\left(" + E(U.eta) + "\\right)", Ps = DE.simp(U.P), mE = /^exp\((.*)\)$/.exec(U.mu), inv = mE ? DE.simp("exp(-(" + mE[1] + "))") : DE.simp("1/(" + U.mu + ")");
+        // e^{ln|y| + ln|y − 2|} → |y|·|y − 2|: an exponent that is a sum of rational multiples of logs
+        try { var eL = expLogs(inv); if (eL && sameFn(inv, eL, pv0)) inv = eL; } catch (eEL) { }
         var inner = Ps === "0" ? Fpart : E(Ps) + "+" + Fpart;
         var latG = dep + "(" + X + "," + Yv + ")=" + (inv === "1" ? inner : PE(inv) + (Ps === "0" ? inner : "\\left(" + inner + "\\right)"));
         var wkG0 = null; try { wkG0 = wkGenFirst(a, b, d, q, X, Yv, U, null, dep, latG); } catch (eWk) { }
