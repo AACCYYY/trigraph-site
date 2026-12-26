@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 17.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 17.6</span>
     </div>
   </header>
 
@@ -8534,6 +8534,10 @@ function MAIN() {
 // against derivatives of a basis (F, E, Π(n_j), elementary terms for every pole), then made exact and re-checked.
 // Elliptic integrals ∫ R(cos t)·Q(cos t)^{±1/2} dt, Q quadratic, R rational: Legendre reduction with the coefficients fitted
 // against derivatives of a basis (F, E, Π(n_j), elementary terms for every pole), then made exact and re-checked.
+// Elliptic integrals ∫ R(cos t)·Q(cos t)^{±1/2} dt, Q quadratic, R rational: Legendre reduction with the coefficients fitted
+// against derivatives of a basis (F, E, Π(n_j), elementary terms for every pole), then made exact and re-checked.
+// Elliptic integrals ∫ R(cos t)·Q(cos t)^{±1/2} dt, Q quadratic, R rational: Legendre reduction with the coefficients fitted
+// against derivatives of a basis (F, E, Π(n_j), elementary terms for every pole), then made exact and re-checked.
 function ellQuadSolve(f, lo, hi, Qc, opt) { var r_ = ellQuadSolve0(f, lo, hi, Qc, opt); if (r_) r_.tex = ellSpecial(r_.tex); return r_; }
 // K(0) = E(0) = π/2, F(φ|0) = E(φ|0) = φ; K(1/2) = ϖ/√2, E(1/2) = π/(2√2ϖ) + ϖ/(2√2) (ϖ the lemniscate constant)
 function ellSpecial(t) {
@@ -9016,8 +9020,10 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
         } else if (full) { var vT = jq % 4 === 0 ? "0" : null; tt = basis[bi].t(Math.abs(jq) === 1 ? "\\frac{\\pi}{2}" : jq + "\\cdot\\frac{\\pi}{2}"); }
         else { tt = basis[bi].t(e[2]); usedP[e[1] > 0 ? 1 : 0] = true; }
         if (tt === null) { ok = false; return; }
-        valE += ce.e * e[1] * Bv; items.push({ co: sgnE > 0 ? ce : { tex: ce.tex.charAt(0) === "-" ? ce.tex.slice(1) : "-" + ce.tex, e: -ce.e }, t: tt, bi: bi, mult: sgnE }); });
+        valE += ce.e * e[1] * Bv; items.push({ co: sgnE > 0 ? ce : { tex: ce.tex.charAt(0) === "-" ? ce.tex.slice(1) : "-" + ce.tex, e: -ce.e }, t: tt, bi: bi, mult: sgnE, end: e[1] > 0 ? 1 : 0, full: full }); });
     }
+    // the antiderivative: only the terms at the kept end (the rest is a constant)
+    var antiItems = opt.keepEnd ? items.filter(function (it) { return it.end === (opt.keepEnd === "hi" ? 1 : 0) && !it.full; }) : null;
     // like terms (the same complete integral from both ends, a multiple of it): add their exact coefficients
     if (ok && exactSol && exactSol.w) { var byT = {}, order = []; items.forEach(function (it) { if (!byT[it.t]) { byT[it.t] = { bi: it.bi, m: 0 }; order.push(it.t); } byT[it.t].m += it.mult; });
       var merged = []; order.forEach(function (tt) { var z = byT[tt]; if (!z.m) return; var wz = X.mul(exactSol.w[z.bi], X.n(z.m)), isR = basis[z.bi].mt.k === "R";
@@ -9066,7 +9072,8 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
     })(); } catch (eP2) { proved = false; }
     if (proved && opt.proveForm) proved = !!opt.proveForm(Object.assign({ str: X.str, Q: [gaX, beX, alX] }, exactR));
     var defs = []; if (usedP[0]) defs.push("\\varphi_{0}=" + phT(opt.loS, lo)); if (usedP[1]) defs.push("\\varphi_{1}=" + phT(opt.hiS, hi));
-    return { tex: join(items) + (defs.length ? ",\\quad " + defs.join(",\\ ") : ""), val: valE, proved: proved,
+    var antiTex = antiItems ? (antiItems.length ? join(antiItems) : "0") + (function () { var dd = []; var k = opt.keepEnd === "hi" ? 1 : 0; if (antiItems && antiItems.some(function (it) { return it.t.indexOf("\\varphi_{" + k + "}") >= 0; })) dd.push("\\varphi_{" + k + "}=" + phT(k ? opt.hiS : opt.loS, k ? hi : lo)); return dd.length ? ",\\quad " + dd.join("") : ""; })() : null;
+    return { tex: join(items) + (defs.length ? ",\\quad " + defs.join(",\\ ") : ""), val: valE, anti: antiTex, proved: proved,
       note: "x = tan(t/2) = λ tan(φ/2), λ = (Q(1)/Q(−1))^{1/4}, puts Q(cos t) in the Legendre form Q(1)(1 − m sin²φ)·(…)²; the coefficients of F, E, Π and the elementary terms (one family per pole) were fitted at " + NPTS + " points, made exact; the derivative identity holds with the exact coefficients at 100 further points to 1e-10 and the value to 1e-9" };
   }
   // ---- real roots: P(c) = (1 − c²)Q(c) with four real roots; on a stretch [α, β] between two of them
@@ -9179,7 +9186,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
           phiDefs.push("\\varphi_{" + (ix + 1) + "}=\\arcsin\\sqrt{" + (sbd.tex === "1" ? "" : sbd.tex) + "\\frac{" + cT + sub(sa) + "}{" + cT + sub(sd) + "}}"); }
         P = "\\varphi_{" + (ix + 1) + "}"; }
       basis.forEach(function (b, i) { if (Math.abs(co[i]) < 1e-10 || !ok2) return; var Bv = b.B(ph); if (Math.abs(Bv) < 1e-14) return; var tt = b.t(P, full); if (tt === null) { if (Math.abs(Bv) > 1e-12) ok2 = false; return; }
-        if (!acc[tt]) { acc[tt] = { c: 0, er: 0, Bv: Bv, kap: M.kap, src: [] }; accOrder.push(tt); } acc[tt].src.push([chkS.length - 1, i, e[1]]); acc[tt].c += co[i] * e[1]; acc[tt].er += co.err ? co.err[i] : 1e-10; });
+        if (!acc[tt]) { acc[tt] = { c: 0, er: 0, Bv: Bv, kap: M.kap, src: [], end: e[1] > 0 ? 1 : 0, full: full }; accOrder.push(tt); } acc[tt].src.push([chkS.length - 1, i, e[1]]); acc[tt].c += co[i] * e[1]; acc[tt].er += co.err ? co.err[i] : 1e-10; });
     });
   });
   if (!ok2) return null;
@@ -9198,12 +9205,12 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
           if (Ur && Math.abs(Number(Ur[0])) * sk[0] < 1e12 && Number(Ur[1]) * kd < 1e12) tex = radT(Number(Ur[0]) * sk[0], Number(Ur[1]) * kd, sk[1]);
           else { var t0 = X.tex(X.mul(U, X.n(ck0.sgn))); tex = (t0 === "1" ? "" : t0 === "-1" ? "-" : t0) + radT(sk[0], kd, sk[1]); } }
         else { var t1 = X.tex(X.mul(U, X.n(ck0.sgn))); tex = (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + "\\sqrt{" + bare(X.tex(ck0.k2X)) + "}"; } }
-      var ceX = { tex: tex, e: cE }; valE2 += cE * acc[tt].Bv; acc[tt].ce = ceX; items2.push({ co: ceX, t: tt }); return;
+      var ceX = { tex: tex, e: cE }; valE2 += cE * acc[tt].Bv; acc[tt].ce = ceX; items2.push({ co: ceX, t: tt, end: acc[tt].end, full: acc[tt].full }); return;
     }
     var c = acc[tt].c; if (Math.abs(c) < 1e-11) return; var kp = acc[tt].kap, k2S = snap2(kp * kp);
     var kR = null, k2q = k2S && k2S.ex && X.ratOf(k2S.ex); if (k2q) { var kn = Number(k2q[0]), kd = Number(k2q[1]), kq = sqf(kn * kd); if (kq[1] > 1) kR = [[kq[0], kd, kq[1]], [kd, kq[0] * kq[1], kq[1]]]; }
     var ce = exactCo(c, k2S ? [[kp, "\\sqrt{" + bare(k2S.tex) + "}", 1, kR && kR[0]], [1 / kp, "\\frac{1}{\\sqrt{" + bare(k2S.tex) + "}}", -1, kR && kR[1]]] : [], acc[tt].er); if (!ce) { ok2 = false; return; }
-    valE2 += ce.e * acc[tt].Bv; acc[tt].ce = ce; items2.push({ co: ce, t: tt }); });
+    valE2 += ce.e * acc[tt].Bv; acc[tt].ce = ce; items2.push({ co: ce, t: tt, end: acc[tt].end, full: acc[tt].full }); });
   if (ok2 && items2.length) valE2 = chkS.reduce(function (s0, ck) { var phA = ck.phA, phB = ck.phB; return s0 + ck.basis.reduce(function (s1, b, i) { return ck.co[i] ? s1 + ck.co[i] * gl(b.d, phA, phB, 128) : s1; }, 0); }, 0);
   if (!ok2 || !items2.length || !(Math.abs(valE2 - direct) < 1e-9 * (1 + Math.abs(direct)))) return null;
   // identity check at 100 fresh points per stretch, coefficients rounded to their exact values
@@ -9253,7 +9260,8 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
   // the shown coefficients are sums of the proven per-stretch ones
   if (proved2 && !allEx) proved2 = accOrder.every(function (tt) { var A2 = acc[tt]; if (!A2.ce) return true; var sm = 0; A2.src.forEach(function (z) { sm += chkS[z[0]].pv[z[1]] * z[2]; }); return Math.abs(sm - A2.ce.e) < 1e-11 * (1 + Math.abs(sm)); });
   if (proved2 && opt.proveForm) proved2 = !!opt.proveForm(Object.assign({ str: X.str, Q: [gaX, beX, alX] }, exactR));
-  return { tex: join(items2) + (phiDefs.length ? ",\\quad " + phiDefs.join(",\\ ") : ""), val: valE2, proved: proved2,
+  var anti2 = null; if (opt.keepEnd && segs.length === 1) { var ai = items2.filter(function (it) { return it.end === (opt.keepEnd === "hi" ? 1 : 0) && !it.full; }); anti2 = (ai.length ? join(ai) : "0") + (phiDefs.length ? ",\\quad " + phiDefs.filter(function (d) { return ai.some(function (it) { return it.t.indexOf(d.split("=")[0]) >= 0; }); }).join(",\\ ") : ""); }
+  return { tex: join(items2) + (phiDefs.length ? ",\\quad " + phiDefs.join(",\\ ") : ""), val: valE2, anti: anti2, proved: proved2,
     note: "c = cos t: ∫ dc/√((1 − c²)Q(c)) with four real roots; on each stretch between two roots s = sin²φ = ((c − α)(β − δ))/((c − δ)(β − α)) gives the Legendre form; the coefficients of F, E, Π and the elementary terms (one family per pole) were fitted at " + NPTS + " points, made exact; the derivative identity holds with the exact coefficients at 100 further points per stretch to 1e-10 and the value to 1e-9" };
 }
 // ∫_a^b R(x, √P(x)) dx, deg P = 3 or 4: a Möbius map c(x) sends the two roots of P around [a, b] to ∓1 (a cubic's other root is ∞),
@@ -9340,7 +9348,7 @@ function algSqrtSolve(f, Pco, a, b, opt) {
   var cSof = {}; cSof[loS] = sg < 0 ? cB : cA; cSof[hiS] = sg < 0 ? cA : cB;
   var tLo = Math.min(ta, tb), tHi = Math.max(ta, tb), h = function (t) { return sg * g(t); };
   var res = ellQuadSolve(h, tLo, tHi, [gq, bq, aq], {
-    lat: opt.lat, simp: opt.simp, loS: loS, hiS: hiS,
+    lat: opt.lat, simp: opt.simp, loS: loS, hiS: hiS, keepEnd: opt.antiS ? (sg < 0 ? "lo" : "hi") : null,
     tanHalf: function (Ss) { var cs = cSof[Ss]; return cs ? "\\sqrt{" + opt.lat(opt.simp("(1-(" + cs + "))/(1+(" + cs + "))")) + "}" : null; },
     cosOf: function (Ss) { return cTexOf[Ss] ? "\\left(" + cTexOf[Ss] + "\\right)" : null; },
     proveForm: opt.proveSub ? function (ER) { return opt.proveSub(ER, function (cs) { return xStr(cs); }, function (cs) { return dxStr(cs); }, sg, h, tLo, tHi); } : null
@@ -9481,7 +9489,7 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
   var Nv = toV(fitND.Ns), Dv = toV(fitND.Ds), lead = Dv[Dv.length - 1]; Nv = Nv.map(function (c) { return c / lead; }); Dv = Dv.map(function (c) { return c / lead; });
   // ---- 2. exact coefficients: rationals, or a + b√r with one r
   var rad = radHint || null, snapE = function (v) {
-    var r = cfr(v, 20000, 1e-12); if (r) return { q: [r[0], r[1]] };
+    var r = cfr(v, 20000, 1e-12) || cfr(v, 2000, 1e-9); if (r) return { q: [r[0], r[1]] };
     for (var R0 = 2; R0 < 200; R0++) { var sq = TG.isqrt(BigInt(R0)); if (sq !== null) continue; if (rad && R0 !== rad) continue; var sr = Math.sqrt(R0);
       for (var d = 1; d <= 60; d++) for (var bn = -300; bn <= 300; bn++) { if (!bn) continue; var an = v * d - bn * sr, ar = Math.round(an); if (Math.abs(an - ar) < 1e-10 * d * (1 + Math.abs(v))) { rad = R0; return { q: [ar, d], b: [bn, d], r: R0 }; } } }
     r = cfr(v, 3000, 1e-8); if (r) return { q: [r[0], r[1]] };   // a fit coefficient known to ~1e-8: small denominators only
@@ -9507,7 +9515,7 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
   var sqf = [], Dc = trim(D);
   (function () { var a0 = Dc, b0 = pderiv(a0), c0 = pgcd(a0, b0), w = pdivmod(a0, c0)[0], k = 1, guard = 0;
     while (w.length > 1 && guard++ < 10) { var y = pgcd(w, c0), z = pdivmod(w, y)[0]; if (z.length > 1) sqf.push({ p: z, k: k }); w = y; c0 = pdivmod(c0, y)[0]; k++; } })();
-  var facs = [];   // { kind: "lin", al } | { kind: "quad", p, r (v² + pv + r) }, with multiplicity
+  var rootSum = [], facs = [];   // { kind: "lin", al } | { kind: "quad", p, r (v² + pv + r) }, with multiplicity
   var ok = true;
   sqf.forEach(function (S) {
     if (!ok) return;
@@ -9517,20 +9525,44 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
     for (var i = 0; i < deg; i++) zs.push([Math.cos(2 * Math.PI * i / deg + 0.4) * 1.3, Math.sin(2 * Math.PI * i / deg + 0.4) * 1.3]);
     var mulc = function (p, q) { return [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]]; }, divc = function (p, q) { var d = q[0] * q[0] + q[1] * q[1]; return [(p[0] * q[0] + p[1] * q[1]) / d, (p[1] * q[0] - p[0] * q[1]) / d]; };
     for (var it = 0; it < 800; it++) zs = zs.map(function (zi, i) { var pz = [1, 0]; for (var k = deg - 1; k >= 0; k--) { pz = mulc(pz, zi); pz[0] += cm[k]; } var den = [1, 0]; zs.forEach(function (zj, j) { if (j !== i) den = mulc(den, [zi[0] - zj[0], zi[1] - zj[1]]); }); var dz = divc(pz, den); return [zi[0] - dz[0], zi[1] - dz[1]]; });
-    var used = zs.map(function () { return false; }), rest = S.p;
+    zs.sort(function (p, q) { return Math.abs(p[1]) - Math.abs(q[1]); });   // real roots first (linear factors), then the pairs
+    var used = zs.map(function () { return false; }), rest = S.p, stuck = false;
     zs.forEach(function (zi, i) {
-      if (used[i] || !ok) return; used[i] = true;
-      if (Math.abs(zi[1]) < 1e-8) { var al = snapE(zi[0]); if (al) { var aX = toX(al); if (X.isZ(peval(rest, aX))) { facs.push({ kind: "lin", al: aX, k: S.k }); rest = pdivmod(rest, [X.neg(aX), X.n(1)])[0]; return; } } }
+      if (used[i] || !ok || stuck) return; used[i] = true;
+      if (Math.abs(zi[1]) < 1e-8) { var al = snapE(zi[0]), aX = null; try { aX = al ? toX(al) : null; } catch (eL) { aX = null; } if (aX) { if (X.isZ(peval(rest, aX))) { facs.push({ kind: "lin", al: aX, k: S.k }); rest = pdivmod(rest, [X.neg(aX), X.n(1)])[0]; return; } } }
       // pair with the conjugate (complex) or another real root: a quadratic v² + pv + r over the field
       var j = -1, best = 1e9; zs.forEach(function (zj, jj) { if (used[jj]) return; var sm = zi[0] + zj[0], si = zi[1] + zj[1]; if (Math.abs(si) > 1e-7) return; var pr = zi[0] * zj[0] - zi[1] * zj[1], pi = zi[0] * zj[1] + zi[1] * zj[0]; if (Math.abs(pi) > 1e-7) return; var e = snapE(-sm) && snapE(pr) ? 0 : 1; if (e < best) { best = e; j = jj; } });
-      if (j < 0) { ok = false; return; } used[j] = true;
-      var pS = snapE(-(zi[0] + zs[j][0])), rS = snapE(zi[0] * zs[j][0] - zi[1] * zs[j][1]); if (!pS || !rS) { ok = false; return; }
-      var q = [toX(rS), toX(pS), X.n(1)], dm = pdivmod(rest, q); if (globalThis.DBGR) console.log('Q', X.str(q[0]), X.str(q[1]), rest.map(X.str)); if (!pzero(dm[1])) { ok = false; return; }
+      if (stuck) return; if (j < 0) { stuck = true; return; } used[j] = true;
+      var pS = snapE(-(zi[0] + zs[j][0])), rS = snapE(zi[0] * zs[j][0] - zi[1] * zs[j][1]); if (!pS || !rS) { stuck = true; return; }
+      var q; try { q = [toX(rS), toX(pS), X.n(1)]; } catch (eQ) { stuck = true; return; } var dm = pdivmod(rest, q); if (globalThis.DBGR) console.log('Q', X.str(q[0]), X.str(q[1]), rest.map(X.str)); if (!pzero(dm[1])) { stuck = true; return; }
       facs.push({ kind: "quad", p: q[1], r: q[0], k: S.k }); rest = dm[0];
     });
-    if (ok && rest.length > 1) ok = false;
+    if (ok && rest.length > 1) rootSum.push({ S: pscale(rest, X.inv(rest[rest.length - 1])), k: S.k });   // irreducible here: Σ over its roots
   });
   if (!ok) return null;
+  // ---- 3b. root-sum parts: N/D = A/S^k + N'/D' (Bezout), A/S^k by Hermite reduction to rational terms + B/S,
+  // and ∫B/S = Σ_{S(α)=0} B(α)/S′(α)·ln(v − α) (Rothstein–Trager; S squarefree)
+  var pextgcd = function (p, q) {   // s p + t q = g (monic)
+    var r0 = trim(p), r1 = trim(q), s0 = [X.n(1)], s1 = [X.n(0)], t0 = [X.n(0)], t1 = [X.n(1)];
+    while (!pzero(r1)) { var dm = pdivmod(r0, r1), qq = dm[0]; var r2 = dm[1], s2 = padd(s0, pscale(pmul(qq, s1), X.n(-1))), t2 = padd(t0, pscale(pmul(qq, t1), X.n(-1))); r0 = r1; r1 = r2; s0 = s1; s1 = s2; t0 = t1; t1 = t2; }
+    var li = X.inv(r0[r0.length - 1]); return [pscale(r0, li), pscale(s0, li), pscale(t0, li)];
+  };
+  var ppow = function (p, k) { var o = [X.n(1)]; for (var i = 0; i < k; i++) o = pmul(o, p); return o; };
+  var rsParts = [], ratTerms = [];   // ratTerms: { num, den } with ∫ contribution num/den (already integrated)
+  rootSum.forEach(function (rp) {
+    var G = ppow(rp.S, rp.k), F = pdivmod(D, G); if (!pzero(F[1])) { ok = false; return; } F = F[0];
+    var eg = pextgcd(F, G); if (eg[0].length !== 1) { ok = false; return; }   // s F + t G = 1
+    var A = pdivmod(pmul(N, eg[1]), G)[1], rem = padd(N, pscale(pmul(A, F), X.n(-1))), Q1 = pdivmod(rem, G); if (!pzero(Q1[1])) { ok = false; return; }
+    N = Q1[0]; D = F;   // the rest goes to the basis below
+    // Hermite: A/S^k, k > 1: u S + w S′ = 1 ⇒ ∫A/S^k = −Aw/((k−1)S^{k−1}) + ∫(Au + (Aw)′/(k−1))/S^{k−1}
+    var S = rp.S, Sd = pderiv(S), k = rp.k, eg2 = pextgcd(S, Sd); if (eg2[0].length !== 1) { ok = false; return; }
+    while (k > 1) { var Aw = pmul(A, eg2[2]); ratTerms.push({ num: pscale(Aw, X.fromQ(-1, k - 1)), den: ppow(S, k - 1) }); A = padd(pmul(A, eg2[1]), pscale(pderiv(Aw), X.fromQ(1, k - 1))); k--; }
+    A = pdivmod(A, S)[1];
+    rsParts.push({ S: S, Sd: Sd, B: A });
+  });
+  if (!ok) return null;
+  if (pzero(N)) { N = [X.n(0)]; }
+  Dc = trim(D);
   // ---- 4. the basis of antiderivatives: G (numeric), g = G′ as an exact rational function evaluator, TeX at an endpoint
   var degN = N.length - 1, degD = D.length - 1, basis = [];
   for (var k = 1; k <= Math.max(0, degN - degD + 1); k++) (function (k) { basis.push({ g: function (v) { return X.mul(X.n(k), X.pow(v, k - 1)); }, G: function (v) { return Math.pow(v, k); }, t: function (S) { return "\\left(" + lat(simp(S)) + "\\right)^{" + k + "}"; }, kind: "poly", k: k }); })(k);
@@ -9545,7 +9577,8 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
       var dsc = X.sub(X.mul(X.n(4), r), X.mul(p, p)), dsv = X.val(dsc), sTex = X.sqrt(dsc) ? X.tex(X.sqrt(dsc)) : "\\sqrt{" + X.tex(dsc).replace(/^\\left\((.*)\\right\)$/, "$1") + "}", sv = Math.sqrt(Math.abs(dsv));
       var sStr = X.sqrt(dsc) ? X.str(X.sqrt(dsc)) : "sqrt(" + X.str(dsc) + ")";
       basis.push({ g: function (v) { return X.div(X.add(X.mul(X.n(2), v), p), qx(v)); }, G: function (v) { return Math.log(Math.abs(qn(v))); }, t: function (S) { return "\\ln\\left|" + qS(S) + "\\right|"; }, kind: "log", w: 2 });
-      if (dsv > 0) basis.push({ g: function (v) { return X.inv(qx(v)); }, G: function (v) { return 2 / sv * Math.atan((2 * v + pv) / sv); }, t: function (S) { return "\\frac{2}{" + sTex + "}\\arctan\\left(" + lat(simp("(2*(" + S + ")+" + X.str(p) + ")/" + sStr)) + "\\right)"; }, kind: "atan", sv: sv });
+      var twoOverS = X.sqrt(dsc) ? X.tex(X.div(X.n(2), X.sqrt(dsc))) : null, cTwo = twoOverS === null ? "\\frac{2}{" + sTex + "}" : twoOverS === "1" ? "" : twoOverS;
+      if (dsv > 0) basis.push({ g: function (v) { return X.inv(qx(v)); }, G: function (v) { return 2 / sv * Math.atan((2 * v + pv) / sv); }, t: function (S) { return cTwo + "\\arctan\\left(" + lat(simp("(2*(" + S + ")+" + X.str(p) + ")/" + sStr)) + "\\right)"; }, kind: "atan", sv: sv });
       else { var sStr2 = X.sqrt(X.neg(dsc)) ? X.str(X.sqrt(X.neg(dsc))) : "sqrt(" + X.str(X.neg(dsc)) + ")", sT2 = X.sqrt(X.neg(dsc)) ? X.tex(X.sqrt(X.neg(dsc))) : "\\sqrt{" + X.tex(X.neg(dsc)).replace(/^\\left\((.*)\\right\)$/, "$1") + "}";
         basis.push({ g: function (v) { return X.inv(qx(v)); }, G: function (v) { return 1 / sv * Math.log(Math.abs((2 * v + pv - sv) / (2 * v + pv + sv))); }, t: function (S) { return "\\frac{1}{" + sT2 + "}\\ln\\left|" + lat(simp("(2*(" + S + ")+" + X.str(p) + "-" + sStr2 + ")/(2*(" + S + ")+" + X.str(p) + "+" + sStr2 + ")")) + "\\right|"; }, kind: "lratio" }); }
       for (var k = 1; k < fc.k; k++) [0, 1].forEach(function (jv) { (function (k, jv) {
@@ -9555,10 +9588,10 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
   });
   var Rx = function (v) { return X.div(peval(N, v), peval(D, v)); };
   // ---- 5. exact solve Σ cᵢ gᵢ(v) = R(v)
-  var n = basis.length; if (!n) return null;
+  var n = basis.length; if (!n && !rsParts.length && !ratTerms.length) return null;
   var rows = [], vi = 1;
   while (rows.length < n + 3 && vi < n + 80) { try { var vX = X.n(vi); rows.push(basis.map(function (bb) { return bb.g(vX); }).concat([Rx(vX)])); } catch (e) { } vi++; }
-  if (rows.length < n) return null;
+  if (n && rows.length < n) return null;
   var M = rows, rk = 0;
   for (var c = 0; c < n; c++) { var pr = -1; for (var r1 = rk; r1 < M.length; r1++) if (!X.isZ(M[r1][c])) { pr = r1; break; } if (pr < 0) return null;
     var tm = M[rk]; M[rk] = M[pr]; M[pr] = tm; var iv = X.inv(M[rk][c]); for (var j2 = c; j2 <= n; j2++) M[rk][j2] = X.mul(M[rk][j2], iv);
@@ -9594,12 +9627,51 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
     else if (tb !== null) terms.push(coT + tb);
     else if (ta !== null) terms.push((coT.charAt(0) === "-" ? coT.slice(1) : "-" + coT) + ta);
   });
+  // root sums and Hermite rational terms
+  var polyStr = function (p, vs) { return "(" + p.map(function (z, i) { return X.str(z) + "*(" + vs + ")^" + i; }).join("+") + ")"; };
+  ratTerms.forEach(function (rt) {
+    var ev = function (x) { return pnum(rt.num, x) / pnum(rt.den, x); };
+    var vb = bInf ? 0 : ev(b), va = aInf ? 0 : ev(a); if (bInf || aInf) { if (rt.num.length >= rt.den.length) { ok = false; return; } }
+    val += vb - va;
+    var T = function (S) { return lat(simp(polyStr(rt.num, S) + "/" + polyStr(rt.den, S))); };
+    var tb = bInf ? null : T(opt.bS), ta = aInf ? null : T(opt.aS);
+    terms.push(tb !== null && ta !== null ? "\\left(" + tb + "-" + ta + "\\right)" : tb !== null ? tb : "-" + ta);
+  });
+  rsParts.forEach(function (rp) {
+    var deg = rp.S.length - 1, co = rp.S.map(function (z) { return X.val(z); }), zs = [];
+    for (var i = 0; i < deg; i++) zs.push([Math.cos(2 * Math.PI * i / deg + 0.4) * 1.3, Math.sin(2 * Math.PI * i / deg + 0.4) * 1.3]);
+    var mc = function (p, q) { return [p[0] * q[0] - p[1] * q[1], p[0] * q[1] + p[1] * q[0]]; }, dc = function (p, q) { var d = q[0] * q[0] + q[1] * q[1]; return [(p[0] * q[0] + p[1] * q[1]) / d, (p[1] * q[0] - p[0] * q[1]) / d]; };
+    var pc = function (cs, z) { var s = [0, 0]; for (var k = cs.length - 1; k >= 0; k--) { s = mc(s, z); s[0] += cs[k]; } return s; };
+    for (var it = 0; it < 1000; it++) zs = zs.map(function (zi, i) { var pz = pc(co, zi), den = [co[deg], 0]; zs.forEach(function (zj, j) { if (j !== i) den = mc(den, [zi[0] - zj[0], zi[1] - zj[1]]); }); var dz = dc(pz, den); return [zi[0] - dz[0], zi[1] - dz[1]]; });
+    var Bc = rp.B.map(function (z) { return X.val(z); }), Sdc = rp.Sd.map(function (z) { return X.val(z); }), sumC = 0, part = 0;
+    zs.forEach(function (al) {
+      var c = dc(pc(Bc, al), pc(Sdc, al)); sumC += c[0];
+      var lnz = function (x) { var re = x - al[0], im = -al[1]; return [Math.log(Math.hypot(re, im)), Math.abs(al[1]) < 1e-12 ? 0 : Math.atan2(im, re)]; };
+      var Lb = bInf ? [0, 0] : lnz(b), La = aInf ? [0, Math.abs(al[1]) < 1e-12 ? 0 : -Math.PI * Math.sign(al[1])] : lnz(a);
+      var d = [Lb[0] - La[0], Lb[1] - La[1]], pr = mc(c, d); part += pr[0];
+    });
+    if ((aInf || bInf) && Math.abs(sumC) > 1e-10) { ok = false; return; }   // ln∞ must cancel
+    val += part;
+    var Sx = lat(simp(polyStr(rp.S, "alpha"))), cT = "\\frac{" + lat(simp(polyStr(rp.B, "alpha"))) + "}{" + lat(simp(polyStr(rp.Sd, "alpha"))) + "}";
+    var lnT = bInf && aInf ? "\\pi i\\,\\operatorname{sgn}\\left(\\operatorname{Im}\\alpha\\right)" : bInf ? "\\left(-\\ln\\left(" + lat(simp("(" + opt.aS + ")-alpha")) + "\\right)\\right)" : aInf ? "\\ln\\left(" + lat(simp("(" + opt.bS + ")-alpha")) + "\\right)" + "+\\pi i\\,\\operatorname{sgn}\\left(\\operatorname{Im}\\alpha\\right)" : "\\ln\\frac{" + lat(simp("(" + opt.bS + ")-alpha")) + "}{" + lat(simp("(" + opt.aS + ")-alpha")) + "}";
+    terms.push("\\sum_{" + Sx + "=0}" + cT + "\\," + lnT);
+  });
+  if (!ok) return null;
   // numeric check against the integral itself
   var gl = function (g, lo, hi) { var xs = [-0.9739065285171717, -0.8650633666889845, -0.6794095682990244, -0.4333953941292472, -0.1488743389816312, 0.1488743389816312, 0.4333953941292472, 0.6794095682990244, 0.8650633666889845, 0.9739065285171717], ws = [0.0666713443086881, 0.1494513491505806, 0.2190863625159820, 0.2692667193099963, 0.2955242247147529, 0.2955242247147529, 0.2692667193099963, 0.2190863625159820, 0.1494513491505806, 0.0666713443086881], s = 0, nsub = 200, hh = (hi - lo) / nsub; for (var j = 0; j < nsub; j++) { var m0 = lo + (j + 0.5) * hh; for (var i = 0; i < 10; i++) s += ws[i] * g(m0 + xs[i] * hh / 2); } return s * hh / 2; };
   var direct = (aInf || bInf) ? gl(function (u) { var v = aInf && bInf ? Math.tan(u) : bInf ? a + Math.tan(u) : b - Math.tan(u); return Rf(v) / Math.pow(Math.cos(u), 2); }, 0 - (aInf && bInf ? Math.PI / 2 - 1e-9 : 0), Math.PI / 2 - 1e-9) : gl(Rf, a, b);
   if (!(Math.abs(val - direct) < 1e-8 * (1 + Math.abs(direct)))) return null;
   var tex = terms.join("+").replace(/\+-/g, "-"); if (!tex) tex = "0";
-  return { tex: tex, val: val, proved: true, Ns: N.map(function (z) { return X.str(z); }), Ds: D.map(function (z) { return X.str(z); }), note: "rational integrand: squarefree factorization and linear/quadratic factors over an exact field, the antiderivative by exact linear algebra, G′ = R checked exactly" };
+  // the antiderivative itself, in the variable opt.antiS (logs with |·|; root sums with the principal log, real up to a constant)
+  var anti = null;
+  if (opt.antiS) {
+    var at = [], S = opt.antiS;
+    basis.forEach(function (bb, i) { if (X.isZ(cs[i])) return; var ct = X.tex(cs[i]), co = ct === "1" ? "" : ct === "-1" ? "-" : ct; at.push(co + bb.t(S)); });
+    ratTerms.forEach(function (rt) { at.push(lat(simp(polyStr(rt.num, S) + "/" + polyStr(rt.den, S)))); });
+    rsParts.forEach(function (rp) { at.push("\\sum_{" + lat(simp(polyStr(rp.S, "alpha"))) + "=0}\\frac{" + lat(simp(polyStr(rp.B, "alpha"))) + "}{" + lat(simp(polyStr(rp.Sd, "alpha"))) + "}\\ln\\left(" + lat(simp("(" + S + ")-alpha")) + "\\right)"); });
+    anti = (at.join("+") || "0").replace(/\+-/g, "-");
+  }
+  return { tex: tex, val: val, anti: anti, proved: true, Ns: N.map(function (z) { return X.str(z); }), Ds: D.map(function (z) { return X.str(z); }), note: "rational integrand: squarefree factorization and linear/quadratic factors over an exact field, the antiderivative by exact linear algebra, G′ = R checked exactly" };
 }
 
 
@@ -9646,6 +9718,13 @@ function algSqrt0(f, Pco, a, b, opt) {
     vOf = function (x) { return Math.sqrt(P(x)) / (x - r1); };
     vS = function (xs) { return "(sqrt(" + PS(xs) + ")/((" + xs + ")-" + r1S + "))"; };
   }
+  var xStrOf = null, dxStrOf = null;
+  if (deg === 1) { xStrOf = function (vs) { return "((" + vs + ")^2-" + pS[0] + ")/" + pS[1]; }; dxStrOf = function (vs) { return "2*(" + vs + ")/" + pS[1]; }; }
+  else if (Pco[2] > 0) { var sq2 = "sqrt(" + pS[2] + ")"; xStrOf = function (vs) { return "(((" + vs + ")^2-" + pS[0] + ")/(" + pS[1] + "-2*" + sq2 + "*(" + vs + ")))"; };
+    dxStrOf = function (vs) { return "((2*(" + vs + ")*(" + pS[1] + "-2*" + sq2 + "*(" + vs + "))+2*" + sq2 + "*((" + vs + ")^2-" + pS[0] + "))/(" + pS[1] + "-2*" + sq2 + "*(" + vs + "))^2)"; }; }
+  else if (typeof r1S === "string") { var r2S = "((-" + pS[1] + "/" + pS[2] + ")-" + r1S + ")";
+    xStrOf = function (vs) { return "((" + pS[2] + "*" + r2S + "-" + r1S + "*(" + vs + ")^2)/(" + pS[2] + "-(" + vs + ")^2))"; };
+    dxStrOf = function (vs) { return "((-2*" + r1S + "*(" + vs + ")*(" + pS[2] + "-(" + vs + ")^2)+2*(" + vs + ")*(" + pS[2] + "*" + r2S + "-" + r1S + "*(" + vs + ")^2))/(" + pS[2] + "-(" + vs + ")^2)^2)"; }; }
   for (var i0 = 1; i0 < 40; i0++) { var xs = aInf || bInf ? (aInf && bInf ? Math.tan(Math.PI * (i0 / 40 - 0.5)) : bInf ? a + i0 / (40 - i0) : b - (40 - i0) / i0) : a + (b - a) * i0 / 40; if (!(P(xs) > 0)) return null; }
   var va = vOf(a), vb = vOf(b), sg = vb > va ? 1 : -1;
   // f(x)·dx as R(v)dv; √P(x(v)) is recomputed numerically from x(v) (the branch is the positive root, as in f)
@@ -9655,10 +9734,10 @@ function algSqrt0(f, Pco, a, b, opt) {
   if (lo === Infinity || hi === -Infinity) return null;
   // where the rational form is the right branch of √P
   var valid = deg === 1 ? function (v) { return v >= 0; } : Pco[2] > 0 ? function (v) { var x = xOf(v); return isFinite(x) && s2 * x + v >= 0; } : function (v) { var x = xOf(v); return v > 0 && x > r1 && x < r2; };
-  var r = ratIntegrate(Rf, lo === -Infinity ? -Infinity : lo, hi, { lat: opt.lat, simp: opt.simp, aS: loS, bS: hiS, valid: valid });
+  var r = ratIntegrate(Rf, lo === -Infinity ? -Infinity : lo, hi, { lat: opt.lat, simp: opt.simp, aS: loS, bS: hiS, valid: valid, antiS: opt.antiS ? opt.simp(vS(opt.antiS, 1)) : null });
   if (!r) return null;
   r.note = (deg === 1 ? "v = √(linear)" : Pco[2] > 0 ? "Euler's substitution √P = √p₂·x + v" : "Euler's substitution √P = (x − r₁)v") + " makes the integrand rational; " + r.note;
-  r.sub = { xOf: xOf, dxdv: dxdv, sg: sg };
+  r.sub = { xOf: xOf, dxdv: dxdv, sg: sg, xStr: xStrOf, dxStr: dxStrOf, valid: valid, lo: lo, hi: hi }; if (r.anti && sg < 0) r.anti = "-\\left(" + r.anti + "\\right)";
   return r;
 }
 
@@ -36794,12 +36873,18 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
               var optA = { lat: DE.lat, simp: DE.simp, aS: prA[0], bS: prA[1], proveSub: proveSub };
               // genus 0 (deg ≤ 2): rationalising substitution; deg 3, 4 with a real-root arc: Möbius → cos form; a quartic without real roots: even/odd split
               var ra = dg <= 2 ? algSqrt0(fvA, fr.slice(0, dg + 1), loA, hiA, optA) : (algSqrtSolve(fvA, fr.slice(0, dg + 1), loA, hiA, optA) || (dg === 4 ? algQuartNoReal(fvA, fr, loA, hiA, optA) : null));
-              if (ra && dg <= 2 && ra.Ns) {   // the substituted integrand is the rational N/D: f² = R² by the proof kernel, sign checked
-                try { var vv = "vv9", xS = null; ra.proved = false; } catch (eP0) { ra.proved = false; }
-                if (dg === 1) { try { var p1A = fr[1], p0A = fr[0], xv = "((" + vv + "^2-(" + p0A + "))/(" + p1A + "))", subA = math.parse(fA).transform(function (q, path, parent) { return q.isSymbolNode && q.name === tA && !(parent && parent.isFunctionNode && path === "fn") ? math.parse(xv) : q; }).toString();
+              if (ra && dg <= 2 && ra.Ns && ra.sub && ra.sub.xStr) {   // f(x(v))·dx/dv = N/D: the squares by the proof kernel, the sign at sample points
+                ra.proved = false;
+                try {
+                  var vv = "vv9", subA = math.parse(fA).transform(function (q, path, parent) { return q.isSymbolNode && q.name === tA && !(parent && parent.isFunctionNode && path === "fn") ? math.parse("(" + ra.sub.xStr(vv) + ")") : q; }).toString();
                   var Rs = "((" + ra.Ns.map(function (z, i) { return z + "*" + vv + "^" + i; }).join("+") + ")/(" + ra.Ds.map(function (z, i) { return z + "*" + vv + "^" + i; }).join("+") + "))";
-                  var lhs = "(" + ra.sub.sg + ")*(" + subA + ")*(2*" + vv + "/(" + p1A + "))";
-                  if (tryPa("(" + lhs + ")^2", "(" + Rs + ")^2")) ra.proved = true; } catch (eP1) { } }
+                  var lhs = "(" + ra.sub.sg + ")*(" + subA + ")*(" + ra.sub.dxStr(vv) + ")";
+                  if (tryPa("(" + lhs + ")^2", "(" + Rs + ")^2")) {
+                    var cR = math.compile(Rs), okS = true;
+                    for (var k9 = 1; k9 < 60 && okS; k9++) { var v9 = ra.sub.lo + (ra.sub.hi - ra.sub.lo) * k9 / 60; if (!isFinite(v9)) continue; var o9 = {}; o9[vv] = v9; var rv = cR.evaluate(o9), lv = ra.sub.sg * fvA(ra.sub.xOf(v9)) * ra.sub.dxdv(v9); if (isFinite(rv) && isFinite(lv) && Math.abs(rv) > 1e-12 && rv * lv <= 0) okS = false; }
+                    ra.proved = okS;
+                  }
+                } catch (eP1) { ra.proved = false; }
               }
               if (!ra) return false;
               row.odeLatex = "=" + ra.tex; row._ellExact = { tex: ra.tex, proved: !!ra.proved, val: ra.val };
@@ -36909,6 +36994,42 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           }
         }
       } catch (eL) { }
+      // ∫ f dx, rational or with √(polynomial of degree ≤ 4): the exact integrators' antiderivative (partial fractions with root sums;
+      // Euler substitutions; the Möbius map to Legendre form) — F′ = f checked at sample points
+      try {
+        var mAi = /^\(*nint\((\d+),\s*"(\w+)",\s*\(?0\)?,\s*\(?(\w+)\)?\)\)*$/.exec(row.s.replace(/\s+/g, ""));
+        if (!ast && ctx.bare && mAi) {
+          var bodyA = (row.bank || [])[+mAi[1]], vA = mAi[2], scA2 = makeScope(mode), anti = null, noteA = "";
+          if (bodyA && !/nint|nsum|nprod|nlim|nderiv/.test(bodyA) && !/\b(sin|cos|tan|sec|csc|cot|exp|log|ln|asin|acos|atan|sinh|cosh|tanh|abs)\(/.test(bodyA)) {
+            var cA2 = math.compile(bodyA), fA2 = function (x) { var o = Object.assign({}, scA2); o[vA] = x; try { var v = cA2.evaluate(o); return typeof v === "number" ? v : (v && v.re !== undefined && Math.abs(v.im) < 1e-14 ? v.re : NaN); } catch (e) { return NaN; } };
+            var gaps = [[0, 1], [1, 2], [0.2, 0.5], [2, 3], [-1, -0.5], [3, 5], [-3, -2], [5, 8], [-8, -5]];
+            var hasSq = /sqrt\(|\^\s*\(?\s*-?\s*\d+\s*\/\s*2|\^\s*\(?-?\d*\.5\b/.test(bodyA);
+            if (!hasSq) {
+              gaps.some(function (g) { if (![0.13, 0.5, 0.87].every(function (u) { return isFinite(fA2(g[0] + (g[1] - g[0]) * u)); })) return false;
+                var rr = ratIntegrate(fA2, g[0], g[1], { lat: DE.lat, simp: DE.simp, aS: String(g[0]), bS: String(g[1]), antiS: vA }); if (rr && rr.anti) { anti = rr.anti; noteA = "partial fractions over an exact field (root sums where a factor is irreducible), G′ = R checked exactly"; return true; } return false; });
+            } else {
+              var XsI = []; (function walk(q) { if (q.isFunctionNode && q.fn && q.fn.name === "sqrt") XsI.push(q.args[0].toString()); if (q.isOperatorNode && q.op === "^") { var ev = NaN; try { ev = Number(math.evaluate(q.args[1].toString())); } catch (e) { } if (isFinite(ev) && Math.round(2 * ev) % 2) XsI.push(q.args[0].toString()); } (q.args || []).forEach(walk); if (q.content) walk(q.content); })(math.parse(bodyA));
+              XsI.some(function (Xp) {
+                var cX = math.compile(Xp), evX = function (x) { var o = Object.assign({}, scA2); o[vA] = x; try { return cX.evaluate(o); } catch (e) { return NaN; } };
+                var xs = [-1.7, -0.6, 0.3, 1.1, 2.4], ys = xs.map(evX); if (!ys.every(isFinite)) return false;
+                var A = xs.map(function (x, i) { return [1, x, x * x, x * x * x, x * x * x * x, ys[i]]; }), n = 5;
+                for (var c = 0; c < n; c++) { var p = c; for (var r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; var t = A[c]; A[c] = A[p]; A[p] = t; for (var r2 = 0; r2 < n; r2++) if (r2 !== c) { var fct = A[r2][c] / A[c][c]; for (var j = c; j <= n; j++) A[r2][j] -= fct * A[c][j]; } }
+                var co = A.map(function (r, i) { var v = r[n] / r[i]; return Math.abs(v) < 1e-11 ? 0 : v; });
+                if (![-2.3, 0.7, 1.9, 3.1].every(function (x) { var w = co[0] + x * (co[1] + x * (co[2] + x * (co[3] + x * co[4]))); return Math.abs(evX(x) - w) < 1e-9 * (1 + Math.abs(w)); })) return false;
+                var dg = co[4] ? 4 : co[3] ? 3 : co[2] ? 2 : co[1] ? 1 : 0; if (dg < 1) return false;
+                var Pf = function (x) { var s0 = 0; for (var k = dg; k >= 0; k--) s0 = s0 * x + co[k]; return s0; };
+                return gaps.some(function (g) {
+                  if (![0, 0.13, 0.5, 0.87, 1].every(function (u) { var x = g[0] + (g[1] - g[0]) * u; return Pf(x) > 0 && isFinite(fA2(x)); })) return false;
+                  var oA = { lat: DE.lat, simp: DE.simp, aS: String(g[0]), bS: dg <= 2 ? String(g[1]) : vA, antiS: vA };
+                  var rr = dg <= 2 ? algSqrt0(fA2, co.slice(0, dg + 1), g[0], g[1], oA) : algSqrtSolve(fA2, co.slice(0, dg + 1), g[0], g[1], oA);
+                  if (rr && rr.anti) { anti = rr.anti; noteA = dg <= 2 ? "Euler's substitution, then partial fractions" : "a Möbius map to Legendre form (valid on the stretch between the roots of the radicand around " + g[0] + "…" + g[1] + ")"; return true; }
+                  return false; });
+              });
+            }
+          }
+          if (anti) { row.odeText = null; row.odeNumFallback = false; row.odeLatex = "=" + anti + "+C"; row.odeNote = "exact antiderivative · " + noteA + (row._liouNote ? " (" + row._liouNote + ")" : ""); return; }
+        }
+      } catch (eAI) { }
       if (!ast) return;
     }
     var xv = row.kind === "def" ? row.def.params[0] : "x";
@@ -50191,6 +50312,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["\\int_{2}^{5}\\frac{x^{3}+1}{\\left(x-1\\right)^{2}\\left(x^{2}+1\\right)}dx","\\arctan"],
 ["\\int_{1}^{\\infty}\\frac{1}{\\sqrt{x^{4}-1}}dx","\\varpi"],
 ["\\int_{0}^{1}\\frac{1}{\\left(x+3\\right)\\sqrt{x+1}}dx","\\arctan"],
+["\\int\\frac{1}{x^{3}+x+1}dx","\\sum_"],
+["\\int\\frac{1}{\\sqrt{x^{3}+1}}dx","F\\left("],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
 setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
