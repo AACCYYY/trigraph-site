@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 17.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 17.1</span>
     </div>
   </header>
 
@@ -8522,243 +8522,292 @@ function MAIN() {
     return node.transform(function (q) { if (q.isSymbolNode && Object.prototype.hasOwnProperty.call(map, q.name)) return new math.ParenthesisNode(map[q.name].cloneDeep()); return q; });
   }
 // Elliptic integrals ∫ R(cos t)·Q(cos t)^{±1/2} dt, Q quadratic: fit the integrand against derivatives of a Legendre basis.
+// Elliptic integrals ∫ R(cos t)·Q(cos t)^{±1/2} dt, Q quadratic, R rational: Legendre reduction with the coefficients fitted
+// against derivatives of a basis (F, E, Π(n_j), elementary terms for every pole), then made exact and re-checked.
 function ellQuadSolve(f, lo, hi, Qc, opt) {
-  // opt: { lat(str)→tex, simp(str)→str, loS, hiS (math strings of the limits), tv }
   var ga = Qc[0], be = Qc[1], al = Qc[2], Q = function (c) { return ga * c * c + be * c + al; };
   if (!(hi > lo)) return null;
-  var simpson = function (g, a, b, n) { n = n || 2000; var h = (b - a) / n, s = 0; for (var i = 0; i <= n; i++) s += (i === 0 || i === n ? 1 : i % 2 ? 4 : 2) * g(a + i * h); return s * h / 3; };
+  var lat = opt.lat, simp = opt.simp;
   var gl = (function () { var xs = [-0.9739065285171717, -0.8650633666889845, -0.6794095682990244, -0.4333953941292472, -0.1488743389816312, 0.1488743389816312, 0.4333953941292472, 0.6794095682990244, 0.8650633666889845, 0.9739065285171717], ws = [0.0666713443086881, 0.1494513491505806, 0.2190863625159820, 0.2692667193099963, 0.2955242247147529, 0.2955242247147529, 0.2692667193099963, 0.2190863625159820, 0.1494513491505806, 0.0666713443086881];
     return function (g, a, b, nsub) { nsub = nsub || 64; var s = 0, h = (b - a) / nsub; for (var j = 0; j < nsub; j++) { var m0 = a + (j + 0.5) * h; for (var i = 0; i < 10; i++) s += ws[i] * g(m0 + xs[i] * h / 2); } return s * h / 2; }; })();
   var Fn = function (ph, m) { return gl(function (u) { return 1 / Math.sqrt(1 - m * Math.pow(Math.sin(u), 2)); }, 0, ph, 48); };
   var En = function (ph, m) { return gl(function (u) { return Math.sqrt(1 - m * Math.pow(Math.sin(u), 2)); }, 0, ph, 48); };
-  var Pn = function (n, ph, m) { return gl(function (u) { var s2 = Math.pow(Math.sin(u), 2); return 1 / ((1 - n * s2) * Math.sqrt(1 - m * s2)); }, 0, ph, 96); };
-  // least squares fit of y ≈ Σ c_i B_i (columns), returns coefficients or null
-  var fit = function (cols, ys) {   // Householder QR least squares
-    var k = cols.length, n = ys.length, M = [], y = ys.slice();
-    for (var r = 0; r < n; r++) { M.push([]); for (var c = 0; c < k; c++) M[r].push(cols[c][r]); }
-    var sc = []; for (var c0 = 0; c0 < k; c0++) { var mx = 0; for (var r0 = 0; r0 < n; r0++) mx = Math.max(mx, Math.abs(M[r0][c0])); sc.push(mx || 1); for (var r1 = 0; r1 < n; r1++) M[r1][c0] /= sc[c0]; }
-    for (var c = 0; c < k; c++) {
-      var nr = 0; for (var r2 = c; r2 < n; r2++) nr += M[r2][c] * M[r2][c]; nr = Math.sqrt(nr); if (nr < 1e-14) return null;
-      var a = M[c][c] > 0 ? -nr : nr, v = []; for (var r3 = 0; r3 < n; r3++) v.push(r3 < c ? 0 : M[r3][c]); v[c] -= a;
-      var vv = 0; for (var r4 = c; r4 < n; r4++) vv += v[r4] * v[r4]; if (vv < 1e-300) continue;
-      for (var c2 = c; c2 < k; c2++) { var d = 0; for (var r5 = c; r5 < n; r5++) d += v[r5] * M[r5][c2]; d = 2 * d / vv; for (var r6 = c; r6 < n; r6++) M[r6][c2] -= d * v[r6]; }
-      var dy = 0; for (var r7 = c; r7 < n; r7++) dy += v[r7] * y[r7]; dy = 2 * dy / vv; for (var r8 = c; r8 < n; r8++) y[r8] -= dy * v[r8];
+  var Pn = function (n, ph, m) { return gl(function (u) { var s2 = Math.pow(Math.sin(u), 2); return 1 / ((1 - n * s2) * Math.sqrt(1 - m * s2)); }, 0, ph, 128); };
+  // least squares with dependent columns dropped (modified Gram–Schmidt), → coefficients (0 for dropped) or null
+  var fit = function (cols, ys) {   // sparse: forward selection of the fewest columns that reproduce ys to ~1e-11
+    var nrm = Math.max.apply(null, ys.map(Math.abs)), S = [], best = null;
+    var resOf = function (idx) { var sub = idx.map(function (i) { return cols[i]; }), x = fit0(sub, ys, true); if (!x) return null; var r = 0; for (var k = 0; k < ys.length; k++) { var s = 0; for (var i = 0; i < idx.length; i++) s += x[i] * sub[i][k]; r = Math.max(r, Math.abs(s - ys[k])); } return { x: x, r: r }; };
+    // exhaustive over small subsets first (the true form usually has few terms)
+    var ncol = cols.length, tolR = 1e-11 * (1 + nrm), found = null;
+    var rec = function (start, idx, size) { if (found) return; if (idx.length === size) { var rr = resOf(idx); if (rr && rr.r < tolR) found = { idx: idx.slice(), x: rr.x }; return; }
+      for (var c = start; c < ncol && !found; c++) { idx.push(c); rec(c + 1, idx, size); idx.pop(); } };
+    for (var sz = 1; sz <= Math.min(ncol <= 20 ? 6 : 4, ncol) && !found; sz++) rec(0, [], sz);
+    if (found) { var o0 = cols.map(function () { return 0; }); found.idx.forEach(function (c, i) { o0[c] = found.x[i]; }); return o0; }
+    for (var step = 0; step < Math.min(cols.length, 14); step++) {
+      var pick = null;
+      for (var j = 0; j < cols.length; j++) { if (S.indexOf(j) >= 0) continue; var rr = resOf(S.concat([j])); if (rr && (!pick || rr.r < pick.r)) pick = { j: j, r: rr.r, x: rr.x }; }
+      if (!pick) break; S.push(pick.j); best = pick;
+      if (pick.r < 1e-11 * (1 + nrm)) {
+        // backward pruning: drop any column the rest can do without (near-dependent families)
+        var cur = { x: pick.x, r: pick.r }, again = true;
+        while (again && S.length > 1) { again = false; var bestDrop = null;
+          for (var q = 0; q < S.length; q++) { var T = S.slice(0, q).concat(S.slice(q + 1)), rq = resOf(T); if (rq && rq.r < 1e-11 * (1 + nrm) && (!bestDrop || rq.r < bestDrop.r)) bestDrop = { T: T, x: rq.x, r: rq.r }; }
+          if (bestDrop) { S = bestDrop.T; cur = bestDrop; again = true; } }
+        var out = cols.map(function () { return 0; }); S.forEach(function (c, i) { out[c] = cur.x[i]; }); return out; }
     }
-    var x = new Array(k); for (var c3 = k - 1; c3 >= 0; c3--) { var s3 = y[c3]; for (var c4 = c3 + 1; c4 < k; c4++) s3 -= M[c3][c4] * x[c4]; if (Math.abs(M[c3][c3]) < 1e-11) return null; x[c3] = s3 / M[c3][c3]; }
-    x = x.map(function (v, i) { return v / sc[i]; });
-    var res = 0, nrm = 0; for (var r9 = 0; r9 < n; r9++) { var s9 = 0; for (var i9 = 0; i9 < k; i9++) s9 += x[i9] * cols[i9][r9]; res = Math.max(res, Math.abs(s9 - ys[r9])); nrm = Math.max(nrm, Math.abs(ys[r9])); }
-    return res < 1e-9 * (1 + nrm) ? x : null;
+    return null;
   };
-  // exact numbers: p/q, (p/q)√r, a + b√r (r from a candidate list)
-  var cf = function (v, maxD) { var sg = v < 0 ? -1 : 1, x = Math.abs(v), x0 = x, h0 = 1, h1 = 0, k0 = 0, k1 = 1; for (var it = 0; it < 40; it++) { var a = Math.floor(x), h2 = a * h0 + h1, k2 = a * k0 + k1; if (k2 > (maxD || 1e5)) break; h1 = h0; h0 = h2; k1 = k0; k0 = k2; if (Math.abs(h0 / k0 - x0) < 1e-11 * (1 + x0)) return [sg * h0, k0]; x = 1 / (x - a); if (!isFinite(x)) break; } return null; };
+  var fit0 = function (cols, ys, raw) {
+    var k = cols.length, n = ys.length, Qs = [], Rm = [], keep = [];
+    for (var c = 0; c < k; c++) {
+      var v = cols[c].slice(), nr0 = Math.sqrt(v.reduce(function (s, x) { return s + x * x; }, 0)); if (!(nr0 > 0) || !isFinite(nr0)) continue;
+      var rc = [];
+      for (var pass = 0; pass < 2; pass++) Qs.forEach(function (q, j) { var d = 0; for (var i = 0; i < n; i++) d += q[i] * v[i]; for (var i2 = 0; i2 < n; i2++) v[i2] -= d * q[i2]; rc[j] = (rc[j] || 0) + d; });
+      var nr = Math.sqrt(v.reduce(function (s, x) { return s + x * x; }, 0));
+      if (nr < 1e-9 * nr0) continue;
+      Qs.push(v.map(function (x) { return x / nr; })); rc[Qs.length - 1] = nr; Rm.push(rc); keep.push(c);
+    }
+    var kk = Qs.length, z = Qs.map(function (q) { var d = 0; for (var i = 0; i < n; i++) d += q[i] * ys[i]; return d; }), x = new Array(kk);
+    for (var a = kk - 1; a >= 0; a--) { var s = z[a]; for (var b = a + 1; b < kk; b++) s -= (Rm[b][a] || 0) * x[b]; x[a] = s / Rm[a][a]; }
+    var out = cols.map(function () { return 0; }); keep.forEach(function (c, i) { out[c] = x[i]; });
+    var res = 0, nrm = 0; for (var r = 0; r < n; r++) { var s9 = 0; for (var i9 = 0; i9 < k; i9++) s9 += out[i9] * cols[i9][r]; res = Math.max(res, Math.abs(s9 - ys[r])); nrm = Math.max(nrm, Math.abs(ys[r])); }
+    return raw || res < 1e-9 * (1 + nrm) ? out : null;
+  };
+  // re-solve on the chosen columns only, at many more points (coefficients to ~1e-13)
+  var refine = function (basis, co, ptsF, gf) {
+    var idx = []; co.forEach(function (v, i) { if (v) idx.push(i); }); var pts = ptsF(240), ys = pts.map(gf);
+    if (!ys.every(isFinite)) return co; var x = fit0(idx.map(function (i) { return pts.map(basis[i].d); }), ys, true); if (!x) return co;
+    var pts2 = ptsF(173).map(function (p, i) { return p + 0.0137 * Math.sin(7 * i); }), ys2 = pts2.map(gf), x2 = ys2.every(isFinite) ? fit0(idx.map(function (i) { return pts2.map(basis[i].d); }), ys2, true) : null;
+    var out = co.map(function () { return 0; }); out.err = co.map(function () { return 0; });
+    idx.forEach(function (c, i) { out[c] = x[i]; out.err[c] = x2 ? Math.abs(x[i] - x2[i]) : 1e-9 * (1 + Math.abs(x[i])); }); return out;
+  };
+  var cf = function (v, maxD, tl) { var sg = v < 0 ? -1 : 1, x = Math.abs(v), x0 = x, h0 = 1, h1 = 0, k0 = 0, k1 = 1; for (var it = 0; it < 40; it++) { var a = Math.floor(x), h2 = a * h0 + h1, k2 = a * k0 + k1; if (k2 > (maxD || 1e5)) break; h1 = h0; h0 = h2; k1 = k0; k0 = k2; if (Math.abs(h0 / k0 - x0) < (tl || 1e-11 * (1 + x0))) return [sg * h0, k0]; x = 1 / (x - a); if (!isFinite(x)) break; } return null; };
   var gcd = function (a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a; };
   var fr = function (p, q) { if (q === 1) return String(p); return (p < 0 ? "-" : "") + "\\frac{" + Math.abs(p) + "}{" + q + "}"; };
   var sqf = function (n) { var o = 1, i = n; for (var f2 = 2; f2 * f2 <= i && f2 < 5000; f2++) while (i % (f2 * f2) === 0) { i /= f2 * f2; o *= f2; } return [o, i]; };
-  var radT = function (p, q, r) {   // (p/q)√r, r squarefree > 1
-    var g = gcd(p, q); p /= g; q /= g; var ab = Math.abs(p), core = (ab === 1 ? "" : ab) + "\\sqrt{" + r + "}";
-    return (p < 0 ? "-" : "") + (q === 1 ? core : "\\frac{" + core + "}{" + q + "}");
+  var radT = function (p, q, r) { var g = gcd(p, q); p /= g; q /= g; var ab = Math.abs(p), core = (ab === 1 ? "" : ab) + "\\sqrt{" + r + "}"; return (p < 0 ? "-" : "") + (q === 1 ? core : "\\frac{" + core + "}{" + q + "}"); };
+  var snap1 = function (v, tl) {
+    if (Math.abs(v) < 1e-12) return { tex: "0", e: 0, cx: 0 };
+    var r0 = cf(v, 2000, tl); if (r0) return { tex: fr(r0[0], r0[1]), e: r0[0] / r0[1], cx: Math.abs(r0[0]) + r0[1] };
+    var r2 = cf(v * v, 100000, tl ? 2 * Math.abs(v) * tl : 0); if (!r2 || r2[0] <= 0) return null;
+    var sP = sqf(r2[0]), sQ = sqf(r2[1]), rad = sP[1] * sQ[1]; var nd2 = sqf(rad); if (nd2[1] === 1) return null;
+    // √(P/Qd) = sP₀√(sP₁)/(sQ₀√(sQ₁)) = sP₀·nd2₀·√(nd2₁)/(sQ₀·sQ₁)
+    var p = (v < 0 ? -1 : 1) * sP[0] * nd2[0], q = sQ[0] * sQ[1];
+    if (q > 2000 || Math.abs(p) > 1e6) return null; var g = gcd(p, q); return { tex: radT(p, q, nd2[1]), e: p / q * Math.sqrt(nd2[1]), cx: Math.abs(p / g) + q / g + nd2[1] };
   };
-  var snap1 = function (v) {   // → {tex, v, cx} with tex a p/q or (p/q)√r; cx = size of the numbers used
-    if (Math.abs(v) < 1e-12) return { tex: "0", v: 0, e: 0, cx: 0 };
-    var r0 = cf(v, 2000); if (r0) return { tex: fr(r0[0], r0[1]), v: r0[0] / r0[1], e: r0[0] / r0[1], cx: Math.abs(r0[0]) + r0[1] };
-    var r2 = cf(v * v, 100000); if (!r2 || r2[0] <= 0) return null;
-    var nd = sqf(r2[0] * r2[1]); if (nd[1] === 1) return null; var p = (v < 0 ? -1 : 1) * nd[0], q = r2[1];
-    if (q > 2000) return null; var g = gcd(p, q); return { tex: radT(p, q, nd[1]), v: v, e: p / q * Math.sqrt(nd[1]), cx: Math.abs(p / g) + q / g + nd[1] };
-  };
-  var snap2 = function (v, rs) {   // a + b√r
-    var s1 = snap1(v); if (s1) return s1;
+  var radCands = [];
+  var addRad = function (x) { var r = cf(Math.abs(x), 100000); if (!r || r[0] <= 0) return; var nd = sqf(r[0] * r[1]); if (nd[1] > 1 && radCands.indexOf(nd[1]) < 0) radCands.push(nd[1]); };
+  var snap2 = function (v, tl) {
+    var s1 = snap1(v, tl); if (s1) return s1;
     var best = null;
-    for (var ri = 0; ri < rs.length; ri++) { var r = rs[ri], sr = Math.sqrt(r);
-      for (var d = 1; d <= 120; d++) for (var bn = -600; bn <= 600; bn++) { if (!bn) continue; var an = v * d - bn * sr; var ar = Math.round(an); if (Math.abs(an - ar) < 2e-10 * (1 + Math.abs(v)) * d) {
-        if (gcd(gcd(ar, bn), d) !== 1) continue;
-        var cx = d + Math.abs(ar) + Math.abs(bn) + r; if (best && best.cx <= cx) continue;
+    radCands.forEach(function (r) { var sr = Math.sqrt(r);
+      for (var d = 1; d <= 400; d++) for (var bn = -2000; bn <= 2000; bn++) { if (!bn) continue; var an = v * d - bn * sr, ar = Math.round(an); if (Math.abs(an - ar) < (tl ? 2 * tl : 3e-12 * (1 + Math.abs(v))) * d) {
+        if (gcd(gcd(ar, bn), d) !== 1) continue; var cx = d + Math.abs(ar) + Math.abs(bn) + r; if (best && best.cx <= cx) continue;
         var bt = radT(bn, d, r), at = ar ? fr(ar / gcd(ar, d), d / gcd(ar, d)) : "";
-        best = { tex: at ? "\\left(" + at + (bt.charAt(0) === "-" ? "" : "+") + bt + "\\right)" : bt, v: v, e: (ar + bn * sr) / d, cx: cx }; } } }
+        best = { tex: at ? "\\left(" + at + (bt.charAt(0) === "-" ? "" : "+") + bt + "\\right)" : bt, e: (ar + bn * sr) / d, cx: cx }; } } });
     return best;
   };
-  var lat = opt.lat, simp = opt.simp;
-  var texHas = function (out, j) { return out.some(function (o) { return o.t.indexOf("\\varphi_{" + j + "}") >= 0; }); };
   var bare = function (t) { return t.replace(/^\\left\((.*)\\right\)$/, "$1"); };
-  var disc = be * be - 4 * ga * al, rts = [];
-  var radCands = [];
-  var addRad = function (x) { var r = cf(x, 100000); if (!r || r[0] <= 0) return; var nd = sqf(r[0] * r[1]); if (nd[1] > 1 && radCands.indexOf(nd[1]) < 0) radCands.push(nd[1]); };
-  addRad(Math.abs(disc));
-  var A = Q(-1), C = Q(1);
-  var terms = {};   // key → {c, tex}
-  var addTerm = function (key, tex, c) { if (!terms[key]) terms[key] = { c: 0, tex: tex }; terms[key].c += c; };
-  var NPTS = 28;
-  var mode = null;
-  if (A > 0 && C > 0 && 2 * (al - ga) / Math.sqrt(A * C) > -2 + 1e-12) mode = "lam";
-  if (mode === "lam") {
-    // x = tan(t/2) = λ tan(φ/2), λ = (C/A)^{1/4}: ∫dt/√Q = 2∫dx/√(A x⁴ + 2(α−γ)x² + C) = (AC)^{−1/4}·F(φ | m), m = ½ − (α−γ)/(2√(AC))
-    var lam = Math.pow(C / A, 0.25), m = 0.5 - (al - ga) / (2 * Math.sqrt(A * C));
+  var minusT = function (z) { return z.e < 0 ? "\\left(" + bare(z.tex) + "\\right)" : bare(z.tex); };   // for "1 − z·…"
+  var plusT = function (z) { var t = bare(z.tex); return z.e < 0 && !/^\(|^-\\frac|^-\d|^-\\sqrt/.test(t) ? "+\\left(" + t + "\\right)" : (t.charAt(0) === "-" ? t : "+" + t); };
+  [ga, be, al].forEach(function (v) { addRad(v * v); });
+  var disc = be * be - 4 * ga * al; addRad(disc);
+  // the rational part R: f·√Q or f/√Q as N(c)/D(c), degrees ≤ 4/3 — its poles c₀ add Π(n) and elementary terms
+  var poles = [], sampT = [];
+  for (var i0 = 0; i0 < 40; i0++) sampT.push(lo + (hi - lo) * (i0 + 0.5) / 40);
+  var ratFit = function (h) {
+    for (var dd = 0; dd <= 3; dd++) for (var dn = 0; dn <= 4; dn++) {
+      var cols = [], ys = [];
+      sampT.forEach(function (t, i) { var c = Math.cos(t), hv = h(t); ys.push(hv); });
+      if (!ys.every(isFinite)) return null;
+      for (var a = 0; a <= dn; a++) cols.push(sampT.map(function (t) { return Math.pow(Math.cos(t), a); }));
+      for (var b = 1; b <= dd; b++) cols.push(sampT.map(function (t, i) { return -ys[i] * Math.pow(Math.cos(t), b); }));
+      var x = fit(cols, ys); if (!x) continue;
+      var D = [1].concat(x.slice(dn + 1));
+      return { dn: dn, dd: dd, D: D };
+    }
+    return null;
+  };
+  var cmin = Math.min.apply(null, sampT.map(Math.cos)), cmax = Math.max.apply(null, sampT.map(Math.cos));
+  if (Math.abs(cmax - cmin) < 1e-3) return null;
+  var rf = ratFit(function (t) { var c = Math.cos(t); return f(t) * Math.sqrt(Q(c)); }), rf2 = ratFit(function (t) { var c = Math.cos(t); return f(t) / Math.sqrt(Q(c)); });
+  if (!rf || (rf2 && rf2.dn + rf2.dd < rf.dn + rf.dd)) rf = rf2;
+  if (!rf) return null;
+  var Rdeg = rf.dn - rf.dd;
+  (function () {   // real roots of D (degree ≤ 3)
+    var D = rf.D, deg = D.length - 1; while (deg > 0 && Math.abs(D[deg]) < 1e-12) deg--;
+    if (deg === 0) return;
+    var pv = function (x) { var s = 0; for (var i = deg; i >= 0; i--) s = s * x + D[i]; return s; };
+    var roots = [];
+    // Durand–Kerner on the monic polynomial
+    var co = D.slice(0, deg + 1).map(function (c) { return c / D[deg]; }), z = []; for (var i = 0; i < deg; i++) z.push({ re: Math.cos(2 * Math.PI * i / deg + 0.4) * 1.3, im: Math.sin(2 * Math.PI * i / deg + 0.4) * 1.3 });
+    var cmul = function (a, b) { return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }; }, cdiv = function (a, b) { var d = b.re * b.re + b.im * b.im; return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }; };
+    for (var it = 0; it < 300; it++) z = z.map(function (zi, i) { var pz = { re: 1, im: 0 }; for (var k = deg; k >= 0; k--) { if (k === deg) { pz = { re: 1, im: 0 }; continue; } pz = cmul(pz, zi); pz.re += co[k]; }
+      var den = { re: 1, im: 0 }; z.forEach(function (zj, j) { if (j !== i) den = cmul(den, { re: zi.re - zj.re, im: zi.im - zj.im }); }); var dz = cdiv(pz, den); return { re: zi.re - dz.re, im: zi.im - dz.im }; });
+    z.forEach(function (zi) { if (Math.abs(zi.im) < 1e-7) { var r = zi.re; for (var k = 0; k < 30; k++) { var h = 1e-7, d1 = (pv(r + h) - pv(r - h)) / (2 * h); if (!d1) break; r -= pv(r) / d1; } var mult = 1; roots.forEach(function (q) { if (Math.abs(q.c - r) < 1e-6) { q.k++; mult = 0; } }); if (mult) roots.push({ c: r, k: 1 }); } else poles.complex = true; });
+    poles.push.apply(poles, roots);
+  })();
+  if (opt.dbg) console.log("RF", JSON.stringify(rf), JSON.stringify(poles)); if (poles.complex) return null;
+  if (poles.some(function (p) { return p.c > cmin - 1e-9 && p.c < cmax + 1e-9; })) return null;   // a pole on the path: divergent
+  poles.forEach(function (p) { addRad(p.c * p.c); });
+  var NPTS = 40, A = Q(-1), C = Q(1);
+  var direct = gl(f, lo, hi, 128);
+  // coefficient made exact: tries the multipliers mul (value, tex), keeps the simplest; → {tex, e} or null
+  var exactCo = function (v, mul, er) {
+    var tl = Math.max(4 * (er || 0), 1e-13 * (1 + Math.abs(v))), d1 = snap1(v, tl); if (d1) return { tex: d1.tex, e: d1.e };
+    var best = null; mul.forEach(function (mu, j) { if (!mu[1]) return; var sv = snap2(v / mu[0], tl / Math.abs(mu[0])); if (sv && (!best || sv.cx + j < best.cx)) best = { cx: sv.cx + j, tex: (sv.tex === "1" ? "" : sv.tex === "-1" ? "-" : sv.tex) + mu[1], e: sv.e * mu[0] }; });
+    return best;
+  };
+  var join = function (items) {   // items: {co: {tex, e}, t} → "a T + b U …"
+    return items.map(function (it, i) { var t = it.co.tex, neg = t.charAt(0) === "-", ab = neg ? t.slice(1) : t; if (ab === "1") ab = ""; return (neg ? "-" : i ? "+" : "") + ab + it.t; }).join("");
+  };
+  if (A > 0 && C > 0 && 2 * (al - ga) / Math.sqrt(A * C) > -2 + 1e-12) {
+    // x = tan(t/2) = λ tan(φ/2), λ = (C/A)^{1/4}; cos t = (a₀ + a₁ cos φ)/(b₀ + b₁ cos φ); Q(1)(1 − m sin²φ) under the root
+    var lam = Math.pow(C / A, 0.25), m = 0.5 - (al - ga) / (2 * Math.sqrt(A * C)), L2 = lam * lam;
     addRad(C / A); addRad(A * C);
-    var p = 1 + lam * lam, q = 1 - lam * lam, A0 = p * p - q * q, B0 = q * q, nPi = -q * q / A0;
+    var a0 = 1 - L2, a1 = 1 + L2, b0 = 1 + L2, b1 = 1 - L2;
     var phiOf = function (t) { var h = t / 2, k = Math.round(h / Math.PI); return 2 * (Math.atan(Math.tan(h - k * Math.PI) / lam) + k * Math.PI); };
     var tOf = function (ph) { var h = ph / 2, k = Math.round(h / Math.PI); return 2 * (Math.atan(lam * Math.tan(h - k * Math.PI)) + k * Math.PI); };
-    var dtdph = function (ph) { var cc = Math.cos(ph / 2), ss = Math.sin(ph / 2); return lam / (cc * cc + lam * lam * ss * ss); };
+    var dtdph = function (ph) { var cc = Math.cos(ph / 2), ss = Math.sin(ph / 2); return lam / (cc * cc + L2 * ss * ss); };
     var D = function (ph) { return Math.sqrt(1 - m * Math.pow(Math.sin(ph), 2)); };
-    var useQ = Math.abs(q) > 1e-9, AB = A0 * m + B0;
+    var mS = snap2(m); if (!mS) return null;
     var basis = [
-      { d: function (ph) { return 1 / D(ph); }, B: function (ph) { return Fn(ph, m); }, k: "F" },
-      { d: function (ph) { return D(ph); }, B: function (ph) { return En(ph, m); }, k: "E" },
-      { d: function (ph) { return 1 / ((1 - nPi * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Pn(nPi, ph, m); }, k: "P", q: 1 },
-      { d: function (ph) { return Math.cos(ph) / ((A0 + B0 * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { var s = Math.sin(ph); return AB > 0 ? Math.atan(s * Math.sqrt(AB) / (Math.sqrt(A0) * D(ph))) / Math.sqrt(A0 * AB) : NaN; }, k: "AT", q: 1 },
-      { d: function (ph) { return Math.cos(ph) / D(ph); }, B: function (ph) { var s = Math.sin(ph); return m > 0 ? Math.asin(Math.sqrt(m) * s) / Math.sqrt(m) : m < 0 ? Math.asinh(Math.sqrt(-m) * s) / Math.sqrt(-m) : s; }, k: "AS" },
-      { d: function (ph) { var s = Math.sin(ph), c = Math.cos(ph), Dv = D(ph), Dp = -m * s * c / Dv, den = p + q * c; return ((c * Dv + s * Dp) * den + q * s * s * Dv) / (den * den); }, B: function (ph) { return Math.sin(ph) * D(ph) / (p + q * Math.cos(ph)); }, k: "R", q: 1 }
-    ].filter(function (b) { return useQ || !b.q; });
+      { d: function (ph) { return 1 / D(ph); }, B: function (ph) { return Fn(ph, m); }, t: function (P) { return "F\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)"; } },
+      { d: function (ph) { return D(ph); }, B: function (ph) { return En(ph, m); }, t: function (P) { return "E\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)"; } },
+      { d: function (ph) { return Math.cos(ph) / D(ph); }, B: function (ph) { var s = Math.sin(ph); return m > 0 ? Math.asin(Math.sqrt(m) * s) / Math.sqrt(m) : m < 0 ? Math.asinh(Math.sqrt(-m) * s) / Math.sqrt(-m) : s; },
+        t: function (P) { if (Math.abs(m) < 1e-14) return "\\sin " + P; var sm = snap2(Math.abs(m)); if (!sm) return null; var r = "\\sqrt{" + bare(sm.tex) + "}"; return "\\frac{" + (m > 0 ? "\\arcsin" : "\\operatorname{arsinh}") + "\\left(" + r + "\\sin " + P + "\\right)}{" + r + "}"; } },
+      { d: function (ph) { var s = Math.sin(ph), c = Math.cos(ph), Dv = D(ph); return c * Dv - m * s * s * c / Dv; }, B: function (ph) { return Math.sin(ph) * D(ph); }, t: function (P) { return "\\sin " + P + "\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}"; } }
+    ];
+    // denominators p + q cos φ: the pole of cos t(φ) itself (with high powers) and one per pole c₀ of R
+    var facs = [{ p: b0, q: b1, K: Math.max(2, Rdeg + 2) }];
+    poles.forEach(function (pl) { facs.push({ p: a0 - pl.c * b0, q: a1 - pl.c * b1, K: pl.k + 1 }); });
+    var ok = true;
+    facs.forEach(function (fc) {
+      var p = fc.p, q = fc.q; if (Math.abs(q) < 1e-12 * (1 + Math.abs(p))) return;
+      var A0 = p * p - q * q, B0 = q * q, nP = -B0 / A0, AB = A0 * m + B0;
+      var pS = snap2(p), qS = snap2(q), nS = snap2(nP); if (!pS || !qS || !nS) { ok = false; return; }
+      var denT = function (P) { return bare(pS.tex) + plusT(qS) + "\\cos " + P; };
+      basis.push({ d: function (ph) { return 1 / ((1 - nP * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Pn(nP, ph, m); }, t: function (P) { return "\\Pi\\left(" + bare(nS.tex) + ";" + P + "\\mid " + bare(mS.tex) + "\\right)"; } });
+      if (A0 > 0 && AB > 0) { var sc = Math.sqrt(A0 * AB), rr = snap2(AB / A0);
+        basis.push({ d: function (ph) { return sc * Math.cos(ph) / ((A0 + B0 * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Math.atan(Math.sin(ph) * Math.sqrt(AB / A0) / D(ph)); },
+          t: function (P) { if (!rr) return null; var r1 = snap1(Math.sqrt(AB / A0)), rT = r1 ? r1.tex : "\\sqrt{" + bare(rr.tex) + "}"; return "\\arctan\\left(\\frac{" + (rT === "1" ? "" : rT) + "\\sin " + P + "}{\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}}\\right)"; } }); }
+      else if (A0 > 0 && AB < 0) { var sc2 = Math.sqrt(-A0 * AB), rr2 = snap2(-AB / A0);
+        basis.push({ d: function (ph) { return sc2 * Math.cos(ph) / ((A0 + B0 * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Math.atanh(Math.sin(ph) * Math.sqrt(-AB / A0) / D(ph)); },
+          t: function (P) { if (!rr2) return null; return "\\operatorname{artanh}\\left(\\frac{\\sqrt{" + bare(rr2.tex) + "}\\sin " + P + "}{\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}}\\right)"; } }); }
+      for (var k = 1; k <= fc.K; k++) (function (k) {
+        basis.push({ d: function (ph) { var s = Math.sin(ph), c = Math.cos(ph), Dv = D(ph), Dp = -m * s * c / Dv, den = p + q * c; return (c * Dv + s * Dp) / Math.pow(den, k) + k * q * s * s * Dv / Math.pow(den, k + 1); },
+          B: function (ph) { return Math.sin(ph) * D(ph) / Math.pow(p + q * Math.cos(ph), k); },
+          t: function (P) { return "\\frac{\\sin " + P + "\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}}{" + (k === 1 ? denT(P) : "\\left(" + denT(P) + "\\right)^{" + k + "}") + "}"; } });
+      })(k);
+    });
+    if (!ok) return null;
     var ph0 = phiOf(lo), ph1 = phiOf(hi), pts = [];
     for (var i = 0; i < NPTS; i++) pts.push(-3.0 + 6.0 * (i + 0.37) / NPTS);   // the identity holds for every φ: fit on a wide spread
-    var ys = pts.map(function (ph) { return f(tOf(ph)) * dtdph(ph); });
-    if (!ys.every(isFinite)) return null;
+    var ys = pts.map(function (ph) { return f(tOf(ph)) * dtdph(ph); }); if (!ys.every(isFinite)) return null;
+    if (opt.dbg) basis.forEach(function (b, i) { console.log('B', i, b.t('x')); });
+    if (opt.dbg) { var cl = basis.map(function (b) { return pts.map(b.d); }); [[0,8,9],[0,4,5]].forEach(function (ix) { var x = fit0(ix.map(function (i) { return cl[i]; }), ys, true); var r = 0; ys.forEach(function (y, k) { var s = 0; ix.forEach(function (i, j) { s += x[j] * cl[i][k]; }); r = Math.max(r, Math.abs(s - y)); }); console.log('R3', ix, x, r); }); }
     var co = fit(basis.map(function (b) { return pts.map(b.d); }), ys); if (!co) return null;
-    // the scale κ = (AC)^{1/4}: coefficients are κ^{±1}·(a + b√r)
-    var kap = Math.pow(A * C, 0.25), kapR = snap1(A * C);
-    var used = [];
-    basis.forEach(function (b, i) { if (Math.abs(co[i]) > 1e-10) used.push({ b: b, c: co[i] }); });
-    if (!used.length) return null;
-    var val = used.reduce(function (s, u) { return s + u.c * (u.b.B(ph1) - u.b.B(ph0)); }, 0);
-    var direct = gl(f, lo, hi, 128);
-    if (!(Math.abs(val - direct) < 1e-8 * (1 + Math.abs(direct)))) return null;
-    // TeX pieces
-    var mS = snap2(m, radCands), nS = useQ ? snap2(nPi, radCands) : { tex: "0" }; if (!mS || !nS) return null;
-    var rhoS = snap1(C / A), acS = snap1(A * C); if (!rhoS || !acS) return null;
-    var lamT = "\\sqrt[4]{" + rhoS.tex + "}", kapT = "\\sqrt[4]{" + acS.tex + "}";
-    var phT = function (S, t) {
-      var h = t / 2, k = Math.round(h / Math.PI), tn = Math.tan(h - k * Math.PI);
-      var inner = Math.abs(tn) < 1e-15 ? "0" : "\\arctan\\left(\\frac{\\tan\\left(" + lat(simp("(" + S + ")/2")) + "\\right)}{" + lamT + "}\\right)";
-      var piP = k ? (2 * k === 1 ? "" : 2 * k) + "\\pi" : "";
-      if (inner === "0") return piP || "0";
-      return "2" + inner + (piP ? "+" + piP : "");
-    };
-    var pDef = [phT(opt.loS, lo), phT(opt.hiS, hi)], pT = ["\\varphi_{0}", "\\varphi_{1}"];
-    var tex = { F: function (P) { return "F\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)"; }, E: function (P) { return "E\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)"; },
-      P: function (P) { return "\\Pi\\left(" + bare(nS.tex) + ";" + P + "\\mid " + bare(mS.tex) + "\\right)"; } };
-    var out = [], okAll = true;
-    used.forEach(function (u) {
-      var cK = null, mul = [kap, 1 / kap, 1, kap * kap, 1 / (kap * kap), kap * kap * kap, 1 / (kap * kap * kap)], mulT = [kapT, "\\frac{1}{" + kapT + "}", "", "\\sqrt{" + acS.tex + "}", "\\frac{1}{\\sqrt{" + acS.tex + "}}", "\\sqrt[4]{" + acS.tex + "}^{3}", "\\frac{1}{\\sqrt[4]{" + acS.tex + "}^{3}}"];
-      var cv = u.c * (u.b.k === "AT" ? 1 / Math.sqrt(A0 * AB) : 1);
-      for (var j = 0; j < mul.length; j++) { var sv = snap2(cv / mul[j], radCands); if (sv && (!cK || sv.cx + j < cK.cx)) cK = { a: sv.tex, k: mulT[j], cx: sv.cx + j, e: sv.e * mul[j] / (u.b.k === "AT" ? 1 / Math.sqrt(A0 * AB) : 1) }; }
-      if (cK) u.e = cK.e;
-      if (!cK) { okAll = false; return; }
-      var cT = (cK.a === "1" ? "" : cK.a === "-1" ? "-" : cK.a) + cK.k; if (cT === "-") cT = "-1"; if (cT === "") cT = "1";
-      var bT = function (P, ph) {
-        if (u.b.k === "F" || u.b.k === "E" || u.b.k === "P") return tex[u.b.k](P);
-        var sv = Math.sin(ph); if (Math.abs(sv) < 1e-14) return null;
-        if (u.b.k === "AS") return m > 0 ? "\\frac{\\arcsin\\left(\\sqrt{" + mS.tex + "}\\sin\\left(" + P + "\\right)\\right)}{\\sqrt{" + mS.tex + "}}" : "\\frac{\\operatorname{arsinh}\\left(\\sqrt{" + snap2(-m, radCands).tex + "}\\sin\\left(" + P + "\\right)\\right)}{\\sqrt{" + snap2(-m, radCands).tex + "}}";
-        var Dt = "\\sqrt{1-" + (mS.tex.charAt(0) === "-" ? "\\left(" + mS.tex + "\\right)" : mS.tex) + "\\sin^{2}" + P + "}";
-        if (u.b.k === "R") { var pS = snap2(p, radCands), qS = snap2(q, radCands); return "\\frac{\\sin " + P + "\\," + Dt + "}{" + bare(pS.tex) + (qS.tex.charAt(0) === "-" ? "" : "+") + qS.tex + "\\cos " + P + "}"; }
-        if (u.b.k === "AT") { var a0 = snap2(A0, radCands), ab = snap2(AB, radCands), pr = snap2(A0 * AB, radCands); if (!a0 || !ab || !pr) return undefined;
-          var rr = snap2(AB / A0, radCands); if (!rr) return undefined; var r1 = snap1(Math.sqrt(AB / A0)), rT = r1 ? r1.tex : "\\sqrt{" + bare(rr.tex) + "}";
-          return "\\arctan\\left(\\frac{" + (rT === "1" ? "" : rT) + "\\sin " + P + "}{" + Dt + "}\\right)"; }
-      };
-      [[1, 1], [0, -1]].forEach(function (e) { var ph = e[0] ? ph1 : ph0, bt = bT(pT[e[0]], ph); if (bt === undefined) { okAll = false; return; } if (bt === null) return; if (Math.abs(u.b.B(ph)) < 1e-15) return; out.push({ c: e[1], cT: cT, t: bt }); });
-    });
-    if (!okAll || !out.length) return null;
-    var valE = used.reduce(function (s, u) { return s + u.e * (u.b.B(ph1) - u.b.B(ph0)); }, 0); if (!(Math.abs(valE - direct) < 1e-9 * (1 + Math.abs(direct)))) return null;
-    var defs = []; if (texHas(out, 0)) defs.push("\\varphi_{0}=" + pDef[0]); if (texHas(out, 1)) defs.push("\\varphi_{1}=" + pDef[1]);
-    var texAll = out.map(function (o, i) { var neg = (o.c < 0) !== (o.cT.charAt(0) === "-"), ab = o.cT.replace(/^-/, ""); return (neg ? "-" : i ? "+" : "") + (ab === "1" ? "" : ab) + o.t; }).join("");
-    texAll += defs.length ? ",\\quad " + defs.join(",\\ ") : "";
-    return { tex: texAll, val: val, note: "x = tan(t/2) = " + "λ tan(φ/2), λ = (Q(1)/Q(−1))^{1/4}: Q(cos t) becomes Q(1)(1 − m sin²φ)(…)², a Legendre form; the integrand was matched against F′, E′, Π′ and elementary derivatives at " + NPTS + " points (residual < 1e-9) and the value checked to 1e-8" };
+    co = refine(basis, co, function (n) { var p = []; for (var i = 0; i < n; i++) p.push(-3.05 + 6.1 * (i + 0.5) / n); return p; }, function (ph) { return f(tOf(ph)) * dtdph(ph); });
+    var kap = Math.pow(A * C, 0.25), acS = snap2(A * C); if (!acS) return null; acS = { tex: bare(acS.tex), e: acS.e };
+    var kT = "\\sqrt[4]{" + acS.tex + "}", mul = [[kap, kT], [1 / kap, "\\frac{1}{" + kT + "}"], [kap * kap, "\\sqrt{" + acS.tex + "}"], [1 / (kap * kap), "\\frac{1}{\\sqrt{" + acS.tex + "}}"], [Math.pow(kap, 3), kT + "^{3}"], [Math.pow(kap, -3), "\\frac{1}{" + kT + "^{3}}"]];
+    var rhoS = snap2(C / A); if (!rhoS) return null; rhoS = { tex: bare(rhoS.tex), e: rhoS.e };
+    var lamT = "\\sqrt[4]{" + rhoS.tex + "}";
+    var phT = function (S, t) { var h = t / 2, k = Math.round(h / Math.PI), tn = Math.tan(h - k * Math.PI), piP = k ? (2 * k === 1 ? "" : 2 * k) + "\\pi" : "";
+      if (Math.abs(tn) < 1e-15) return piP || "0"; return "2\\arctan\\left(\\frac{\\tan\\left(" + lat(simp("(" + S + ")/2")) + "\\right)}{" + lamT + "}\\right)" + (piP ? "+" + piP : ""); };
+    var items = [], valE = 0, usedP = [false, false], coE = basis.map(function () { return 0; });
+    for (var bi = 0; bi < basis.length && ok; bi++) {
+      if (Math.abs(co[bi]) < 1e-10) continue;
+      var ce = exactCo(co[bi], mul, co.err && co.err[bi]); if (!ce) { ok = false; break; } coE[bi] = ce.e;
+      [[ph1, 1, "\\varphi_{1}"], [ph0, -1, "\\varphi_{0}"]].forEach(function (e) { if (!ok) return; var Bv = basis[bi].B(e[0]); if (Math.abs(Bv) < 1e-15) return; var tt = basis[bi].t(e[2]); if (tt === null) { ok = false; return; }
+        valE += ce.e * e[1] * Bv; usedP[e[1] > 0 ? 1 : 0] = true; items.push({ co: e[1] > 0 ? ce : { tex: ce.tex.charAt(0) === "-" ? ce.tex.slice(1) : "-" + ce.tex, e: -ce.e }, t: tt }); });
+    }
+    if (!ok || !items.length || !(Math.abs(valE - direct) < 1e-9 * (1 + Math.abs(direct)))) return null;
+    // the identity d/dφ Σ cᵢBᵢ = integrand·dt/dφ with the exact coefficients, at 100 fresh points
+    for (var ci = 0; ci < 100; ci++) { var phc = -3.1 + 6.2 * ((ci * 0.6180339887) % 1), lhs = 0; basis.forEach(function (b, i) { if (coE[i]) lhs += coE[i] * b.d(phc); }); var rhs = f(tOf(phc)) * dtdph(phc); if (isFinite(rhs) && !(Math.abs(lhs - rhs) < 1e-10 * (1 + Math.abs(rhs)))) return null; }
+    var defs = []; if (usedP[0]) defs.push("\\varphi_{0}=" + phT(opt.loS, lo)); if (usedP[1]) defs.push("\\varphi_{1}=" + phT(opt.hiS, hi));
+    return { tex: join(items) + (defs.length ? ",\\quad " + defs.join(",\\ ") : ""), val: valE, chk: { basis: basis, co: co, tOf: tOf, dtdph: dtdph },
+      note: "x = tan(t/2) = λ tan(φ/2), λ = (Q(1)/Q(−1))^{1/4}, puts Q(cos t) in the Legendre form Q(1)(1 − m sin²φ)·(…)²; the coefficients of F, E, Π and the elementary terms (one family per pole) were fitted at " + NPTS + " points, made exact; the derivative identity holds with the exact coefficients at 100 further points to 1e-10 and the value to 1e-9" };
   }
-  // ---- real roots: P(c) = (1 − c²)Q(c) has four real roots; on each stretch where c = cos t is monotone and P > 0,
-  // s = ((c − α)(β − δ))/((c − δ)(β − α)) = sin²φ maps the stretch [α, β] onto [0, 1] and dc/√P = 2κ dφ/√(1 − k² sin²φ)
+  // ---- real roots: P(c) = (1 − c²)Q(c) with four real roots; on a stretch [α, β] between two of them
+  // s = sin²φ = ((c − α)(β − δ))/((c − δ)(β − α)) and dc/√P = 2κ dφ/√(1 − k² sin²φ)
   if (!(disc > 1e-14) || Math.abs(ga) < 1e-14) return null;
   var r1 = (-be - Math.sqrt(disc)) / (2 * ga), r2 = (-be + Math.sqrt(disc)) / (2 * ga);
   var R = [-1, 1, r1, r2].sort(function (a, b) { return a - b; });
   for (var ii = 0; ii < 3; ii++) if (R[ii + 1] - R[ii] < 1e-9) return null;
-  var P = function (c) { return (1 - c * c) * Q(c); };
-  // cut [lo, hi] at the multiples of π
+  var Pc = function (c) { return (1 - c * c) * Q(c); };
   var cuts = [lo]; for (var kk = Math.ceil(lo / Math.PI + 1e-12); kk * Math.PI < hi - 1e-12; kk++) cuts.push(kk * Math.PI); cuts.push(hi);
   var segs = [];
   for (var si = 0; si + 1 < cuts.length; si++) {
-    var ta = cuts[si], tb = cuts[si + 1], tm = (ta + tb) / 2, sg = Math.sin(tm) > 0 ? 1 : -1;
-    var ca = Math.cos(ta), cb = Math.cos(tb), cmin = Math.min(ca, cb), cmax = Math.max(ca, cb), cm = Math.cos(tm);
-    var j0 = -1; for (var jj = 0; jj < 3; jj++) if (R[jj] <= cmin + 1e-12 && cmax <= R[jj + 1] + 1e-12) j0 = jj;
-    if (j0 < 0 || !(Q(cm) > 0) || !(P((R[j0] + R[j0 + 1]) / 2) > 0)) return null;
+    var ta = cuts[si], tb = cuts[si + 1], tm = (ta + tb) / 2, sg = Math.sin(tm) > 0 ? 1 : -1, ca = Math.cos(ta), cb = Math.cos(tb), cl = Math.min(ca, cb), ch = Math.max(ca, cb);
+    var j0 = -1; for (var jj = 0; jj < 3; jj++) if (R[jj] <= cl + 1e-12 && ch <= R[jj + 1] + 1e-12) j0 = jj;
+    if (j0 < 0 || !(Q(Math.cos(tm)) > 0) || !(Pc((R[j0] + R[j0 + 1]) / 2) > 0)) return null;
     segs.push({ ta: ta, tb: tb, sg: sg, j: j0, k: Math.floor(tm / (2 * Math.PI) + 0.5) });
   }
-  var pieces = [];
   var mk = function (j) {
     var a = R[j], b = R[j + 1], cyc = R.filter(function (x) { return x > b; }).concat(R.filter(function (x) { return x < a; }));
-    var g = cyc[0], d = cyc[1], sOf = function (c) { return ((c - a) * (b - d)) / ((c - d) * (b - a)); }, k2 = 1 / sOf(g);
+    var d = cyc[1], sOf = function (c) { return ((c - a) * (b - d)) / ((c - d) * (b - a)); }, k2 = 1 / sOf(cyc[0]);
     var cOf = function (sv) { return (sv * d * (b - a) - a * (b - d)) / (sv * (b - a) - (b - d)); };
-    var nP = (b - a) / (b - d);
-    var cm = (a + b) / 2, sm = sOf(cm), dsdc = (sOf(cm + 1e-6) - sOf(cm - 1e-6)) / 2e-6;
-    var dsdc2 = (b - d) * (d - a) / ((b - a) * (cm - d) * (cm - d)), kap = (1 / Math.sqrt(Math.abs(P(cm)))) / (dsdc2 / Math.sqrt(sm * (1 - sm) * (1 - k2 * sm)));   // dc/√P = κ ds/√(s(1−s)(1−k²s)) = 2κ dφ/Δ
-    return { a: a, b: b, d: d, sOf: sOf, cOf: cOf, k2: k2, nP: nP, kap: kap };
+    var cm = (a + b) / 2, sm = sOf(cm), dsdc = (b - d) * (d - a) / ((b - a) * (cm - d) * (cm - d));
+    return { a: a, b: b, d: d, sOf: sOf, cOf: cOf, k2: k2, kap: Math.abs((1 / Math.sqrt(Math.abs(Pc(cm)))) / (dsdc / Math.sqrt(sm * (1 - sm) * (1 - k2 * sm)))) };
   };
-  var mp = {}, val = 0, out = [], used = {};
-  var direct = gl(f, lo, hi, 128);
-  var okAll = true;
+  addRad(disc / (4 * ga * ga));
+  var tLab = function (t) { if (Math.abs(t - lo) < 1e-12) return opt.loS; if (Math.abs(t - hi) < 1e-12) return opt.hiS; var kq = Math.round(t / Math.PI); return kq === 0 ? "0" : kq === 1 ? "pi" : kq + "*pi"; };
+  var chkS = [], Ms = {}, acc = {}, accOrder = [], phiIdx = [], phiDefs = [], ok2 = true;
   segs.forEach(function (sgm) {
-    if (!okAll) return;
-    var M = mp[sgm.j] || (mp[sgm.j] = mk(sgm.j)), m = M.k2, n = M.nP;
-    if (!(m < 1 && m > -50)) { okAll = false; return; }
+    if (!ok2) return;
+    var M = Ms[sgm.j] || (Ms[sgm.j] = mk(sgm.j)), m = M.k2;
+    if (!(m < 1)) { ok2 = false; return; }
+    var mS = snap2(m); if (!mS) { ok2 = false; return; }
     var D = function (ph) { return Math.sqrt(1 - m * Math.pow(Math.sin(ph), 2)); };
     var tOf = function (c) { return sgm.sg * Math.acos(Math.max(-1, Math.min(1, c))) + 2 * Math.PI * sgm.k; };
-    var cPh = function (ph) { return M.cOf(Math.pow(Math.sin(ph), 2)); };
     var g = function (ph) { var S = Math.sin(ph), Cc = Math.cos(ph), sv = S * S, c = M.cOf(sv), den = sv * (M.b - M.a) - (M.b - M.d), dcdph = (M.b - M.a) * (M.b - M.d) * (M.a - M.d) / (den * den) * 2 * S * Cc; return f(tOf(c)) * (-sgm.sg / Math.sqrt(1 - c * c)) * dcdph; };
     var basis = [
-      { d: function (ph) { return 1 / D(ph); }, B: function (ph) { return Fn(ph, m); }, k: "F" },
-      { d: function (ph) { return D(ph); }, B: function (ph) { return En(ph, m); }, k: "E" },
-      { d: function (ph) { return 1 / ((1 - n * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Pn(n, ph, m); }, k: "P" },
-      { d: function (ph) { var S = Math.sin(ph), Cc = Math.cos(ph), Dv = D(ph), nu = S * Cc * Dv, nu1 = (Cc * Cc - S * S) * Dv - m * S * S * Cc * Cc / Dv, de = 1 - n * S * S, de1 = -2 * n * S * Cc; return (nu1 * de - nu * de1) / (de * de); }, B: function (ph) { var s = Math.sin(ph), c = Math.cos(ph); return s * c * D(ph) / (1 - n * s * s); }, k: "R" }
+      { d: function (ph) { return 1 / D(ph); }, B: function (ph) { return Fn(ph, m); }, key: "F", t: function (P, full) { return full ? "K\\left(" + bare(mS.tex) + "\\right)" : "F\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)"; } },
+      { d: function (ph) { return D(ph); }, B: function (ph) { return En(ph, m); }, key: "E", t: function (P, full) { return full ? "E\\left(" + bare(mS.tex) + "\\right)" : "E\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)"; } }
     ];
-    var pts = []; for (var i = 0; i < NPTS; i++) pts.push(0.04 + (Math.PI / 2 - 0.08) * (i + 0.5) / NPTS);
-    var ys = pts.map(g); if (!ys.every(isFinite)) { okAll = false; return; }
-    var co = fit(basis.map(function (b) { return pts.map(b.d); }), ys); if (!co) { okAll = false; return; }
-    var phA = Math.asin(Math.sqrt(Math.max(0, Math.min(1, M.sOf(Math.cos(sgm.ta)))))), phB = Math.asin(Math.sqrt(Math.max(0, Math.min(1, M.sOf(Math.cos(sgm.tb))))));
-    // c(t) runs from cos ta to cos tb; φ(c) is monotone in c, so ∫ = Σ coef·(B(φ(c(tb))) − B(φ(c(ta))))
-    basis.forEach(function (b, i) { if (Math.abs(co[i]) < 1e-10) return; val += co[i] * (b.B(phB) - b.B(phA));
-      [[sgm.tb, phB, 1, si === segs.length - 1 ? opt.hiS : null], [sgm.ta, phA, -1, null]].forEach(function (e) { pieces.push({ j: sgm.j, b: b, i: i, c: co[i] * e[2], t: e[0], ph: e[1], M: M, m: m, n: n }); }); });
+    // factors 1 − n sin²φ: the pole of c(s) (n = (β − α)/(β − δ)) and one per pole c₀ of R (n = 1/s(c₀)); elementary sinφcosφΔ/(1 − n sin²φ)^k
+    var ns = [{ n: (M.b - M.a) / (M.b - M.d), K: Math.max(2, Rdeg + 2) }];
+    poles.forEach(function (pl) { var s0 = M.sOf(pl.c); if (isFinite(s0) && Math.abs(s0) > 1e-12) ns.push({ n: 1 / s0, K: pl.k + 1 }); });
+    ns.push({ n: 0, K: 1 });
+    ns.forEach(function (nn) {
+      var n = nn.n, nS = snap2(n); if (!nS) { ok2 = false; return; }
+      if (n !== 0) basis.push({ d: function (ph) { return 1 / ((1 - n * Math.pow(Math.sin(ph), 2)) * D(ph)); }, B: function (ph) { return Pn(n, ph, m); }, key: "P" + n.toFixed(12),
+        t: function (P, full) { return full ? "\\Pi\\left(" + bare(nS.tex) + "\\mid " + bare(mS.tex) + "\\right)" : "\\Pi\\left(" + bare(nS.tex) + ";" + P + "\\mid " + bare(mS.tex) + "\\right)"; } });
+      for (var k = 1; k <= nn.K; k++) (function (k) {
+        basis.push({ d: function (ph) { var S = Math.sin(ph), Cc = Math.cos(ph), Dv = D(ph), nu = S * Cc * Dv, nu1 = (Cc * Cc - S * S) * Dv - m * S * S * Cc * Cc / Dv, de = 1 - n * S * S; return nu1 / Math.pow(de, k) + k * nu * 2 * n * S * Cc / Math.pow(de, k + 1); },
+          B: function (ph) { var S = Math.sin(ph); return S * Math.cos(ph) * D(ph) / Math.pow(1 - n * S * S, k); }, key: "R" + n.toFixed(12) + "_" + k,
+          t: function (P, full) { if (full) return null; var num = "\\sin " + P + "\\cos " + P + "\\sqrt{1-" + minusT(mS) + "\\sin^{2}" + P + "}"; if (n === 0) return num; var den = "1-" + minusT(nS) + "\\sin^{2}" + P; return "\\frac{" + num + "}{" + (k === 1 ? den : "\\left(" + den + "\\right)^{" + k + "}") + "}"; } });
+      })(k);
+    });
+    if (!ok2) return;
+    var pts = []; for (var i = 0; i < NPTS; i++) pts.push(0.03 + (Math.PI / 2 - 0.06) * (i + 0.5) / NPTS);
+    var ys = pts.map(g); if (!ys.every(isFinite)) { ok2 = false; return; }
+    var co = fit(basis.map(function (b) { return pts.map(b.d); }), ys); if (!co) { ok2 = false; return; } co = refine(basis, co, function (n) { var p = []; for (var i = 0; i < n; i++) p.push(0.02 + (Math.PI / 2 - 0.04) * (i + 0.5) / n); return p; }, g); chkS.push({ basis: basis, co: co, g: g });
+    var phOf = function (t) { return Math.asin(Math.sqrt(Math.max(0, Math.min(1, M.sOf(Math.cos(t)))))); };
+    [[sgm.tb, 1], [sgm.ta, -1]].forEach(function (e) {
+      var ph = phOf(e[0]); if (Math.abs(ph) < 1e-13) return;
+      var full = Math.abs(ph - Math.PI / 2) < 1e-9, P = null;
+      if (!full) { var key = tLab(e[0]) + "|" + sgm.j, ix = phiIdx.indexOf(key);
+        if (ix < 0) { phiIdx.push(key); ix = phiIdx.length - 1;
+          var sa = snap2(M.a), sd = snap2(M.d), sbd = snap2((M.b - M.d) / (M.b - M.a)); if (!sa || !sd || !sbd) { ok2 = false; return; }
+          var cT = "\\cos\\left(" + lat(simp(tLab(e[0]))) + "\\right)", sub = function (z) { return z.e === 0 ? "" : z.e < 0 ? plusT({ tex: snap2(-z.e).tex, e: -z.e }) : "-" + (/^\\left/.test(z.tex) ? z.tex : bare(z.tex)); };
+          phiDefs.push("\\varphi_{" + (ix + 1) + "}=\\arcsin\\sqrt{" + (sbd.tex === "1" ? "" : sbd.tex) + "\\frac{" + cT + sub(sa) + "}{" + cT + sub(sd) + "}}"); }
+        P = "\\varphi_{" + (ix + 1) + "}"; }
+      basis.forEach(function (b, i) { if (Math.abs(co[i]) < 1e-10 || !ok2) return; var Bv = b.B(ph); if (Math.abs(Bv) < 1e-14) return; var tt = b.t(P, full); if (tt === null) { if (Math.abs(Bv) > 1e-12) ok2 = false; return; }
+        if (!acc[tt]) { acc[tt] = { c: 0, er: 0, Bv: Bv, kap: M.kap }; accOrder.push(tt); } acc[tt].c += co[i] * e[1]; acc[tt].er += co.err ? co.err[i] : 1e-10; });
+    });
   });
-  if (!okAll || !(Math.abs(val - direct) < 1e-8 * (1 + Math.abs(direct)))) return null;
-  // TeX
-  rts = [r1, r2]; addRad(disc / (4 * ga * ga));
-  var tLab = function (t) { if (Math.abs(t - lo) < 1e-12) return opt.loS; if (Math.abs(t - hi) < 1e-12) return opt.hiS; var kq = Math.round(t / Math.PI); return kq === 0 ? "0" : kq === 1 ? "pi" : kq + "*pi"; };
-  var phiIdx = [], phiDefs = [];
-  var acc = {};
-  var okT = true;
-  pieces.forEach(function (pc) {
-    if (!okT) return;
-    var s0 = pc.M.sOf(Math.cos(pc.t)), ph = pc.ph;
-    if (Math.abs(ph) < 1e-13) return;   // every basis function vanishes at φ = 0
-    var mS = snap2(pc.m, radCands), nS = snap2(pc.n, radCands); if (!mS || !nS) { okT = false; return; }
-    var full = Math.abs(ph - Math.PI / 2) < 1e-9, pt;
-    if (pc.b.k === "R" && full) return;
-    if (full) pt = { F: "K\\left(" + bare(mS.tex) + "\\right)", E: "E\\left(" + bare(mS.tex) + "\\right)", P: "\\Pi\\left(" + bare(nS.tex) + "\\mid " + bare(mS.tex) + "\\right)" }[pc.b.k];
-    else {
-      var key = tLab(pc.t) + "|" + pc.j, ix = phiIdx.indexOf(key);
-      if (ix < 0) { phiIdx.push(key); ix = phiIdx.length - 1;
-        var Ma = pc.M, sa = snap2(Ma.a, radCands), sd = snap2(Ma.d, radCands), sbd = snap2((Ma.b - Ma.d) / (Ma.b - Ma.a), radCands);
-        if (!sa || !sd || !sbd) { okT = false; return; }
-        var cT = "\\cos\\left(" + lat(simp(tLab(pc.t))) + "\\right)", neg = function (z) { return z.e < 0 ? "+" + bare(snap2(-z.e, radCands).tex) : z.e === 0 ? "" : "-" + (z.tex.indexOf("+") >= 0 || z.tex.slice(1).indexOf("-") >= 0 ? z.tex : z.tex); };
-        phiDefs.push("\\varphi_{" + (ix + 1) + "}=\\arcsin\\sqrt{" + (sbd.tex === "1" ? "" : sbd.tex) + "\\frac{" + cT + neg(sa) + "}{" + cT + neg(sd) + "}}"); }
-      var P = "\\varphi_{" + (ix + 1) + "}";
-      pt = { F: "F\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)", E: "E\\left(" + P + "\\mid " + bare(mS.tex) + "\\right)", P: "\\Pi\\left(" + bare(nS.tex) + ";" + P + "\\mid " + bare(mS.tex) + "\\right)",
-        R: "\\frac{\\sin " + P + "\\cos " + P + "\\sqrt{1-" + (mS.e < 0 ? "\\left(" + bare(mS.tex) + "\\right)" : bare(mS.tex)) + "\\sin^{2}" + P + "}}{1-" + (nS.e < 0 ? "\\left(" + bare(nS.tex) + "\\right)" : bare(nS.tex)) + "\\sin^{2}" + P + "}" }[pc.b.k];
-    }
-    if (!acc[pt]) acc[pt] = { c: 0, Bv: 0, kap: pc.M.kap };
-    acc[pt].c += pc.c; acc[pt].Bv = pc.b.B(ph);
-  });
-  if (!okT) return null;
-  var valE = 0, outT = [];
-  var kapS = snap2(mp[segs[0].j].kap * mp[segs[0].j].kap, radCands);
-  Object.keys(acc).forEach(function (pt) {
-    var c = acc[pt].c; if (Math.abs(c) < 1e-11) return;
-    var kp = Math.abs(acc[pt].kap), cands = [[1, ""], [kp, kapS ? "\\sqrt{" + bare(kapS.tex) + "}" : null], [1 / kp, kapS ? "\\frac{1}{\\sqrt{" + bare(kapS.tex) + "}}" : null]], best = null;
-    var d1 = snap1(c); if (d1) best = { cx: 0, tex: d1.tex, k: "", e: d1.e };
-    else cands.forEach(function (cd, j) { if (cd[1] === null) return; var sv = snap2(c / cd[0], radCands); if (sv && (!best || sv.cx + j < best.cx)) best = { cx: sv.cx + j, tex: sv.tex, k: cd[1], e: sv.e * cd[0] }; });
-    if (!best) { okT = false; return; }
-    valE += best.e * acc[pt].Bv;
-    var neg = best.tex.charAt(0) === "-", ab = neg ? best.tex.slice(1) : best.tex, co = (ab === "1" ? "" : ab) + best.k; if (!co && false) co = "1";
-    outT.push((neg ? "-" : outT.length ? "+" : "") + co + pt);
-  });
-  if (!okT || !outT.length || !(Math.abs(valE - direct) < 1e-9 * (1 + Math.abs(direct)))) return null;
-  var texM = outT.join("") + (phiDefs.length ? ",\\quad " + phiDefs.join(",\\ ") : "");
-  return { tex: texM, val: valE, note: "c = cos t: ∫ dc/√((1 − c²)Q(c)) with four real roots; on each stretch between two roots s = sin²φ = ((c − α)(β − δ))/((c − δ)(β − α)) gives a Legendre form; the integrand was matched against F′, E′, Π′ and an elementary derivative at " + NPTS + " points (residual < 1e-9) and the value checked to 1e-8" };
-  return null;
+  if (!ok2) return null;
+  var items2 = [], valE2 = 0;
+  accOrder.forEach(function (tt) { if (!ok2) return; var c = acc[tt].c; if (Math.abs(c) < 1e-11) return; var kp = acc[tt].kap, k2S = snap2(kp * kp);
+    var ce = exactCo(c, k2S ? [[kp, "\\sqrt{" + bare(k2S.tex) + "}"], [1 / kp, "\\frac{1}{\\sqrt{" + bare(k2S.tex) + "}}"]] : [], acc[tt].er); if (!ce) { ok2 = false; return; }
+    valE2 += ce.e * acc[tt].Bv; items2.push({ co: ce, t: tt }); });
+  if (!ok2 || !items2.length || !(Math.abs(valE2 - direct) < 1e-9 * (1 + Math.abs(direct)))) return null;
+  // identity check at 100 fresh points per stretch, coefficients rounded to their exact values
+  if (!chkS.every(function (ck) { var coX = ck.co.map(function (v) { if (!v) return 0; var z = snap1(v) || snap2(v); var k = Math.abs(Ms[segs[0].j].kap); if (!z) { var z2 = snap2(v / k) || snap2(v * k); return z2 ? (snap2(v / k) ? z2.e * k : z2.e / k) : v; } return z.e; });
+    for (var ci = 0; ci < 100; ci++) { var phc = 0.02 + (Math.PI / 2 - 0.04) * ((ci * 0.6180339887) % 1), l = 0; ck.basis.forEach(function (b, i) { if (coX[i]) l += coX[i] * b.d(phc); }); var r = ck.g(phc); if (isFinite(r) && !(Math.abs(l - r) < 1e-10 * (1 + Math.abs(r)))) return false; } return true; })) return null;
+  return { tex: join(items2) + (phiDefs.length ? ",\\quad " + phiDefs.join(",\\ ") : ""), val: valE2,
+    note: "c = cos t: ∫ dc/√((1 − c²)Q(c)) with four real roots; on each stretch between two roots s = sin²φ = ((c − α)(β − δ))/((c − δ)(β − α)) gives the Legendre form; the coefficients of F, E, Π and the elementary terms (one family per pole) were fitted at " + NPTS + " points, made exact; the derivative identity holds with the exact coefficients at 100 further points per stretch to 1e-10 and the value to 1e-9" };
 }
 
   function dsymInline(node, scope, bank, depth) {
@@ -49086,6 +49135,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["\\int_{0}^{\\pi}\\sqrt{\\left(1+\\cos x\\right)\\left(2+\\cos x\\right)}dx","\\arcsin"],
 ["\\int_{0}^{1}\\frac{1}{\\sqrt{\\cos^{2}x+\\cos x+1}}dx","\\varphi_{1}"],
 ["\\int_{0}^{1}\\sqrt{\\left(2+\\cos x\\right)\\left(3+\\cos x\\right)}dx","\\Pi"],
+["\\int_{0}^{1}\\frac{1}{\\left(3+\\cos x\\right)\\sqrt{\\cos^{2}x+\\cos x+1}}dx","\\Pi"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
 setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
