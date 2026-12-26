@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.9</span>
     </div>
   </header>
 
@@ -34954,6 +34954,34 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         if (prE.length === 2 && !/nint|nsum|nderiv|pdv|prd/.test(fE + prE.join("")) && new RegExp("\\b(sin|cos)\\(").test(fE)) {
           var loE = numE(prE[0], scE), hiE = numE(prE[1], scE), qE = Math.PI / 2;
           var whole0 = function () { var a = loE / qE, b = hiE / qE; return isFinite(a) && isFinite(b) && Math.abs(a - Math.round(a)) < 1e-12 && Math.abs(b - Math.round(b)) < 1e-12; };
+          // √(A·B) = √A·√B when both factors are ≥ 0 on the interval ((1 + cos 2θ)(3 − …) → √(2cos²θ)·√(…))
+          try {
+            var nonneg = function (z) { for (var i = 0; i <= 96; i++) { var t = loE + (hiE - loE) * i / 96, o = Object.assign({}, scE); o[tvE] = t; var v = numE(z, o); if (!(v >= -1e-14)) return false; } return true; };
+            fE = math.parse(fE).transform(function (q) {
+              if (!(q.isFunctionNode && q.fn && q.fn.name === "sqrt")) return q;
+              var a0 = q.args[0]; while (a0.isParenthesisNode) a0 = a0.content;
+              var fl = []; (function fz(z) { while (z.isParenthesisNode) z = z.content; if (z.isOperatorNode && z.op === "*" && z.args.length === 2) { fz(z.args[0]); fz(z.args[1]); } else fl.push(z); })(a0);
+              if (fl.length < 2) return q;
+              var fs = fl.map(function (z) { return DE.simp(z.toString()); });
+              if (!fs.every(nonneg)) return q;
+              // √(c·X²) = √c·X with X = sin t or cos t, ≥ 0 on the interval; √c is moved under another root (keeps coefficients rational)
+              var cIn = 1, outs = [], roots = [];
+              fs.forEach(function (z) {
+                var sq = new RegExp("^(?:(\\d+(?:\\.\\d+)?)\\s*\\*\\s*)?((?:sin|cos)\\(" + tvE + "\\))\\s*\\^\\s*2$").exec(z.replace(/\s+/g, " ").trim());
+                if (sq && nonneg(sq[2])) { cIn *= Number(sq[1] || 1); outs.push(sq[2]); return; }
+                // c·sin²t or c·cos²t in another spelling (2 − 2cos²t): matched numerically, c rational
+                var hit = ["sin", "cos"].some(function (tf) {
+                  var X = tf + "(" + tvE + ")", rs = [0.31, 0.77, 1.29].map(function (t) { var o = Object.assign({}, scE); o[tvE] = t; return numE(z, o) / Math.pow(tf === "sin" ? Math.sin(t) : Math.cos(t), 2); });
+                  var c0 = Math.round(rs[0] * 720) / 720;
+                  if (!(c0 > 0) || !rs.every(function (r) { return Math.abs(r - c0) < 1e-11 * (1 + c0); }) || !nonneg(X)) return false;
+                  cIn *= c0; outs.push(X); return true;
+                });
+                if (!hit) roots.push(z);
+              });
+              if (roots.length) roots[0] = (cIn === 1 ? "" : cIn + "*") + "(" + roots[0] + ")"; else if (cIn !== 1) outs.push("sqrt(" + cIn + ")");
+              return math.parse(outs.concat(roots.map(function (z) { return "sqrt(" + z + ")"; })).join("*"));
+            }).toString();
+          } catch (eSp) { }
           var fv = function (t) { var o = Object.assign({}, scE); o[tvE] = t; return numE(fE, o); };
           var snapE = function (v) { for (var d = 1; d <= 500; d++) { var nn = Math.round(v * d); if (Math.abs(nn / d - v) < 1e-11 * (1 + Math.abs(v))) return [nn, d]; } return null; };
           var fr = function (q) { return q[1] === 1 ? String(q[0]) : "(" + q[0] + "/" + q[1] + ")"; };
@@ -35139,6 +35167,51 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           //        J₋₁ = arctan(√(1−m)·tanφ)/√(1−m) (kept continuous);
           // odd:   f = sin t·H or cos t·H with H = Σ q_j X^{s+j} in u = cos t or sin t, X = a + b u², G_p(u) = ∫₀^u X^p:
           //        G_p = [u X^p + 2pa·G_{p−1}]/(2p+1), from G_{−1/2} = asinh/asin, G₀ = u, G₋₁ = arctan/artanh.
+          // C/√((α + cos t)(β + cos t)) with α, β > 1 (or both < −1): x = tan(t/2), then x = √(p/q)·tan φ give
+          // (2C/√(q·γ))·∫ dφ/√(r + (sp/q − r) sin²φ) — an incomplete F, with φ(t) = arctan(√(q/p)·tan(t/2)) kept continuous
+          // sin t: t = π/2 − u turns it into cos u, with the limits π/2 − b, π/2 − a
+          [0, 1].forEach(function (useSin) { if (!row.odeLatex) (function (fv, loE, hiE, prE) {
+            var gq = function (t) { return 1 / Math.pow(fv(t), 2); }, cs = [0.3, 1.2, 2.1].map(Math.cos), gs = [0.3, 1.2, 2.1].map(gq);
+            // g = γ c² + β c + α through three points
+            var d01 = (gs[1] - gs[0]) / (cs[1] - cs[0]), d12 = (gs[2] - gs[1]) / (cs[2] - cs[1]), ga = (d12 - d01) / (cs[2] - cs[0]), be2 = d01 - ga * (cs[0] + cs[1]), al2 = gs[0] - be2 * cs[0] - ga * cs[0] * cs[0];
+            if (!(ga > 1e-12)) return;
+            if (!PTS.every(function (t) { var c = Math.cos(t), w = al2 + be2 * c + ga * c * c; return Math.abs(gq(t) - w) < 1e-10 * (1 + Math.abs(w)); })) return;
+            var disc = be2 * be2 - 4 * ga * al2; if (!(disc > 1e-14)) return;
+            var r1 = (-be2 - Math.sqrt(disc)) / (2 * ga), r2 = (-be2 + Math.sqrt(disc)) / (2 * ga), mir = 1;   // roots of γ(c − r1)(c − r2): c + α = c − r
+            var Al = -r1, Bt = -r2;
+            if (Al < -1 && Bt < -1) { mir = -1; Al = r1; Bt = r2; }   // both roots > 1: cos t → −cos t (t → π − t)
+            if (!(Al > 1 && Bt > 1)) return;
+            if (Al < Bt) { var tSw = Al; Al = Bt; Bt = tSw; }
+            var sgn = fv(0.7) > 0 ? 1 : -1, C = sgn / Math.sqrt(ga);   // f = C/√((Al + mir·cos t)(Bt + mir·cos t))
+            var p = Al + 1, q = Al - 1, r = Bt + 1, s2 = Bt - 1, k = Math.sqrt(q / p), mm = 1 - s2 * p / (q * r), pref = 2 * C / Math.sqrt(q * r);   // ∫dφ/√(r cos²φ + (sp/q) sin²φ)·(1/√q) ⇒ (1/√(qr))·F(φ | 1 − sp/(qr))
+            var phiOf = function (t) { var tt = mir > 0 ? t : Math.PI - t; if (Math.abs(Math.cos(tt / 2)) < 1e-12) return Math.PI / 2 + Math.PI * Math.round((tt - Math.PI) / (2 * Math.PI)); return Math.atan(k * Math.tan(tt / 2)) + Math.PI * Math.floor((tt + Math.PI) / (2 * Math.PI)); };
+            var Fn = function (ph) { var n = 6000, h = ph / n, sm = 0; for (var i = 0; i <= n; i++) { var w = i === 0 || i === n ? 1 : i % 2 ? 4 : 2; sm += w / Math.sqrt(1 - mm * Math.pow(Math.sin(i * h), 2)); } return sm * h / 3; };
+            var val = pref * (Fn(phiOf(hiE)) - Fn(phiOf(loE))) * (mir > 0 ? 1 : -1);
+            var direct = (function () { var n = 6000, h = (hiE - loE) / n, sm = 0; for (var i = 0; i <= n; i++) { var w = i === 0 || i === n ? 1 : i % 2 ? 4 : 2; sm += w * fv(loE + i * h); } return sm * h / 3; })();
+            if (!(Math.abs(val - direct) < 1e-8 * (1 + Math.abs(direct)))) return;
+            var cf = function (v) { var sg = v < 0 ? -1 : 1, x = Math.abs(v), x0 = x, h0 = 1, h1 = 0, k0 = 0, k1 = 1; for (var it = 0; it < 40; it++) { var a = Math.floor(x), h2 = a * h0 + h1, k2 = a * k0 + k1; if (k2 > 1e5) break; h1 = h0; h0 = h2; k1 = k0; k0 = k2; if (Math.abs(h0 / k0 - x0) < 1e-12 * (1 + x0)) return [sg * h0, k0]; x = 1 / (x - a); if (!isFinite(x)) break; } return null; };
+            var ex = function (v) { var r0 = cf(v); if (r0 && r0[1] <= 2000) return r0[1] === 1 ? String(r0[0]) : (r0[0] < 0 ? "-" : "") + "\\frac{" + Math.abs(r0[0]) + "}{" + r0[1] + "}"; var r2q = cf(v * v); if (!r2q || r2q[0] <= 0) return null; var num = r2q[0] * r2q[1], den = r2q[1], out = 1, inn = num; for (var f2 = 2; f2 * f2 <= inn && f2 < 3000; f2++) while (inn % (f2 * f2) === 0) { inn /= f2 * f2; out *= f2; } var g = (function gc(a, b) { return b ? gc(b, a % b) : a; })(out, den); out /= g; den /= g; var rt = (out === 1 ? "" : out) + "\\sqrt{" + inn + "}"; return (v < 0 ? "-" : "") + (den === 1 ? rt : "\\frac{" + rt + "}{" + den + "}"); };
+            var cT = ex(pref * (mir > 0 ? 1 : -1)), mT = ex(mm), kT = ex(k); if (!cT || !mT || !kT) return;
+            var phT = function (L, t) {
+              var tt = mir > 0 ? t : Math.PI - t, nn = Math.floor((tt + Math.PI) / (2 * Math.PI)), ang = DE.lat(DE.simp(mir > 0 ? "(" + L + ")/2" : "(pi-(" + L + "))/2")); ang = /^[\w.]+$|^\\frac\{[^{}]*\}\{[^{}]*\}$/.test(ang) ? ang : "\\left(" + ang + "\\right)";
+              if (Math.abs(Math.tan(tt / 2)) < 1e-15) return nn ? (nn === 1 ? "\\pi" : nn + "\\pi") : "0";
+              var tnv = Math.tan(tt / 2), tnr = Math.round(tnv);
+              if (tnr && Math.abs(tnv - tnr) < 1e-13) { var kq = ex(k * tnr); if (kq) return "\\arctan\\left(" + kq + "\\right)" + (nn ? "+" + (nn === 1 ? "" : nn) + "\\pi" : ""); }
+              if (Math.abs(Math.cos(tt / 2)) < 1e-12) { var hk = 2 * Math.round((tt - Math.PI) / (2 * Math.PI)) + 1; return hk === 1 ? "\\frac{\\pi}{2}" : "\\frac{" + hk + "\\pi}{2}"; }
+              return "\\arctan\\left(" + (kT === "1" ? "" : kT) + "\\tan " + ang + "\\right)" + (nn ? "+" + (nn === 1 ? "" : nn) + "\\pi" : "");
+            };
+            var lo0 = Math.abs(phiOf(loE)) < 1e-15;
+            var Fx = function (L, t) { var ph = phiOf(t), h2 = Math.round(2 * ph / Math.PI); if (Math.abs(2 * ph / Math.PI - h2) < 1e-12) return h2 === 0 ? null : { c: h2, tex: "K\\left(" + mT + "\\right)" }; return { c: 1, tex: "F\\left(" + phT(L, t) + "\\mid " + mT + "\\right)" }; };
+            var sgA = mir > 0 ? 1 : -1, tms = [], up = Fx(prE[1], hiE), dn = lo0 ? null : Fx(prE[0], loE);
+            if (up) tms.push({ c: sgA * up.c, tex: up.tex }); if (dn) tms.push({ c: -sgA * dn.c, tex: dn.tex });
+            if (tms.length === 2 && tms[0].tex === tms[1].tex) tms = [{ c: tms[0].c + tms[1].c, tex: tms[0].tex }];
+            tms = tms.filter(function (z) { return z.c; }); if (!tms.length) return;
+            if (tms.length === 2 && tms[0].c < 0 && tms[1].c > 0) tms.reverse();
+            var latG = tms.map(function (z, i) { var cz = ex(pref * z.c); if (!cz) return null; var neg = cz.charAt(0) === "-", ab = neg ? cz.slice(1) : cz; return (neg ? "-" : i ? "+" : "") + (ab === "1" ? "" : ab) + z.tex; });
+            if (latG.some(function (z) { return z === null; })) return; latG = latG.join("");
+            row.odeLatex = "=" + latG; row._ellExact = { tex: latG, proved: false };
+            row.odeNote = (useSin ? "with t = π/2 − u, " : "") + "1/√ of a quadratic in cos t with both roots outside [−1, 1]: x = tan(t/2) and then x = √(p/q)·tan φ give an incomplete elliptic integral of the first kind (value checked to 1e-8; the integrand's form matched numerically)";
+          })(useSin ? function (u) { return fv(Math.PI / 2 - u); } : fv, useSin ? Math.PI / 2 - hiE : loE, useSin ? Math.PI / 2 - loE : hiE, useSin ? ["pi/2-(" + prE[1] + ")", "pi/2-(" + prE[0] + ")"] : prE); });
           if (!row.odeLatex) (function () {
             var simpG = function (g, a, b) { var n = 6000, h = (b - a) / n, sm = 0; for (var i = 0; i <= n; i++) { var w = i === 0 || i === n ? 1 : i % 2 ? 4 : 2; sm += w * g(a + i * h); } return sm * h / 3; };
             var cfS = function (v) { if (!isFinite(v)) return null; var sg = v < 0 ? -1 : 1, x = Math.abs(v), h0 = 1, h1 = 0, k0 = 0, k1 = 1; for (var it = 0; it < 40; it++) { var a = Math.floor(x), h2 = a * h0 + h1, k2 = a * k0 + k1; if (k2 > 1e6) break; h1 = h0; h0 = h2; k1 = k0; k0 = k2; if (Math.abs(h0 / k0 - Math.abs(v)) < 1e-13 * (1 + Math.abs(v))) return [sg * h0, k0]; x = 1 / (x - a); if (!isFinite(x)) break; } return null; };
