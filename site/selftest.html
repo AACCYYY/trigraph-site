@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 16.8</span>
     </div>
   </header>
 
@@ -34926,10 +34926,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       // Values with closed forms: K(0) = E(0) = π/2; K(−1) = ϖ/2, E(−1) = π/(2ϖ) + ϖ/2; K(1/2) = ϖ/√2, E(1/2) = π/(2√2ϖ) + ϖ/(2√2),
       // ϖ = Γ(1/4)²/(2√(2π)) the lemniscate constant (Legendre's relation and the imaginary-modulus transformation). For other
       // rational m, K(m) and E(m) are themselves the closed form (the only rational singular value of the modulus is m = 1/2).
+      var ellBefore = row.odeLatex, ellAttempt = function (fOverride, prOverride, viaNote) {
       try {
-        var igE = row.bank[+mFT2[1]] || "", tvE = mFT2[2], prE = (function (z) { var o = [], d = 0, st = 0; for (var i = 0; i < z.length; i++) { var c = z[i]; if (c === "(" || c === "[") d++; else if (c === ")" || c === "]") d--; else if (c === "," && !d) { o.push(z.slice(st, i)); st = i + 1; } } o.push(z.slice(st)); return o; })(mFT2[3]);
+        var igE = fOverride || row.bank[+mFT2[1]] || "", tvE = mFT2[2], prE = prOverride || (function (z) { var o = [], d = 0, st = 0; for (var i = 0; i < z.length; i++) { var c = z[i]; if (c === "(" || c === "[") d++; else if (c === ")" || c === "]") d--; else if (c === "," && !d) { o.push(z.slice(st, i)); st = i + 1; } } o.push(z.slice(st)); return o; })(mFT2[3]);
         var scE = makeScope(mode), fE = igE, numE = function (z, o) { try { var v = math.evaluate(z, Object.assign({}, o)); return typeof v === "number" ? v : (v && v.re !== undefined && Math.abs(v.im) < 1e-14 ? v.re : NaN); } catch (e) { return NaN; } };
-        if (/\bpdv\(|\bprd\(|\b[a-zA-Z]\w*\(/.test(fE)) { try { fE = dsymInline(math.parse(fE), scE, row.bank, 0).toString(); } catch (eIn) { } }
+        if (!fOverride && /\bpdv\(|\bprd\(|\b[a-zA-Z]\w*\(/.test(fE)) { try { fE = dsymInline(math.parse(fE), scE, row.bank, 0).toString(); } catch (eIn) { } }
         // double angles in terms of t: sin 2t = 2 sin t cos t, cos 2t = 1 − 2 sin²t, tan… left alone
         // multiple angles and the other trig functions in terms of sin t, cos t: cos nt = T_n(cos t), sin nt = sin t·U_{n−1}(cos t)
         // (Chebyshev, n ≤ 8); tan = sin/cos, sec = 1/cos, csc = 1/sin, cot = cos/sin
@@ -35017,7 +35018,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
             var polyS = hit.U ? hit.U.map(function (q, j) { return q[0] ? "(" + q[0] + "/" + q[1] + ")" + (j ? "*sin(" + tvE + ")^" + 2 * j : "") : ""; }).filter(Boolean).join("+") || "0"
               : hit.P.map(function (q, j) { return q[0] ? "(" + q[0] + "/" + q[1] + ")" + (hit.sv + j ? "*(" + base + ")^" + expS(hit.sv + j) : "") : ""; }).filter(Boolean).join("+") || "0";
             var trivialP = !hit.U && hit.P.length === 1;
-            var provedE = tryP(fE, polyS) || (trivialP && tryP("(" + fE + ")^2", "(" + base + ")^(2*" + sTx + ")"));
+            var provedE = tryP(fE, polyS) || (trivialP && (tryP("(" + fE + ")^2", "(" + polyS + ")^2") || tryP("(" + fE + ")^2", "(" + base + ")^(2*" + sTx + ")")));
             if (!provedE && trivialP) { try { var nX = math.parse(fE); while (nX.isParenthesisNode) nX = nX.content;
               var numX = nX.isOperatorNode && nX.op === "/" ? nX.args[0] : null, denX = numX ? nX.args[1] : null; while (numX && numX.isParenthesisNode) numX = numX.content; while (denX && denX.isParenthesisNode) denX = denX.content;
               if (numX && numX.isConstantNode && denX && denX.isFunctionNode && denX.fn.name === "sqrt") provedE = tryP(denX.args[0].toString(), "(" + numX.value + ")^2*(" + base + ")^(" + (-2 * hit.sv) + ")");
@@ -35112,7 +35113,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
               var VP = 2.6220575542921198;
               if (!incomplete) {
                 addT(co.vp, "\\varpi", VP); addT(co.pv, "\\frac{\\pi}{\\varpi}", Math.PI / VP); addT(co.pi, "\\pi", Math.PI);
-                addT(co.K, "K\\left(" + mTx + "\\right)", Kn(mN)); addT(co.E, "E\\left(" + mTx + "\\right)", En(mN));
+                if (mN < 0 && (co.K || co.E)) {   // the usual parameter 0 < m < 1: K(m) = K(m′)/√(1−m), E(m) = √(1−m)·E(m′), m′ = m/(m−1)
+                  var mP = math.fraction(mF).div(math.fraction(mF).sub(1)), mPN = mP.valueOf(), mPT = mP.d === 1 ? String(mP.s * mP.n) : "\\frac{" + mP.n + "}{" + mP.d + "}", sq = Math.sqrt(1 - mN);
+                  addT(co.K / sq, "K\\left(" + mPT + "\\right)", Kn(mPN)); addT(co.E * sq, "E\\left(" + mPT + "\\right)", En(mPN));
+                } else { addT(co.K, "K\\left(" + mTx + "\\right)", Kn(mN)); addT(co.E, "E\\left(" + mTx + "\\right)", En(mN)); }
               } else {
                 var pw = key === "-1/2" ? -0.5 : 0.5, nm = key === "-1/2" ? "F" : "E", fI = function (ph) { return simpson(function (t) { return Math.pow(1 - mN * Math.pow(Math.sin(t), 2), pw); }, 0, ph); };
                 var phTx = function (z) { try { return DE.lat(DE.simp(z)); } catch (e) { return z; } };
@@ -35365,6 +35369,24 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           })();
         }
       } catch (eEl) { }
+      if (viaNote && row.odeLatex !== ellBefore) row.odeNote = viaNote + "; " + (row.odeNote || "");
+      };
+      ellAttempt();
+      // √(a + b cos t) and friends: t = 2θ turns cos t into 1 − 2 sin²θ (and sin t ↔ cos t first, by t = π/2 − u, for a + b sin t)
+      if (row.odeLatex === ellBefore) {
+        try {
+          var bnk = row.bank[+mFT2[1]] || "", tv0 = mFT2[2], sc0 = makeScope(mode), f0 = bnk;
+          if (/\b[a-zA-Z]\w*\(/.test(f0)) { try { f0 = dsymInline(math.parse(f0), sc0, row.bank, 0).toString(); } catch (eI0) { } }
+          var pr0 = (function (z) { var o = [], d = 0, st = 0; for (var i = 0; i < z.length; i++) { var c = z[i]; if (c === "(" || c === "[") d++; else if (c === ")" || c === "]") d--; else if (c === "," && !d) { o.push(z.slice(st, i)); st = i + 1; } } o.push(z.slice(st)); return o; })(mFT2[3]);
+          var subT = function (z, rep) { return math.parse(z).transform(function (q, path, parent) { return q.isSymbolNode && q.name === tv0 && !(parent && parent.isFunctionNode && path === "fn") ? math.parse(rep) : q; }).toString(); };
+          var swapSC = function (z) { return math.parse(z).transform(function (q) { if (q.isFunctionNode && q.fn && (q.fn.name === "sin" || q.fn.name === "cos")) return new math.FunctionNode(q.fn.name === "sin" ? "cos" : "sin", q.args); if (q.isFunctionNode && q.fn && (q.fn.name === "tan" || q.fn.name === "cot")) return new math.FunctionNode(q.fn.name === "tan" ? "cot" : "tan", q.args); if (q.isFunctionNode && q.fn && (q.fn.name === "sec" || q.fn.name === "csc")) return new math.FunctionNode(q.fn.name === "sec" ? "csc" : "sec", q.args); return q; }).toString(); };
+          if (pr0.length === 2 && /\b(sin|cos)\(/.test(f0)) {
+            ellAttempt("2*(" + subT(f0, "(2*" + tv0 + ")") + ")", ["(" + pr0[0] + ")/2", "(" + pr0[1] + ")/2"], "with " + tv0 + " = 2θ (cos " + tv0 + " = 1 − 2 sin²θ), the answer's angles are halves of the limits");
+            if (row.odeLatex === ellBefore) ellAttempt("2*(" + subT(swapSC(f0), "(2*" + tv0 + ")") + ")", ["(pi/2-(" + pr0[1] + "))/2", "(pi/2-(" + pr0[0] + "))/2"], "with " + tv0 + " = π/2 − 2θ (sin " + tv0 + " = cos 2θ = 1 − 2 sin²θ)");
+          }
+        } catch (eHA) { }
+      }
+      if (row.odeLatex !== ellBefore) return;
     }
     var ctx = { n: 0, integrals: 0, op: null, bare: /\\int(?!_)/.test(row.latex || "") };
     var ast;
