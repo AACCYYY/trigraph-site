@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.2</span>
     </div>
   </header>
 
@@ -14212,6 +14212,22 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
       return !!(cs && cs[0].isSymbolNode && cs[0].name === vl[0] && cs[1].isSymbolNode && cs[1].name === vl[1] && !(res.bank && res.bank.length));
     } catch (e) { return false; }
   }
+  // does the expression take a derivative of a vector-valued function of two or more letters (∂R/∂u, R(u, v) a surface)?
+  function partialVecOf2(src, mode) {
+    var hit = false, re = /\b(?:pdv|prd)\(\(?([A-Za-z]\w*)\)?,/g, m;
+    while (!hit && (m = re.exec(String(src || "")))) (S[mode].rows || []).forEach(function (r) {
+      if (r.kind === "def" && r.def && r.def.name === m[1] && r.def.params && r.def.params.length >= 2 && defGivesVec(r, mode)) hit = true;
+    });
+    return hit;
+  }
+  function vecAtProbe(res, mode) {   // is its value a vector, once its free letters have numbers?
+    try {
+      var sc = Object.assign({}, makeScope(mode));
+      Array.from(res.vars || []).forEach(function (v, k) { if (sc[v] === undefined) sc[v] = 0.37 + 0.13 * k; });
+      var q = math.compile(String(res.s)).evaluate(sc);
+      return isVec(q) || !!(q && Array.isArray(q.v));
+    } catch (e) { return false; }
+  }
   function axisRename(res, row, mode) {
     row._axisMap = null; row._axisCand = null; row._axisOpts = null; row._axisCurve = null;
     if (mode !== "threed" || !res || res.kind !== "plot" || !res.vars) return;
@@ -14231,6 +14247,7 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
     }
     var tPar = isVecS && res.vars.has("t") && !sliderNames(mode, row).has("t");
     if (isVecS && hasXY) return;
+    if (!hasXY && partialVecOf2(res.s, mode) && vecAtProbe(res, mode)) return;   // ∂R/∂u × ∂R/∂v: a normal at (u, v), not a surface of its own
     var keep = row._undefVars;
     try { validateVars(row, mode, res.vars, res.sub === "implicit" ? "implicit" : res.sub === "isosurface" ? "isosurface" : null); } catch (e) { row._undefVars = keep; return; }
     var U = (row._undefVars || []).slice(); row._undefVars = keep;
@@ -14253,7 +14270,7 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
     var targets = isVecS ? ["p1", "p2", "p3"].slice(0, tPar ? 2 : 3) : isEq && !res.vars.has("z") ? ["x", "y", "z"] : ["x", "y"];
     var free = targets.filter(function (q) { return !res.vars.has(q); });
     // order of first appearance in what was typed
-    var lat = String(row.latex || "").replace(/\\[A-Za-z]+/g, " ");
+    var lat = String(row.latex || "").replace(/\\operatorname\{[^{}]*\}/g, " ").replace(/\\[A-Za-z]+/g, " ");
     U.sort(function (a, b) { var ia = lat.indexOf(a), ib = lat.indexOf(b); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib); });
     // each letter: a variable (an axis, like x and y) or a constant (a slider); the default reads them as the
     // axes when x, y aren't used and they fit, else as constants
@@ -15380,6 +15397,7 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
       return null;
     };
     var MV = taken.__modeVars || ["x"];
+    var ownArgs = {}; defs.forEach(function (d) { if (d.vec && !d.alias) ownArgs[d.name] = 1; });   // ∂R/∂u of a vector R(u, v) stays in u, v: its letters are parameters, not the axes
     var defArgs = function (P) { if (P.every(function (p) { return MV.indexOf(p) >= 0; })) return P.join(","); if (P.length <= MV.length) return MV.slice(0, P.length).join(","); return P.join(","); };
     var barAt = null;   // an evaluation bar after the derivative: \right|_{x=1}, \Big|_{(1,2)}, |_{x=1,y=2}
     var pdv = function (n, spec, argsInner) {
@@ -15388,12 +15406,12 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
         var mb = /^\s*(?:\\right|\\Big|\\bigg|\\big|\\Bigg)?\s*\|\s*_\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/.exec(s.slice(barAt.end));
         if (mb) {
           var body = mb[1].replace(/\\left\(|\\right\)/g, function (q) { return q === "\\left(" ? "(" : ")"; }).trim(), vals = null;
-          if (/=/.test(body)) { var mp = {}; splitTopC(body).forEach(function (pr) { var kv = pr.split("="); if (kv.length === 2) mp[kv[0].trim()] = kv[1].trim(); }); vals = P.map(function (p, k) { return mp[p] !== undefined ? mp[p] : defArgs(P).split(",")[k]; }); }
+          if (/=/.test(body)) { var mp = {}; splitTopC(body).forEach(function (pr) { var kv = pr.split("="); if (kv.length === 2) mp[kv[0].trim()] = kv[1].trim(); }); vals = P.map(function (p, k) { return mp[p] !== undefined ? mp[p] : (ownArgs[n] ? P[k] : defArgs(P).split(",")[k]); }); }
           else { var bb = body.replace(/^\((.*)\)$/, "$1"); vals = splitTopC(bb); if (vals.length !== P.length) vals = null; }
           if (vals) { argsInner = vals.join(","); barAt.skip = mb[0].length; out = out.replace(/\\left\.\s*$/, ""); }
         }
       }
-      return "\\operatorname{pdv}\\left(" + (aliasOf[n] || n) + "," + spec + "," + (argsInner !== null && argsInner !== undefined ? argsInner : defArgs(P)) + "\\right)";
+      return "\\operatorname{pdv}\\left(" + (aliasOf[n] || n) + "," + spec + "," + (argsInner !== null && argsInner !== undefined ? argsInner : ownArgs[n] ? P.join(",") : defArgs(P)) + "\\right)";
     };
     var specOf = function (n, vars) { var P = byName[n], sp = ""; for (var k = 0; k < vars.length; k++) { var ix = P.indexOf(vars[k]); if (ix < 0) return null; sp += String(ix + 1); } return sp; };
     var paramArgs = function (n, inner) { if (inner === null) return true; var A = splitTopC(inner), P = byName[n]; return A.length === P.length && A.every(function (a, k) { return a === P[k]; }); };
@@ -16228,7 +16246,9 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
       try { cands.push(math.simplify(c, RULES.concat(math.simplify.rules)).toString()); } catch (e2) { }
       try { var c3 = DE.simp(math.simplify(c, RULES.concat(math.simplify.rules)).toString()); cands.push(c3); } catch (e3) { }
       cands = cands.filter(function (q) { return q && !/\d\.\d{6,}/.test(q); });
-      var sc = makeScope(mode), good = cands.filter(function (q) { for (var k = 0; k < 4; k++) { var tk = [-1.3, -0.4, 0.6, 1.7][k], e = Object.assign({}, sc, { t: tk, s: tk * 0.9 + 0.1, u: tk * 1.1, tau: tk, x: 0.7, y: -0.3 }), a, b; try { a = math.evaluate(q, e); b = math.evaluate(c, e); } catch (eE) { return false; } if (typeof a !== "number" || typeof b !== "number") { if (typeof b === "number" || typeof a === "number") return false; continue; } if (isFinite(b) && !(Math.abs(a - b) <= 1e-8 * (1 + Math.abs(b)))) return false; } return true; });
+      var sc = makeScope(mode), otherL = {};   // every other letter (v, m, n …) needs a test value too
+      (c.match(/[A-Za-z]\w*/g) || []).forEach(function (v, k) { if (/^[A-Za-z]$/.test(v) && !/^[ei]$/.test(v) && sc[v] === undefined && otherL[v] === undefined) otherL[v] = 0.83 + 0.29 * Object.keys(otherL).length; });
+      var good = cands.filter(function (q) { for (var k = 0; k < 4; k++) { var tk = [-1.3, -0.4, 0.6, 1.7][k], e = Object.assign({}, sc, otherL, { t: tk, s: tk * 0.9 + 0.1, u: tk * 1.1, tau: tk, x: 0.7, y: -0.3 }), a, b; try { a = math.evaluate(q, e); b = math.evaluate(c, e); } catch (eE) { return false; } if (typeof a !== "number" || typeof b !== "number") { if (typeof b === "number" || typeof a === "number") return false; continue; } if (isFinite(b) && !(Math.abs(a - b) <= 1e-8 * (1 + Math.abs(b)))) return false; } return true; });
       return good.reduce(function (m, q) { return m === null || q.length < m.length ? q : m; }, null) || c;
     };
     return out.v ? { v: out.v.map(tidyS) } : { s: tidyS(out.s) };
@@ -16246,7 +16266,7 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
           if (r === row) return;
           // only functions written out as f(x) = … (an ODE row that was solved is a "def" of y too, but y′ there is the ODE's)
           if (r.kind === "def" && r.def && r.def.name && r.def.params && r.def.params.length && /^[A-Za-z]\w*$/.test(r.def.name) && !r.isOdeSolved &&
-              (new RegExp("^\\s*" + r.def.name + "\\s*(?:\\\\left)?\\(").test(r.latex || "") || r._readAsDef)) defs.push({ name: r.def.name, params: r.def.params });
+              (new RegExp("^\\s*" + r.def.name + "\\s*(?:\\\\left)?\\(").test(r.latex || "") || r._readAsDef)) defs.push({ name: r.def.name, params: r.def.params, vec: (mode === "cart" || mode === "threed") && (/^\(*(?:ptv\(\(*)?vec[23]\(/.test(r.s || "") || defGivesVec(r, mode)) });
           if (r.kind === "slider" && r.slider) taken[r.slider.name] = 1;
         });
         // y = x³ (a curve), a solved ODE's y, a solved PDE's u: their derivatives on another line (y′, y⁽⁴⁾, dy/dx, u_x) are
@@ -16377,6 +16397,18 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
         }
       }
     } catch (eFr) { }
+    // ∂R/∂x × ∂R/∂y with R(x, y) = (…, …, …): x, y have no value here, so its formula, not "undefined"
+    try {
+      if ((mode === "cart" || mode === "threed") && !row.err && row.kind === "plot" && row.sub === "vec" && row.s && row.vars && (row.vars.has("x") || row.vars.has("y")) && partialVecOf2(row.s, mode)) {
+        var vsXY = vecSym(row.s, mode, row);
+        if (vsXY && vsXY.v && !/\b(ap|prd|pdv)\(/.test(vsXY.v.join(","))) {
+          row.kind = "odeinfo"; row.sub = null; row.compiled = null; row.odeOK = true;
+          row.odeLatex = "=\\left(" + vsXY.v.map(function (c) { return latFnFirst(DE.lat(c)); }).join(",\\ ") + "\\right)";
+          row.odeNote = "a vector of " + ["x", "y"].filter(function (v) { return row.vars.has(v); }).join(", ") + " (no value given here) · name it N(x, y) = … and put numbers in, like N(1, 2)";
+          syncRowUI(row, mode);
+        }
+      }
+    } catch (eXY) { }
     // a value that depends on t when nothing gives t a value (|r(t)| for a curve r(t)): a function of t, not "undefined" —
     // its exact form when one is found (checked numerically), and "add slider: t"
     try {
