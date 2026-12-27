@@ -8521,6 +8521,26 @@ function MAIN() {
     return node.transform(function (q) { if (q.isSymbolNode && Object.prototype.hasOwnProperty.call(map, q.name)) return new math.ParenthesisNode(map[q.name].cloneDeep()); return q; });
   }
 // Elliptic integrals ∫ R(cos t)·Q(cos t)^{±1/2} dt, Q quadratic, R rational: Legendre reduction with the coefficients fitted
+// gcd of BigInts: Euclid for small ones, Lehmer's method above 2^200 (the leading bits on floats give up to ~26-bit quotient
+// steps as a 2×2 matrix, applied to the big numbers at once: several times faster on the 10⁴-bit numbers of large towers)
+var TG_GCD_LIM = 1n << 200n;
+function TG_GCD(a, b) {
+  if (a < 0n) a = -a; if (b < 0n) b = -b; if (a < b) { var t = a; a = b; b = t; }
+  while (b > TG_GCD_LIM) {
+    var n = a.toString(16).length * 4 - 56; if (n < 0) n = 0; var sh = BigInt(n), ah = Number(a >> sh), bh = Number(b >> sh);
+    var A = 1, B = 0, C = 0, D = 1;
+    while (true) {
+      if (bh + C === 0 || bh + D === 0) break;
+      var q1 = Math.floor((ah + A) / (bh + C)), q2 = Math.floor((ah + B) / (bh + D)); if (q1 !== q2) break;
+      var t1 = A - q1 * C; A = C; C = t1; t1 = B - q1 * D; B = D; D = t1; t1 = ah - q1 * bh; ah = bh; bh = t1;
+      if (Math.abs(A) > 67108864 || Math.abs(B) > 67108864 || Math.abs(C) > 67108864 || Math.abs(D) > 67108864) break;
+    }
+    if (B === 0) { var r = a % b; a = b; b = r; }
+    else { var na = BigInt(A) * a + BigInt(B) * b, nb = BigInt(C) * a + BigInt(D) * b; a = na < 0n ? -na : na; b = nb < 0n ? -nb : nb; if (a < b) { var t2 = a; a = b; b = t2; } }
+  }
+  while (b) { var r2 = a % b; a = b; b = r2; }
+  return a;
+}
 // against derivatives of a basis (F, E, Π(n_j), elementary terms for every pole), then made exact and re-checked.
 
 // ∫_lo^hi g with simple poles inside taken as Cauchy principal values: each pole s is cut out symmetrically,
@@ -8617,7 +8637,7 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
   var makeTower = function (rads) {
     var bg = function (x) { return BigInt(x); }, ab = function (x) { return x < 0n ? -x : x; };
     var qNum = function (n, d) { var L = Math.max((n < 0n ? -n : n).toString(16).length, d.toString(16).length) * 4; if (L < 1000) return Number(n) / Number(d); var sh = BigInt(L - 900); return Number(n >> sh) / Number(d >> sh); };
-    var g2 = function (a, b) { a = ab(a); b = ab(b); while (b) { var t = a % b; a = b; b = t; } return a; };
+    var g2 = TG_GCD;
     // fractions with denominators below 2^RLb are left unreduced (gcds dominate the cost in large fields); every value read out is reduced
     var RLm = 1n << BigInt(TG_RLB), Rf = function (x) { var g = g2(x[0], x[1]) || 1n; return g === 1n ? x : [x[0] / g, x[1] / g]; };
     var Rn = function (n, d) { if (d === 0n) throw new Error("zero"); if (d < 0n) { n = -n; d = -d; } if (d < RLm) return [n, d]; var g = g2(n, d) || 1n; return [n / g, d / g]; };
@@ -9227,13 +9247,22 @@ function ellQuadSolve0(f, lo, hi, Qc, opt) {
     // the antiderivative: only the terms at the kept end (the rest is a constant)
     var antiItems = opt.keepEnd ? items.filter(function (it) { return it.end === (opt.keepEnd === "hi" ? 1 : 0) && !it.full; }) : null;
     // like terms (the same complete integral from both ends, a multiple of it): add their exact coefficients
-    if (ok && exactSol && exactSol.w) { var byT = {}, order = []; items.forEach(function (it) { if (!byT[it.t]) { byT[it.t] = { bi: it.bi, m: 0 }; order.push(it.t); } byT[it.t].m += it.mult; });
+    if (ok && exactSol && exactSol.w) { var byT = {}, order = []; items.forEach(function (it) { if (!byT[it.t]) { byT[it.t] = { bi: it.bi, m: 0, end: it.end, full: it.full }; order.push(it.t); } byT[it.t].m += it.mult; });
       var merged = []; order.forEach(function (tt) { var z = byT[tt]; if (!z.m) return; var wz = X.mul(exactSol.w[z.bi], X.n(z.m)), isR = basis[z.bi].mt.k === "R";
         var t1 = X.tex(wz), t2 = X.tex(X.div(wz, exactSol.sAC)), cv = (isR ? X.val(wz) * kap : X.val(wz) / kap);
         var tex0 = coTex(wz, isR, exactSol.sAC);
         var tex = tex0 !== null ? tex0 : isR ? (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + kT : (t2.length < t1.length ? (t2 === "1" ? "" : t2 === "-1" ? "-" : t2) + kT : (t1 === "1" ? "" : t1 === "-1" ? "-" : t1) + "\\frac{1}{" + kT + "}");
-        merged.push({ co: { tex: tex, e: cv }, t: tt }); });
+        merged.push({ co: { tex: tex, e: cv }, t: tt, bi: z.bi, end: z.end, full: z.full, mult: z.m }); });
       items = merged; }
+    // c·B(φ₁) − c·B(φ₀): written once, c·[B(φ)]_{φ₀}^{φ₁}
+    if (ok) { var usedI = {}, grp = [];
+      items.forEach(function (it, i) { if (usedI[i]) return; usedI[i] = true;
+        if (it.bi !== undefined && !it.full && it.end === 1 && it.mult === 1) for (var j = 0; j < items.length; j++) { var jt = items[j];
+          if (usedI[j] || jt.bi !== it.bi || jt.full || jt.end !== 0 || jt.mult !== -1) continue;
+          var tv = basis[it.bi].t("\\varphi"); if (!tv || tv.indexOf("\\varphi_{") >= 0) break;
+          usedI[j] = true; grp.push({ co: it.co, t: tv.length < 80 ? "\\left(" + it.t + "-" + jt.t.replace(/^-/, "") + "\\right)" : "\\left[" + tv + "\\right]_{\\varphi_{0}}^{\\varphi_{1}}" }); return; }
+        grp.push(it); });
+      items = grp; }
     if (ok && cstItems.length) { var CX = cstItems.reduce(function (a2, b2) { return X.add(a2, b2); }, X.n(0)); if (!X.isZ(CX)) { var ctx2 = coTex(CX, true, exactSol.sAC); items.push({ co: { tex: ctx2 !== null ? ctx2 : X.tex(CX) + kT, e: X.val(CX) * kap }, t: "" }); } }
     if (ok) radItems.forEach(function (it) { items.push(it); });
     // along the path itself: Π beyond its pole as a principal value; the R-terms (finite parts) from their closed form
@@ -9703,15 +9732,20 @@ var TG = (function () {
   var makeTower = function (rads) {
     var bg = function (x) { return BigInt(x); }, ab = function (x) { return x < 0n ? -x : x; };
     var qNum = function (n, d) { var L = Math.max((n < 0n ? -n : n).toString(16).length, d.toString(16).length) * 4; if (L < 1000) return Number(n) / Number(d); var sh = BigInt(L - 900); return Number(n >> sh) / Number(d >> sh); };
-    var g2 = function (a, b) { a = ab(a); b = ab(b); while (b) { var t = a % b; a = b; b = t; } return a; };
+    var g2 = TG_GCD;
     // fractions with denominators below 2^RLb are left unreduced (gcds dominate the cost in large fields); every value read out is reduced
     var RLm = 1n << BigInt(TG_RLB), Rf = function (x) { var g = g2(x[0], x[1]) || 1n; return g === 1n ? x : [x[0] / g, x[1] / g]; };
     var Rn = function (n, d) { if (d === 0n) throw new Error("zero"); if (d < 0n) { n = -n; d = -d; } if (d < RLm) return [n, d]; var g = g2(n, d) || 1n; return [n / g, d / g]; };
+    // x + y with different denominators (Henrici): g = gcd(d₁, d₂), d = d₁·(d₂/g), and only gcd(n, g) left to divide out —
+    // the large towers' denominators share most of their factors, so this keeps the numbers small without a full gcd
+    var addQ = function (x, y) { var d1 = x[1], d2 = y[1]; if (d1 * d2 < RLm) return [x[0] * d2 + y[0] * d1, d1 * d2];
+      var g = g2(d1, d2), e1 = d1 / g, e2 = d2 / g, n = x[0] * e2 + y[0] * e1; if (g === 1n) return [n, d1 * e2];
+      var h = g2(n, g) || 1n; return h === 1n ? [n, d1 * e2] : [n / h, (d1 / h) * e2]; };
     var L = rads.length, o = { L: L, rads: rads };
     // a level is √r (rads[k−1] an element: pairs {a, b}) or a general algebraic θ (rads[k−1] = { poly: [c₀ … c_{d−1}], gval, name }:
     // θ^d = −Σ cᵢθ^i; elements { g: [e₀ … e_{d−1}] })
     var G = function (k) { return k > 0 && rads[k - 1] && rads[k - 1].poly; }, dg = function (k) { return rads[k - 1].poly.length; };
-    var add = function (x, y, k) { if (G(k)) return { g: x.g.map(function (e, i) { return add(e, y.g[i], k - 1); }) }; return k === 0 ? (x[1] === y[1] ? (x[1] === 1n ? [x[0] + y[0], 1n] : Rn(x[0] + y[0], x[1])) : Rn(x[0] * y[1] + y[0] * x[1], x[1] * y[1])) : { a: add(x.a, y.a, k - 1), b: add(x.b, y.b, k - 1) }; };
+    var add = function (x, y, k) { if (G(k)) return { g: x.g.map(function (e, i) { return add(e, y.g[i], k - 1); }) }; return k === 0 ? (x[1] === y[1] ? [x[0] + y[0], x[1]] : addQ(x, y)) : { a: add(x.a, y.a, k - 1), b: add(x.b, y.b, k - 1) }; };
     var neg = function (x, k) { if (G(k)) return { g: x.g.map(function (e) { return neg(e, k - 1); }) }; return k === 0 ? [-x[0], x[1]] : { a: neg(x.a, k - 1), b: neg(x.b, k - 1) }; };
     var mul = function (x, y, k) { if (k === 0) { if (x[1] === 1n && y[1] === 1n) return [x[0] * y[0], 1n]; if (x[0] === 0n || y[0] === 0n) return [0n, 1n]; return Rn(x[0] * y[0], x[1] * y[1]); }
       if (G(k)) { var d = dg(k), pr = []; for (var i = 0; i < 2 * d - 1; i++) pr.push(zero(k - 1));
@@ -10754,6 +10788,32 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
     if (pts.every(function (pt) { return X.eq(pe(N, pt.v), X.mul(pt.y, pe(D, pt.v))); })) return { N: N, D: D, proved: pts.length > need(dn, dd) };
   }
   return null;
+}
+
+// repeated long radicals and moduli in a LaTeX answer named once: ρ₁ = √(…), ⁴√(…) = √ρ₁, m = … (exact; only the display)
+function texCompact(tex) {
+  if (!tex || tex.length < 1500) return tex;
+  var body = tex, defs = "", tail = "";
+  var q = body.indexOf(",\\quad "); if (q >= 0) { tail = body.slice(q); body = body.slice(0, q); }
+  var bal = function (s, i) { var d = 0; for (var k = i; k < s.length; k++) { var c = s[k]; if (c === "\\" ) { k++; continue; } if (c === "{") d++; else if (c === "}") { d--; if (d === 0) return k; } } return -1; };
+  var rads = function (s) { var out = {}, re = /\\sqrt(\[4\])?\{/g, m; while ((m = re.exec(s))) { var st = m.index + m[0].length - 1, en = bal(s, st); if (en < 0) continue; var b = s.slice(st + 1, en); (out[b] = out[b] || []).push(1); } return out; };
+  // a repeated modulus after \mid, named m everywhere it appears (Δ = √(1 − m sin²φ) included)
+  var mods = {}, re2 = /\\mid /g, mm, mdef = "";
+  while ((mm = re2.exec(body))) { var st2 = mm.index + 5, d = 0, k = st2; for (; k < body.length; k++) { if (body.startsWith("\\left", k)) { d++; k += 4; continue; } if (body.startsWith("\\right", k)) { if (d === 0) break; d--; k += 5; continue; } } var mb = body.slice(st2, k); mods[mb] = (mods[mb] || 0) + 1; }
+  var mk = Object.keys(mods).filter(function (b) { return mods[b] >= 2 && b.length >= 20; }).sort(function (a, b) { return b.length * mods[b] - a.length * mods[a]; })[0];
+  if (mk && !/(^|[^a-zA-Z])m([^a-zA-Z]|$)/.test((body + tail).replace(/\\[a-zA-Z]+/g, ""))) {
+    body = body.split("\\left(" + mk + "\\right)").join("m").split(mk).join("m"); tail = tail.split("\\left(" + mk + "\\right)").join("m").split(mk).join("m"); mdef = ",\\quad m=" + mk; }
+  var sym = /\\rho/.test(body + tail) ? "\\sigma" : "\\rho", nS = 0, guard = 0;
+  while (guard++ < 40) {
+    var R = rads(body + tail + mdef), best = null;
+    Object.keys(R).forEach(function (b) { var n = R[b].length; if (n < 2 || b.length < 30) return; if (!best || b.length < best.length) best = b; });
+    if (!best) break;
+    var nm = sym + "_{" + (++nS) + "}";
+    var rep = function (s) { return s.split("\\sqrt[4]{" + best + "}").join("\\sqrt{" + nm + "}").split("\\sqrt{" + best + "}").join(nm); };
+    body = rep(body); tail = rep(tail); mdef = rep(mdef); defs = rep(defs) + ",\\quad " + nm + "=\\sqrt{" + best + "}";
+  }
+  defs += mdef;
+  return body + defs + tail;
 }
 
   function dsymInline(node, scope, bank, depth) {
@@ -13785,6 +13845,49 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
     finally { EV.bank = null; EV.scope = null; }
   }
 
+  /* ---- exact integrands for the elliptic solvers (shared by the page and the background worker) ---- */
+  // the integrand f(tA) as exact field arithmetic (rationals, +, −, ×, ÷, integer and half-integer powers, √), or null
+  function ellFExactOf(fA, tA) {
+    var dep = function (q) { var d = false; q.traverse(function (z) { if (z.isSymbolNode && z.name === tA) d = true; }); return d; };
+    var comp = function (q) {
+      if (q.isParenthesisNode) return comp(q.content);
+      if (q.isConstantNode) { var v = Number(q.value); if (!isFinite(v)) throw new Error("const"); var fq = math.fraction(v); var n = fq.s * Number(fq.n), d = Number(fq.d); if (n / d !== v || Math.abs(n) > 9e15) throw new Error("const"); return function (Ar) { return Ar.c(n, d); }; }
+      if (q.isSymbolNode) { if (q.name === tA) return function (Ar, x) { return x; }; throw new Error("symbol"); }
+      if (q.isOperatorNode) {
+        var A0 = q.args.map(function (z) { return z; });
+        if (q.fn === "unaryMinus") { var g0 = comp(A0[0]); return function (Ar, x) { return Ar.neg(g0(Ar, x)); }; }
+        if (q.fn === "unaryPlus") return comp(A0[0]);
+        if (q.fn === "pow") { var ev2 = Number(math.evaluate(A0[1].toString())), k2 = Math.round(2 * ev2); if (dep(A0[1]) || !isFinite(ev2) || Math.abs(2 * ev2 - k2) > 1e-12) throw new Error("pow");
+          var gb = comp(A0[0]), cst = !dep(A0[0]); return k2 % 2 === 0 ? function (Ar, x) { return Ar.pow(gb(Ar, x), k2 / 2); } : function (Ar, x) { return Ar.pow(Ar.sqrt(gb(Ar, x), cst), k2); }; }
+        var gs = A0.map(comp), op = { add: "add", subtract: "sub", multiply: "mul", divide: "div" }[q.fn]; if (!op) throw new Error("op");
+        return function (Ar, x) { var r = gs[0](Ar, x); for (var i = 1; i < gs.length; i++) r = Ar[op](r, gs[i](Ar, x)); return r; };
+      }
+      if (q.isFunctionNode && q.fn && q.fn.name === "sqrt" && q.args.length === 1) { var ga = comp(q.args[0]), cs = !dep(q.args[0]); return function (Ar, x) { return Ar.sqrt(ga(Ar, x), cs); }; }
+      throw new Error("node");
+    };
+    try { return comp(math.parse(fA)); } catch (eC) { return null; }
+  }
+  // ∫ R(x, √P) dx with deg P = 3, 4 in the background worker: the same solvers, with lat/simp left as markers ⟅s⟆ that the
+  // page turns into LaTeX (DE lives on the page), and the exact proofs only (the proof kernel's fallback stays on the page)
+  // the value of a closed form, sharpened: a smooth integrand on a finite interval integrates to full double precision by
+  // composite Gauss–Legendre (Kahan-summed); used when 80 and 160 nodes agree to 1e-14 and the closed form's own value
+  // agrees to 1e-8 (the closed form is the proof; its floating-point evaluation can lose a few digits to cancellation)
+  function ellValPolish(f, a, b, v) {
+    if (!isFinite(a) || !isFinite(b) || !isFinite(v) || !(b > a)) return v;
+    var xs = [-0.9739065285171717, -0.8650633666889845, -0.6794095682990244, -0.4333953941292472, -0.1488743389816312, 0.1488743389816312, 0.4333953941292472, 0.6794095682990244, 0.8650633666889845, 0.9739065285171717], ws = [0.0666713443086881, 0.1494513491505806, 0.2190863625159820, 0.2692667193099963, 0.2955242247147529, 0.2955242247147529, 0.2692667193099963, 0.2190863625159820, 0.1494513491505806, 0.0666713443086881];
+    var G = function (n) { var s = 0, c = 0, h = (b - a) / n; for (var j = 0; j < n; j++) { var m0 = a + (j + 0.5) * h; for (var i = 0; i < 10; i++) { var fv = f(m0 + xs[i] * h / 2); if (!isFinite(fv)) return NaN; var y = ws[i] * fv - c, t = s + y; c = (t - s) - y; s = t; } } return s * h / 2; };
+    if (!isFinite(f(a)) || !isFinite(f(b))) return v;
+    var g1 = G(8), g2 = G(16);
+    return isFinite(g1) && isFinite(g2) && Math.abs(g1 - g2) <= 1e-14 * (1 + Math.abs(g2)) && Math.abs(g2 - v) <= 1e-8 * (1 + Math.abs(v)) ? g2 : v;
+  }
+  function ellexWork(p) {
+    var cf = math.compile(p.fA), fv = function (x) { var o = {}; o[p.tA] = x; try { var v = cf.evaluate(o); return typeof v === "number" ? v : (v && v.re !== undefined && Math.abs(v.im) < 1e-14 ? v.re : NaN); } catch (e) { return NaN; } };
+    var fx = ellFExactOf(p.fA, p.tA); if (!fx) return { none: true };
+    var opt = { lat: function (z) { return "\u2045" + z + "\u2046"; }, simp: function (z) { return z; }, aS: p.aS, bS: p.bS, fExact: fx };
+    var ra = algSqrtSolve(fv, p.fr.slice(0, p.dg + 1), p.lo, p.hi, opt) || (p.dg === 4 ? algQuartNoReal(fv, p.fr, p.lo, p.hi, opt) : null);
+    return ra ? { tex: ra.tex, val: ellValPolish(fv, p.lo, p.hi, ra.val), proved: !!ra.proved, note: ra.note || "" } : { none: true };
+  }
+
   /* ================= audio trace (sonification) ================= */
   // Plays a curve as a swept tone: pitch tracks y as x sweeps left to right across the current
   // view, so the shape of the graph can be heard, not just seen. Built as standalone top-level
@@ -13928,7 +14031,8 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
           ENV.sig = d.env.sig; ENV.mode = d.env.mode; ENV.scope = makeScope(d.env.mode);
         }
         var row = mk(d.row);
-        if (d.type === "curve") {
+        if (d.type === "ellex") res = ellexWork(d.xs);
+        else if (d.type === "curve") {
           var out = [], t0 = performance.now(), two = !!d.two, n = two ? d.xs.length / 2 : d.xs.length;
           for (var i = 0; i < n; i++) {
             var sc = Object.assign({}, ENV.scope);
@@ -14002,6 +14106,33 @@ function interpRat(X, pts, dnM, ddM, need, hint) {
   // single evaluation may run for seconds and a worker cannot be interrupted, so restart it
   function evwStale(j) {
     return S[j.mode].rows.indexOf(j.row) < 0 || !j.row._evwKey || j.row._evwKey[j.type] !== j.key;
+  }
+  // a worker of its own for the exact elliptic solver (ellexWork): jobs one at a time, never queued behind the plot and value
+  // jobs of the shared pool; a job whose row has changed meanwhile is dropped
+  var ELW = { w: null, q: [], cur: null, seq: 0, ok: null, t: null };
+  function elwRun(payload, live, onDone) {
+    if (ELW.ok === false || !window.Worker || !window.Blob) return false;
+    ELW.q.push({ p: payload, live: live, cb: onDone }); elwPump(); return ELW.ok !== false;
+  }
+  function elwFail() {
+    ELW.ok = false; if (ELW.w) { try { ELW.w.terminate(); } catch (e) { } } ELW.w = null; clearTimeout(ELW.t);
+    var all = (ELW.cur ? [ELW.cur] : []).concat(ELW.q); ELW.cur = null; ELW.q = [];
+    all.forEach(function (j) { try { j.cb({ error: true }); } catch (e) { } });
+  }
+  function elwPump() {
+    if (ELW.cur) return;
+    while (ELW.q.length && !ELW.q[0].live()) ELW.q.shift();
+    if (!ELW.q.length) return;
+    if (!ELW.w) {
+      var src = EVW.src || (EVW.src = evwSource()); if (!src) { elwFail(); return; }
+      try { if (!EVW.url) EVW.url = URL.createObjectURL(new Blob([src], { type: "text/javascript" })); ELW.w = new Worker(EVW.url); } catch (eW) { elwFail(); return; }
+      ELW.w.onerror = function () { elwFail(); };
+      ELW.w.onmessage = function (ev) { var j = ELW.cur; if (!j || !ev.data || ev.data.id !== j.id) return; clearTimeout(ELW.t); ELW.cur = null; ELW.ok = true;
+        try { if (j.live()) j.cb(ev.data.res); } catch (eC) { } elwPump(); };
+    }
+    var j = ELW.cur = ELW.q.shift(); j.id = ++ELW.seq;
+    try { ELW.w.postMessage({ id: j.id, type: "ellex", xs: j.p, row: { kind: "plot", s: "0", src: null, bank: null, err: false } }); } catch (eP) { elwFail(); return; }
+    ELW.t = setTimeout(function () { if (ELW.cur !== j) return; try { ELW.w.terminate(); } catch (e) { } ELW.w = null; ELW.cur = null; try { j.cb({ timeout: true }); } catch (e) { } elwPump(); }, 180000);
   }
   function evwBusy() { return EVW.queue.length > 0 || EVW.pool.some(function (p) { return !!p.job; }); }
   function evwReap() {
@@ -37871,26 +38002,28 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 } catch (e) { return false; }
               };
               // the integrand as exact field arithmetic (rationals, +, −, ×, ÷, integer and half-integer powers, √): for the exact proofs
-              var fExactA = (function () {
-                var dep = function (q) { var d = false; q.traverse(function (z) { if (z.isSymbolNode && z.name === tA) d = true; }); return d; };
-                var comp = function (q) {
-                  if (q.isParenthesisNode) return comp(q.content);
-                  if (q.isConstantNode) { var v = Number(q.value); if (!isFinite(v)) throw new Error("const"); var fq = math.fraction(v); var n = fq.s * Number(fq.n), d = Number(fq.d); if (n / d !== v || Math.abs(n) > 9e15) throw new Error("const"); return function (Ar) { return Ar.c(n, d); }; }
-                  if (q.isSymbolNode) { if (q.name === tA) return function (Ar, x) { return x; }; throw new Error("symbol"); }
-                  if (q.isOperatorNode) {
-                    var A0 = q.args.map(function (z) { return z; });
-                    if (q.fn === "unaryMinus") { var g0 = comp(A0[0]); return function (Ar, x) { return Ar.neg(g0(Ar, x)); }; }
-                    if (q.fn === "unaryPlus") return comp(A0[0]);
-                    if (q.fn === "pow") { var ev2 = Number(math.evaluate(A0[1].toString())), k2 = Math.round(2 * ev2); if (dep(A0[1]) || !isFinite(ev2) || Math.abs(2 * ev2 - k2) > 1e-12) throw new Error("pow");
-                      var gb = comp(A0[0]), cst = !dep(A0[0]); return k2 % 2 === 0 ? function (Ar, x) { return Ar.pow(gb(Ar, x), k2 / 2); } : function (Ar, x) { return Ar.pow(Ar.sqrt(gb(Ar, x), cst), k2); }; }
-                    var gs = A0.map(comp), op = { add: "add", subtract: "sub", multiply: "mul", divide: "div" }[q.fn]; if (!op) throw new Error("op");
-                    return function (Ar, x) { var r = gs[0](Ar, x); for (var i = 1; i < gs.length; i++) r = Ar[op](r, gs[i](Ar, x)); return r; };
+              var fExactA = ellFExactOf(fA, tA);
+              // deg 3, 4 with an exact integrand: solved in the background worker so the page stays responsive (the exact fields
+              // can take seconds); the numeric value shows meanwhile. A result the worker couldn't prove (the proof kernel's check
+              // is on the page) or a worker that can't run: solved here as before
+              if (fExactA && dg >= 3 && !row._ellSync) {
+                var sigE = row.s + "|" + (row.bank || []).join("|");
+                var liveE = function () { return S[mode].rows.indexOf(row) >= 0 && row.s + "|" + (row.bank || []).join("|") === sigE && !row.err; };
+                var stE = elwRun({ fA: fA, tA: tA, aS: prA[0], bS: prA[1], lo: loA, hi: hiA, fr: fr, dg: dg }, liveE, function (res) {
+                  if (S[mode].rows.indexOf(row) < 0 || row.s + "|" + (row.bank || []).join("|") !== sigE || row.err) return;
+                  if (res && res.tex && res.proved) {
+                    var fxT = function (t) { return String(t).replace(/\u2045([^\u2045\u2046]*)\u2046/g, function (m0, z) { try { return DE.lat(DE.simp(z)); } catch (eL) { try { return DE.lat(z); } catch (eL2) { return z; } } }); };
+                    var texE = texCompact(fxT(res.tex)); row.odeLatex = "=" + texE; row._ellExact = { tex: texE, proved: true, val: res.val };
+                    row.odeNote = fxT(res.note) + "; proved exactly (exact field arithmetic, and the integrand's form by the proof kernel)";
+                    try { syncRowUI(row, mode); } catch (eU) { } return;
                   }
-                  if (q.isFunctionNode && q.fn && q.fn.name === "sqrt" && q.args.length === 1) { var ga = comp(q.args[0]), cs = !dep(q.args[0]); return function (Ar, x) { return Ar.sqrt(ga(Ar, x), cs); }; }
-                  throw new Error("node");
-                };
-                try { return comp(math.parse(fA)); } catch (eC) { return null; }
-              })();
+                  if (res && (res.none || res.timeout)) return;   // no closed form (or too slow even in the background): the numeric value stands
+                  row._ellSync = true; row.odeLatex = null; row.odeNote = null;
+                  try { exactForm(row, mode); } catch (eF) { } finally { row._ellSync = false; }
+                  try { syncRowUI(row, mode); } catch (eU2) { }
+                });
+                if (stE) return true;
+              }
               var optA = { lat: DE.lat, simp: DE.simp, aS: prA[0], bS: prA[1], proveSub: proveSub, fExact: fExactA };
               // genus 0 (deg ≤ 2): rationalising substitution; deg 3, 4 with a real-root arc: Möbius → cos form; a quartic without real roots: even/odd split
               var ra = dg <= 2 ? algSqrt0(fvA, fr.slice(0, dg + 1), loA, hiA, optA) : (algSqrtSolve(fvA, fr.slice(0, dg + 1), loA, hiA, optA) || (dg === 4 ? algQuartNoReal(fvA, fr, loA, hiA, optA) : null));
@@ -37908,6 +38041,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 } catch (eP1) { ra.proved = false; }
               }
               if (!ra) return false;
+              if (dg >= 3) { ra.tex = texCompact(ra.tex); ra.val = ellValPolish(fvA, loA, hiA, ra.val); }
               row.odeLatex = "=" + ra.tex; row._ellExact = { tex: ra.tex, proved: !!ra.proved, val: ra.val };
               row.odeNote = ra.note + (ra.proved ? "; proved exactly (exact field arithmetic, and the integrand's form by the proof kernel)" : ""); return true;
             });
