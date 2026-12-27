@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.5</span>
     </div>
   </header>
 
@@ -1958,6 +1958,40 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     }
     return s;
   };
+  // is the token at this.i + k the start of a derivative: d/dx, dy/dx, ∂²f/∂x∂y ?
+  Pp.derivAt = function (k) {
+    var q = this.i + k, T = this.toks, g = function (j) { return T[j] || { t: "eof" }; };
+    if (g(q).t !== "frac" || g(q + 1).t !== "gopen" || g(q + 2).t !== "var" || !/^(d|partial)$/.test(g(q + 2).v)) return false;
+    var dp = 1, j = q + 2;
+    for (; j < T.length && dp; j++) { if (T[j].t === "gopen") dp++; else if (T[j].t === "gclose") dp--; }
+    return g(j).t === "gopen" && g(j + 1).t === "var" && g(j + 1).v === g(q + 2).v;
+  };
+  // what d/dx acts on: the whole product after it, as on paper (d/dx x² sin x, ∂/∂y sin x cos y) — or only the
+  // bracket when it is written in front of one, (…). A second derivative in the product starts its own factor
+  Pp.derivBody = function (stops, implicitOnly) {   // implicitOnly: ∇f · v is (∇f) · v, ∇x²y is ∇(x²y)
+    var i0 = this.i, t0 = this.peek(), end = -1;
+    if (t0.t === "open") {
+      for (var dp = 0, j = i0; j < this.toks.length; j++) { var tj = this.toks[j].t; if (tj === "open" || tj === "gopen") dp++; else if (tj === "close" || tj === "gclose") { dp--; if (!dp) { end = j + 1; break; } } }
+    }
+    var s = this.factor(stops);
+    if (end >= 0 && this.i === end) return s;
+    for (;;) {
+      if (this.stopAt(stops)) break;
+      var tk = this.peek();
+      if (implicitOnly && (tk.t === "op" || tk.t === "vopen")) break;
+      if (tk.t === "op" && (tk.v === "*" || tk.v === "/")) {
+        if (this.derivAt(1)) break;
+        this.i++; s += tk.v + this.factor(stops); continue;
+      }
+      if (tk.t === "op" && tk.v === "\u00D7") {
+        if (this.derivAt(1)) break;
+        this.i++; s = "vtimes(" + s + "," + this.factor(stops) + ")"; continue;
+      }
+      if (this.startsFactor(tk) && !this.derivAt(0)) { s += "*" + this.factor(stops); continue; }
+      break;
+    }
+    return s;
+  };
   Pp.startsFactor = function (tk) {
     if (tk.t === "opname" && tk === this.peek() && this.peekLogic()) return false;   // "x > 0 and x < 1": not 0·and(…)
     switch (tk.t) {
@@ -2402,7 +2436,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
                 if (mixedVars.length > 1) throw err("Write mixed partials of a named function as nested \u2202/\u2202x \u2202/\u2202y instead");
                 body = "apd(" + wName + ",((" + mixedVars[0] + ")))";
                 this.vars.add(wName); this.vars.add(mixedVars[0]); this.hasCall = true;
-              } else body = this.factor(stops);
+              } else body = this.derivBody(stops);
               var cur = body;
               for (var qd = 0; qd < steps.length; qd++) {
                 var bi = this.bank.length;
@@ -2872,7 +2906,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     var iv = this.cfg && this.cfg.indep ? this.cfg.indep : ["x"];
     if (iv[0] === "z" && iv.length === 1)
       throw err("On the complex tab the derivative is just d/dz");
-    var body = this.factor(stops);
+    var tV = this.peek(), body = (op === "grad" || op === "lap") && (tV.t !== "var" || /^[xyz]$/.test(tV.v)) ? this.derivBody(stops, true) : this.factor(stops);
     // on the 2D graph, ∇f and ∇²f of something in x and y are the gradient field / Laplacian, not d/dx:
     // a bare name (∇f, ∇F) means the function at (x, y)
     var bare2 = /^\(?([A-Za-z_][A-Za-z0-9_]*)\)?$/.exec(body);
@@ -15335,7 +15369,9 @@ function texCompact(tex) {
       if (/^\s*(\\left)?\s*\(/.test(next) || /^\s*('|\\prime|\^\s*\{?\s*(\\prime|'|\\left\(|\())/.test(next)) continue;   // C(2), C′, C^{(3)}
       if (/^\s*_/.test(next)) continue;
       if (!sl) sl = sliderNames(mode, row);
-      parts[i] = "\\left(" + p + "\\left(" + F[k].params.map(function (q) { return nameToLatex(q); }).join(",") + "\\right)\\right)";
+      var callW = p + "\\left(" + F[k].params.map(function (q) { return nameToLatex(q); }).join(",") + "\\right)";
+      // right after d/dx no extra bracket: d/dx gh is the derivative of the product, not of g alone
+      parts[i] = /\\frac\{\s*(?:d|\\partial)\s*(?:\^\{?\d\}?)?\s*\}\{(?:\s*(?:d|\\partial)\s*[A-Za-z]\s*(?:\^\{?\d\}?)?)+\s*\}\s*$/.test(parts.slice(0, i).join("")) && !/^\s*[\^_!]/.test(next) ? callW : "\\left(" + callW + "\\right)";
       if (used.indexOf(k) < 0) used.push(k);
     }
     if (!used.length) return null;
@@ -15583,6 +15619,15 @@ function texCompact(tex) {
       return inner + "|_{" + sub + "}";
     });
     var out = "", i = 0, s = L;
+    // does the product go on at k (f(x)·g(x), f(x) sin x)? Not at a differential, a derivative, a bar or the end of the term
+    var moreProd = function (k) {
+      var r = s.slice(k).replace(/^(?:\s|\\[,;:! ])*(?:(?:\\cdot(?![a-z])|\\times(?![a-z])|\/|\*)(?:\s|\\[,;:! ])*)?/, "");
+      if (/\\int|\\iint|\\oint/.test(s.slice(0, k)) && /^(?:d|\\mathrm\{d\})\s*(?:[A-Za-z]|\\[a-z]+)/.test(r)) return false;
+      if (/^\\frac\{\s*(?:d|\\partial|\\mathrm\{d\})(?![a-z])/.test(r) && /^\\frac\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\{\s*(?:d|\\partial|\\mathrm\{d\})/.test(r)) return false;
+      if (/^\\left\s*[(|]/.test(r) || /^[A-Za-z0-9(]/.test(r)) return true;
+      var c = /^\\([A-Za-z]+)/.exec(r);
+      return !!c && !/^(?:right|le|leq|ge|geq|ne|neq|lt|gt|to|quad|qquad|text|approx|sim|pm|mp|cap|cup|land|lor|wedge|vee|mid|vert|begin|end|partial|bigg?|Bigg?|left|cdot|times|div|in|dots|ldots|cdots)$/.test(c[1]);
+    };
     var emitP = function (fn, end) { barAt = { end: end, skip: 0 }; var t = fn(); out += t; var r = end + barAt.skip; barAt = null; return r; };
     while (i < s.length) {
       var rest = s.slice(i), m, n, a, ge, ge2;
@@ -15604,8 +15649,9 @@ function texCompact(tex) {
           } else {   // operator d/dx followed by f, or by [ … ]
             var j = ge2 + 1; while (s[j] === " ") j++;
             n = nameAt(s, j);
-            if (n) { a = readArgs(s, j + n.length); var sp2 = specOf(n, vars); if (sp2 && paramArgs(n, a ? a.inner : null)) { i = emitP(function () { return pdv(n, sp2, a ? a.inner : null); }, a ? a.end : j + n.length); continue; } }
+            if (n) { a = readArgs(s, j + n.length); var sp2 = specOf(n, vars); if (sp2 && paramArgs(n, a ? a.inner : null) && !moreProd(a ? a.end : j + n.length)) { i = emitP(function () { return pdv(n, sp2, a ? a.inner : null); }, a ? a.end : j + n.length); continue; } }
             if (s.substr(j, 6) === "\\left[") { var kk = s.indexOf("\\right]", j); if (kk > 0) { out += s.slice(i, j) + "\\left(" + s.slice(j + 6, kk) + "\\right)"; i = kk + 7; continue; } }
+            out += s.slice(i, ge2 + 1); i = ge2 + 1; continue;   // the operator as it is: the y of ∂/∂y is not a curve y = … of another row
           }
         }
       }
@@ -16916,7 +16962,7 @@ function texCompact(tex) {
       if (spIC) row.odeIC = spIC.ics;
       var latC = paperNormalize(spIC ? spIC.ode : (row.latex || ""));
       if (mode === "cart") latC = odePrimeNormalize(latC, mode, row);
-      if (mode === "cart" && spIC !== undefined && deLooksODE(latC)) latC = odeImplicitMul(latC, mode);
+      if (mode === "cart" && spIC !== undefined && deLooksODE(latC) && !derivOnly(latC)) latC = odeImplicitMul(latC, mode);
       var evalBar = mode === "cart" ? evalBarParts(latC) : null;
       var mComp = /^\s*([A-Za-z](?:_\{?[A-Za-z0-9]+\}?)?)\s*=\s*([A-Za-z])\s*\\circ\s*([A-Za-z])\s*$/.exec(latC || "");
       if (mComp && mode === "cart") latC = mComp[1] + "\\left(x\\right)=" + mComp[2] + "\\left(" + mComp[3] + "\\left(x\\right)\\right)";
@@ -24713,6 +24759,14 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     for (var i = 0; i < l.length; i++) { var c = l[i]; if (c === "{" || c === "(") depth++; else if (c === "}" || c === ")") depth--; else if (c === "=" && depth === 0) { if (at >= 0) return null; at = i; } }
     var lhs = at >= 0 ? l.slice(0, at) : l, rhs = at >= 0 ? l.slice(at + 1) : "0";
     var A = Conv.exprOf(lhs), B = Conv.exprOf(rhs);
+    // d/dx of a formula in the equation (y′ = d/dx x sin x): worked out first
+    [A, B].forEach(function (Z) {
+      if (!Z.bank || !Z.bank.length || Z.bank.some(function (q) { return /\b(nint|nintMC|nsum|nprod|nlim|nlim2|ndiffn|ap|pdv|prd)\(/.test(q) || new RegExp("\\b" + dep + "(d\\d)?\\b").test(q); })) return;
+      try {
+        var out = function (e) { return math.parse(e).transform(function g(q) { return q.isFunctionNode && q.fn && q.fn.name === "nderiv" ? new math.ParenthesisNode(math.parse(String(DE.derivSp(out(Z.bank[+q.args[0].value]), q.args[1].value)))) : q; }).toString(); };
+        var r = out(Z.s); if (!/\b(nderiv|nint|nsum|nprod|nlim)\(|NaN|undefined|null/.test(r)) { Z.s = r; Z.bank = []; }
+      } catch (eDv) { }
+    });
     if ((A.bank && A.bank.length) || (B.bank && B.bank.length)) return null;
     var E = "(" + A.s + ")-(" + B.s + ")";
     // the unknown before a bracket: P(t) is its value, anything else (P(1 − P/K), mP(…)) a product
@@ -24813,6 +24867,13 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       }
       return pre + L + "\\cdot ";
     });
+  }
+  // d/dx (…) of an expression, or a function defined with one (q(x) = d/dx x sin x): not an equation for an unknown
+  function derivOnly(l) {
+    if (/'|\\prime|\\dot|\\ddot/.test(l || "") || /\\frac\{\s*(?:d|\\mathrm\{d\})(?:\s*\^\s*(?:\{\d+\}|\d))?\s*[^}\s^]/.test(l || "")) return false;
+    if (!/[=<>]|\\(?:le|ge|lt|gt|leq|geq)(?![a-z])/.test(l || "")) return true;
+    var m = /^\s*([A-Za-z])\s*\\left\(\s*[A-Za-z]\s*\\right\)\s*=([^=<>]*)$/.exec(l || "");
+    return !!m && m[2].replace(/\\operatorname\{[^{}]*\}|\\[A-Za-z]+/g, " ").indexOf(m[1]) < 0;
   }
   function deLooksODE(l) { return /\\frac\{d|'|\\prime/.test(l || ""); }
   // a number the solver found numerically, recognised as (p/q)·√k (k square-free ≤ 50, q ≤ 200), so 0.7071… shows as √2/2
@@ -37454,6 +37515,13 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     }
     if (!((row.kind === "plot" && (row.sub === "explicit" || row.sub === "value" || (row.sub === "integral" && /^\(*nint\(/.test(row.s)))) || (row.kind === "def" && row.def && row.def.params && row.def.params.length === 1))) return;
     var all = row.s + "|" + (row.bank || []).join("|");
+    if (/nderiv\(/.test(all) && /\bap\(/.test(all) && !/\b(nint|nsum|nprod|nlim|nlim2)\(/.test(all)) {   // d/dx g(x)h(x) with g, h from other rows: their formulas written in first
+      try {
+        var vG = vecSym(row.s, mode, row);
+        if (vG && vG.s && !/\b(ap|prd|pdv|nderiv)\(|\d\.\d{6,}/.test(vG.s) && DE.lat(vG.s).length < 600) { row.odeLatex = "=" + DE.lat(vG.s); row.odeNote = "exact"; }
+      } catch (eVG) { }
+      return;
+    }
     if (/^ntaylor\(/.test(row.s)) { try { taylorExact(row, mode); } catch (eT) { } return; }
     if (!/nderiv\(|nint\(|prd\(|casSimplify\(|casExpand\(|casFactor\(|casApart\(|mdet\(\(*mmat\(|mtrace\(\(*mmat\(/.test(all)) return;
     var defs = {};
