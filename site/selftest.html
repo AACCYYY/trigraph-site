@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 19.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 20.0</span>
     </div>
   </header>
 
@@ -16177,28 +16177,47 @@ function texCompact(tex) {
     // √s in Q[c]/(g) for any degree: at each complex root cᵢ of g take ±√s(cᵢ), interpolate u(c) of degree < deg g, read its
     // coefficients as rationals (continued fractions) and keep the sign pattern whose u satisfies u² ≡ s (mod g) exactly
     var nfSqrtN = function (g, s) {
-      var n = C.p1deg(g); if (n < 1 || n > 8) return null;
-      var gf = C.p1monic(g).map(C.qnum), cx = function (re, im) { return [re, im]; }, mul = function (a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]; },
-        add = function (a, b) { return [a[0] + b[0], a[1] + b[1]]; }, sub = function (a, b) { return [a[0] - b[0], a[1] - b[1]]; },
-        div = function (a, b) { var d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
-      var ev = function (P, z) { var r = [0, 0]; for (var i = P.length - 1; i >= 0; i--) r = add(mul(r, z), [P[i], 0]); return r; };
-      // Durand–Kerner roots of g
-      var z = []; for (var i = 0; i < n; i++) z.push([Math.cos(2 * Math.PI * i / n + 0.4) * 1.3, Math.sin(2 * Math.PI * i / n + 0.4) * 1.3]);
-      for (var it = 0; it < 500; it++) { var mx = 0; for (var i2 = 0; i2 < n; i2++) { var den = [1, 0]; for (var j = 0; j < n; j++) if (j !== i2) den = mul(den, sub(z[i2], z[j])); var dz = div(ev(gf, z[i2]), den); z[i2] = sub(z[i2], dz); mx = Math.max(mx, Math.hypot(dz[0], dz[1])); } if (mx < 1e-15) break; }
-      var sf = s.map(C.qnum), w = z.map(function (zi) { var v = ev(sf, zi), r = Math.hypot(v[0], v[1]), th = Math.atan2(v[1], v[0]); return [Math.sqrt(r) * Math.cos(th / 2), Math.sqrt(r) * Math.sin(th / 2)]; });
-      var rat = function (x) { if (!isFinite(x)) return null; var sg = x < 0 ? -1n : 1n, a = Math.abs(x), h0 = 0n, h1 = 1n, k0 = 1n, k1 = 0n;
-        for (var t = 0; t < 40; t++) { var fl = Math.floor(a), A = BigInt(fl), h2 = A * h1 + h0, k2 = A * k1 + k0; h0 = h1; h1 = h2; k0 = k1; k1 = k2; if (Math.abs(Number(h1) / Number(k1) - Math.abs(x)) < 1e-11 * (1 + Math.abs(x))) return Q(sg * h1, k1); var fr = a - fl; if (fr < 1e-15) break; a = 1 / fr; if (k1 > 10n ** 12n) break; }
-        return Math.abs(Number(h1) / Number(k1) - Math.abs(x)) < 1e-9 * (1 + Math.abs(x)) ? Q(sg * h1, k1) : null; };
-      var gq = C.p1monic(g);
-      for (var mask = 0; mask < (1 << (n - 1)); mask++) {
-        var vals = w.map(function (v, i) { return (i > 0 && (mask >> (i - 1)) & 1) ? [-v[0], -v[1]] : v; });
-        // Lagrange interpolation: u(c) = Σ vᵢ Π_{j≠i} (c − c_j)/(cᵢ − c_j), coefficients as complex numbers
-        var co = []; for (var t2 = 0; t2 < n; t2++) co.push([0, 0]);
-        for (var i3 = 0; i3 < n; i3++) { var basis = [[1, 0]], dn = [1, 0];
-          for (var j3 = 0; j3 < n; j3++) { if (j3 === i3) continue; var nb = []; for (var t3 = 0; t3 <= basis.length; t3++) nb.push([0, 0]);
-            for (var t4 = 0; t4 < basis.length; t4++) { nb[t4 + 1] = add(nb[t4 + 1], basis[t4]); nb[t4] = sub(nb[t4], mul(basis[t4], z[j3])); } basis = nb; dn = mul(dn, sub(z[i3], z[j3])); }
-          var f = div(vals[i3], dn); for (var t5 = 0; t5 < n; t5++) co[t5] = add(co[t5], mul(basis[t5], f)); }
-        if (co.some(function (c) { return Math.abs(c[1]) > 1e-7 * (1 + Math.abs(c[0])); })) continue;
+      var n = C.p1deg(g); if (n < 1 || n > 24) return null;
+      // fixed-point complex arithmetic with 2^−320 resolution (BigInt): roots by Durand–Kerner in doubles, then Newton in high precision
+      var B = 320n, ONE = 1n << B, fx = function (x) { return BigInt(Math.round(x * 4503599627370496)) << (B - 52n); };
+      var cA = function (a, b) { return [a[0] + b[0], a[1] + b[1]]; }, cS = function (a, b) { return [a[0] - b[0], a[1] - b[1]]; };
+      var cM = function (a, b) { return [(a[0] * b[0] - a[1] * b[1]) >> B, (a[0] * b[1] + a[1] * b[0]) >> B]; };
+      var cD = function (a, b) { var d = (b[0] * b[0] + b[1] * b[1]) >> B; if (d === 0n) return null; return [((a[0] * b[0] + a[1] * b[1]) << B) / (d << B >> B) >> B, ((a[1] * b[0] - a[0] * b[1]) << B) / d >> B]; };
+      var qF = function (q) { return (q[0] << B) / q[1]; }, isq = function (v) { if (v <= 0n) return 0n; var x = BigInt(Math.floor(Math.sqrt(Number(v)))); if (x === 0n) x = 1n; for (var t = 0; t < 400; t++) { var y = (x + v / x) >> 1n; if (y >= x && t > 3) break; x = y; } while (x * x > v) x--; while ((x + 1n) * (x + 1n) <= v) x++; return x; };
+      var rsq = function (v) { return isq(v << B); };   // √ of a fixed-point real
+      var csq = function (a) { var m = rsq((a[0] * a[0] + a[1] * a[1]) >> B), re = rsq((m + a[0]) >> 1n), im = rsq((m - a[0]) >> 1n); return [re, a[1] < 0n ? -im : im]; };
+      var gm = C.p1monic(g), gF = gm.map(qF), gD = []; for (var i0 = 1; i0 < gm.length; i0++) gD.push(qF(C.qmul(gm[i0], Q(BigInt(i0)))));
+      var ev = function (P, z) { var r = [0n, 0n]; for (var i = P.length - 1; i >= 0; i--) r = cA(cM(r, z), [P[i], 0n]); return r; };
+      // double-precision start
+      var gf = gm.map(C.qnum), z = []; for (var i = 0; i < n; i++) z.push([Math.cos(2 * Math.PI * i / n + 0.4) * 1.3, Math.sin(2 * Math.PI * i / n + 0.4) * 1.3]);
+      var m2 = function (a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]; }, d2 = function (a, b) { var d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+      var e2 = function (P, w) { var r = [0, 0]; for (var i = P.length - 1; i >= 0; i--) { r = m2(r, w); r[0] += P[i]; } return r; };
+      for (var it = 0; it < 2000; it++) { var mx = 0; for (var i2 = 0; i2 < n; i2++) { var den = [1, 0]; for (var j = 0; j < n; j++) if (j !== i2) den = m2(den, [z[i2][0] - z[j][0], z[i2][1] - z[j][1]]); var dz = d2(e2(gf, z[i2]), den); z[i2] = [z[i2][0] - dz[0], z[i2][1] - dz[1]]; mx = Math.max(mx, Math.hypot(dz[0], dz[1])); } if (mx < 1e-14) break; }
+      var Z = z.map(function (w) { var r = [fx(w[0]), fx(w[1])]; for (var t = 0; t < 12; t++) { var q = cD(ev(gF, r), ev(gD, r)); if (!q) return null; r = cS(r, q); } return r; });
+      if (Z.some(function (r) { return !r; })) return null;
+      var sF = s.map(qF), W = Z.map(function (r) { return csq(ev(sF, r)); });
+      // rational from a fixed-point real: continued fraction, denominators up to 2^120, error below 2^−200
+      var rat = function (v) { var sg = v < 0n ? -1n : 1n, a = v < 0n ? -v : v, h0 = 0n, h1 = 1n, k0 = 1n, k1 = 0n, num = a, dnm = ONE;
+        for (var t = 0; t < 300; t++) { var A = num / dnm, h2 = A * h1 + h0, k2 = A * k1 + k0; h0 = h1; h1 = h2; k0 = k1; k1 = k2;
+          var err = h1 * ONE - a * k1; if (err < 0n) err = -err; if (err * (1n << 200n) <= k1 * ONE) return Q(sg * h1, k1);
+          var rm = num - A * dnm; if (rm === 0n) return Q(sg * h1, k1); num = dnm; dnm = rm; if (k1 > (1n << 120n)) return null; }
+        return null; };
+      var used = Z.map(function () { return false; }), groups = [], tiny = ONE >> 150n;
+      for (var i6 = 0; i6 < n; i6++) { if (used[i6]) continue; used[i6] = true;
+        if ((Z[i6][1] < 0n ? -Z[i6][1] : Z[i6][1]) < tiny) { groups.push([i6]); continue; }
+        var best = -1, bd = null; for (var j6 = 0; j6 < n; j6++) if (!used[j6]) { var dd = (Z[j6][0] - Z[i6][0]) ** 2n + (Z[j6][1] + Z[i6][1]) ** 2n; if (bd === null || dd < bd) { bd = dd; best = j6; } }
+        if (best < 0) return null; used[best] = true; groups.push([i6, best]); }
+      if (groups.length > 16) return null;
+      var gq = C.p1monic(g), Lb = [];   // Lagrange basis polynomials Lᵢ (coefficients), computed once
+      for (var i3 = 0; i3 < n; i3++) { var basis = [[ONE, 0n]], dn = [ONE, 0n];
+        for (var j3 = 0; j3 < n; j3++) { if (j3 === i3) continue; var nb = []; for (var t3 = 0; t3 <= basis.length; t3++) nb.push([0n, 0n]);
+          for (var t4 = 0; t4 < basis.length; t4++) { nb[t4 + 1] = cA(nb[t4 + 1], basis[t4]); nb[t4] = cS(nb[t4], cM(basis[t4], Z[j3])); } basis = nb; dn = cM(dn, cS(Z[i3], Z[j3])); }
+        var inv = cD([ONE, 0n], dn); if (!inv) return null; Lb.push(basis.map(function (b) { return cM(b, inv); })); }
+      // each group's contribution to the coefficients, for both signs: u = Σ_groups ±(vᵢLᵢ + v̄ᵢL̄ᵢ)
+      var gc = groups.map(function (gr) { var o = []; for (var t = 0; t < n; t++) { var c = cM(W[gr[0]], Lb[gr[0]][t]); if (gr.length === 2) c = cA(c, cM([W[gr[0]][0], -W[gr[0]][1]], Lb[gr[1]][t])); o.push(c); } return o; });
+      for (var mask = 0; mask < (1 << (groups.length - 1)); mask++) {
+        var co = []; for (var t2 = 0; t2 < n; t2++) { var acc = [0n, 0n]; for (var gi = 0; gi < groups.length; gi++) { var c2 = gc[gi][t2]; acc = gi > 0 && (mask >> (gi - 1)) & 1 ? cS(acc, c2) : cA(acc, c2); } co.push(acc); }
+        if (co.some(function (c) { var im = c[1] < 0n ? -c[1] : c[1], re = c[0] < 0n ? -c[0] : c[0]; return im > (ONE >> 100n) + (re >> 100n); })) continue;
         var U = co.map(function (c) { return rat(c[0]); }); if (U.some(function (q) { return !q; })) continue;
         U = C.p1t(U); if (!U.length) continue;
         if (!C.p1t(C.p1sub(C.p1t(C.p1dm(C.p1mul(U, U), gq).r), C.p1t(C.p1dm(s, gq).r))).length) return U;   // exact check
@@ -16289,13 +16308,14 @@ function texCompact(tex) {
       }
       tries.sort(function (A, B) { return A.d - B.d; });
       for (var ti = 0; ti < tries.length; ti++) { var T = tries[ti], dg = T.d, om2 = T.om;
-        var coefR = C.r1sub(C.r1add(deriv(om2), C.r1mul(om2, om2)), r), cols = [];
-        for (var j = 0; j <= dg; j++) { // L(x^j) = j(j−1)x^{j−2} + 2ω j x^{j−1} + coefR x^j
-          var xj = function (e) { if (e < 0) return C.R0; var p = []; for (var z = 0; z < e; z++) p.push(q0); p.push(q1); return C.r1(p, [q1]); };
-          cols.push(C.r1add(C.r1add(C.r1mul(C.r1q(Q(BigInt(j * (j - 1)))), xj(j - 2)), C.r1mul(C.r1mul(C.r1q(Q(BigInt(2 * j))), om2), xj(j - 1))), C.r1mul(coefR, xj(j)))); }
-        // common denominator, then coefficient equations
-        var Lc = [q1]; cols.forEach(function (cR) { var g = C.p1gcd(Lc, cR.d); Lc = C.p1dm(C.p1mul(Lc, cR.d), g).q; });
-        var polys = cols.map(function (cR) { return C.p1mul(cR.n, C.p1dm(Lc, cR.d).q); }), deg = 0; polys.forEach(function (p) { deg = Math.max(deg, p.length); });
+        // polynomial form (no gcds): with ω = A/B and r = N/D, B²D·L(xʲ) = j(j−1)xʲ⁻²B²D + 2j xʲ⁻¹ABD + xʲ[(A′B − AB′ + A²)D − NB²]
+        var dpl = function (p) { var o = []; for (var i9 = 1; i9 < p.length; i9++) o.push(C.qmul(p[i9], Q(BigInt(i9)))); return C.p1t(o); };
+        var Aw = C.p1t(om2.n), Bw = C.p1t(om2.d), Nr = C.p1t(r.n), Dr = C.p1t(r.d), BB = C.p1mul(Bw, Bw), BBD = C.p1mul(BB, Dr), ABD = C.p1mul(C.p1mul(Aw, Bw), Dr);
+        var Wp = C.p1sub(C.p1mul(C.p1add(C.p1sub(C.p1mul(dpl(Aw), Bw), C.p1mul(Aw, dpl(Bw))), C.p1mul(Aw, Aw)), Dr), C.p1mul(Nr, BB));
+        var xp = function (e9) { var o = []; for (var z = 0; z < e9; z++) o.push(q0); o.push(q1); return o; };
+        var polys = [], deg = 0;
+        for (var j = 0; j <= dg; j++) { var pj = C.p1mul(xp(j), Wp); if (j >= 1) pj = C.p1add(pj, C.p1scale(C.p1mul(xp(j - 1), ABD), Q(BigInt(2 * j)))); if (j >= 2) pj = C.p1add(pj, C.p1scale(C.p1mul(xp(j - 2), BBD), Q(BigInt(j * (j - 1))))); pj = C.p1t(pj); polys.push(pj); deg = Math.max(deg, pj.length); }
+        var cols = polys;
         var M = []; for (var e = 0; e < deg; e++) M.push(polys.map(function (p) { return C.r1q(e < p.length ? p[e] : q0); }));
         var ns = M.length ? C.nullspace(M, dg + 1) : [cols.map(function () { return C.R1; })];
         if (!ns.length) continue;
