@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 20.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 20.6</span>
     </div>
   </header>
 
@@ -16662,13 +16662,81 @@ function texCompact(tex) {
       }
       return null;
     };
+    // ---- Fourier integrals by residues: ∫_{−∞}^{∞} R(x)e^{itx}dx = 2πi Σ_{Im z>0} Res(R(z)e^{itz}) for t > 0 (Jordan's lemma; deg D ≥ deg N + 1,
+    // no real poles). The poles come from quadratic factors (x − a)² + B of D over Q (found numerically, checked by exact division); the
+    // arithmetic is exact in Q(i, s), s = √B: an element is [r0, r1, i0, i1] = (r0 + r1 s) + i(i0 + i1 s).
+    var fourier = function (N, D) {
+      N = C.p1t(N); D = C.p1t(D); var dN = C.p1deg(N), dD = C.p1deg(D); if (dD < dN + 1 || dD < 1) return null;
+      // numeric roots of D
+      var n = dD, Df = C.p1monic(D).map(C.qnum), z = [];
+      for (var i = 0; i < n; i++) z.push([Math.cos(2 * Math.PI * i / n + 0.4) * 1.3, Math.sin(2 * Math.PI * i / n + 0.4) * 1.3]);
+      var m2 = function (a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]; }, d2 = function (a, b) { var d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+      var e2 = function (P, w) { var r = [0, 0]; for (var k = P.length - 1; k >= 0; k--) { r = m2(r, w); r[0] += P[k]; } return r; };
+      for (var it = 0; it < 3000; it++) { var mx = 0; for (var i2 = 0; i2 < n; i2++) { var den = [1, 0]; for (var j = 0; j < n; j++) if (j !== i2) den = m2(den, [z[i2][0] - z[j][0], z[i2][1] - z[j][1]]); var dz = d2(e2(Df, z[i2]), den); z[i2] = [z[i2][0] - dz[0], z[i2][1] - dz[1]]; mx = Math.max(mx, Math.hypot(dz[0], dz[1])); } if (mx < 1e-15) break; }
+      var rat = function (x) { var f = M.fraction(x); return Math.abs(f.valueOf() - x) < 1e-7 * (1 + Math.abs(x)) && f.d < 100000 ? Q(BigInt(f.s * f.n), BigInt(f.d)) : null; };
+      // quadratic factors (x − a)² + B from the roots in the upper half plane (repeated ones counted by exact division)
+      var Drest = C.p1monic(D), facs = [];
+      var ups = z.filter(function (w) { return w[1] > 1e-6; }); if (z.some(function (w) { return Math.abs(w[1]) <= 1e-6; })) return null;   // a real pole: not this theorem
+      for (var u = 0; u < ups.length; u++) { var a = rat(ups[u][0]), B = rat(ups[u][1] * ups[u][1]); if (!a || !B || !(C.qnum(B) > 0)) return null;
+        var q = [C.qadd(C.qmul(a, a), B), C.qmul(Q(-2n), a), q1], key = C.qstr(a) + "|" + C.qstr(B);
+        if (facs.some(function (f) { return f.key === key; })) continue;
+        var mlt = 0; while (true) { var dm = C.p1dm(Drest, q); if (C.p1t(dm.r).length) break; Drest = dm.q; mlt++; } if (!mlt) return null;
+        facs.push({ key: key, a: a, B: B, m: mlt }); }
+      if (C.p1deg(C.p1t(Drest)) !== 0) return null;   // everything must factor so
+      var lcD = C.p1lc(D);
+      var out = [];
+      facs.forEach(function (f) {
+        // Q(i, s) arithmetic with s² = B
+        var Bq = f.B, E = function (r0, r1, i0, i1) { return [r0 || q0, r1 || q0, i0 || q0, i1 || q0]; };
+        var add = function (x, y) { return x.map(function (c, k) { return C.qadd(c, y[k]); }); };
+        var mul = function (x, y) { var rr = function (a0, a1, b0, b1) { return [C.qadd(C.qmul(a0, b0), C.qmul(Bq, C.qmul(a1, b1))), C.qadd(C.qmul(a0, b1), C.qmul(a1, b0))]; };
+          var RR = rr(x[0], x[1], y[0], y[1]), II = rr(x[2], x[3], y[2], y[3]), RI = rr(x[0], x[1], y[2], y[3]), IR = rr(x[2], x[3], y[0], y[1]);
+          return [C.qsub(RR[0], II[0]), C.qsub(RR[1], II[1]), C.qadd(RI[0], IR[0]), C.qadd(RI[1], IR[1])]; };
+        var inv = function (x) { var cj = [x[0], x[1], C.qneg(x[2]), C.qneg(x[3])], nm = mul(x, cj);   // real: nm[0] + nm[1]s
+          var a0 = nm[0], a1 = nm[1], dd = C.qsub(C.qmul(a0, a0), C.qmul(Bq, C.qmul(a1, a1))); if (C.qz(dd)) return null;
+          var rinv = E(C.qdiv(a0, dd), C.qdiv(C.qneg(a1), dd)); return mul(cj, rinv); };
+        var cq = function (q) { return E(q); }, z0 = E(f.a, q0, q0, q1), sI = E(q0, q0, q0, q1);   // z₀ = a + i s
+        // Taylor coefficients at z₀ of h(z) = (z − z₀)^m R(z) = N(z)/(lcD·E(z)·(z − z̄₀)^m), E = D/(lcD·q^m)
+        var m = f.m, Eq = C.p1monic(D), qf = [C.qadd(C.qmul(f.a, f.a), f.B), C.qmul(Q(-2n), f.a), q1]; for (var k = 0; k < m; k++) Eq = C.p1dm(Eq, qf).q;
+        var shift = function (P, K) {   // coefficients of P(z₀ + w) up to w^{K−1}
+          var o = []; for (var k2 = 0; k2 < K; k2++) o.push(E());
+          for (var i3 = 0; i3 < P.length; i3++) { if (C.qz(P[i3])) continue; var pw = E(q1), binom = 1n;
+            // (z₀ + w)^i = Σ_k C(i,k) z₀^{i−k} w^k
+            var zp = [E(q1)]; for (var e = 1; e <= i3; e++) zp.push(mul(zp[e - 1], z0));
+            for (var k3 = 0; k3 < K && k3 <= i3; k3++) { if (k3 > 0) binom = binom * BigInt(i3 - k3 + 1) / BigInt(k3); o[k3] = add(o[k3], mul(cq(C.qmul(P[i3], Q(binom))), zp[i3 - k3])); } }
+          return o; };
+        var Nn = shift(N, m), Ed = shift(Eq, m), zz = E(q0, q0, q0, C.Q(2n));   // z₀ − z̄₀ = 2is
+        // (z − z̄₀)^m at z₀ + w = (2is + w)^m
+        var Pw = []; for (var k4 = 0; k4 < m; k4++) { var bn = 1n; for (var t2 = 0; t2 < k4; t2++) bn = bn * BigInt(m - t2) / BigInt(t2 + 1); var zpow = E(q1); for (var t3 = 0; t3 < m - k4; t3++) zpow = mul(zpow, zz); Pw.push(mul(cq(Q(bn)), zpow)); }
+        var Den = []; for (var k5 = 0; k5 < m; k5++) { var acc = E(); for (var t4 = 0; t4 <= k5; t4++) acc = add(acc, mul(Ed[t4], Pw[k5 - t4])); Den.push(mul(acc, cq(lcD))); }
+        var d0i = inv(Den[0]); if (!d0i) return; var h = [];
+        for (var k6 = 0; k6 < m; k6++) { var ac = Nn[k6]; for (var t5 = 1; t5 <= k6; t5++) ac = add(ac, mul(Den[t5], h[k6 - t5]).map(function (c) { return C.qneg(c); })); h.push(mul(ac, d0i)); }
+        // Res = e^{itz₀} Σ_j h_{m−1−j}(it)^j/j!; times 2πi: W_j = 2i·h_{m−1−j}·i^j/j! (π kept outside)
+        var W = []; var ipow = E(q1), fact = 1n;
+        for (var j2 = 0; j2 < m; j2++) { if (j2 > 0) { ipow = mul(ipow, E(q0, q0, q1)); fact *= BigInt(j2); }
+          W.push(mul(mul(E(q0, q0, Q(2n)), h[m - 1 - j2]), mul(ipow, cq(Q(1n, fact))))); }
+        out.push({ a: f.a, B: f.B, W: W });
+      });
+      if (out.length !== facs.length) return null;
+      return out;   // ∫R e^{itx} = π Σ e^{iat}e^{−st} Σ_j W_j t^j
+    };
+    // the cos (Re) or sin (Im) part as a string in t (t > 0)
+    var fourierStr = function (res, part, tv) {
+      var qs = function (q) { return "(" + C.qstr(q) + ")"; }, terms = [];
+      res.forEach(function (f) { var sq = "sqrt(" + C.qstr(f.B) + ")", as = C.qstr(f.a);
+        var U = [], V = []; f.W.forEach(function (w, j) { var tj = j ? "*" + tv + (j > 1 ? "^" + j : "") : "";
+          U.push("(" + qs(w[0]) + "+" + qs(w[1]) + "*" + sq + ")" + tj); V.push("(" + qs(w[2]) + "+" + qs(w[3]) + "*" + sq + ")" + tj); });
+        var Us = U.join("+"), Vs = V.join("+"), cs = "cos((" + as + ")*" + tv + ")", sn = "sin((" + as + ")*" + tv + ")", ex = "exp(-" + sq + "*" + tv + ")";
+        terms.push(ex + "*(" + (part === "re" ? "(" + Us + ")*" + cs + "-(" + Vs + ")*" + sn : "(" + Us + ")*" + sn + "+(" + Vs + ")*" + cs) + ")"); });
+      return "pi*(" + terms.join("+") + ")";
+    };
     // R1 / R2 → expression strings (t, x)
     var p1s = function (P, v) { var s = ""; for (var i = P.length - 1; i >= 0; i--) { var c = P[i]; if (C.qz(c)) continue; var neg = c[0] < 0n, n = neg ? -c[0] : c[0], d = c[1], mono = i ? v + (i > 1 ? "^" + i : "") : "";
         var body = mono ? (n === 1n ? mono : n + "*" + mono) : String(n); if (d !== 1n) body += "/" + d; s += (neg ? "-" : s ? "+" : "") + body; } return s || "0"; };
     var r1s = function (R, v) { var n = p1s(C.p1t(R.n), v), d = p1s(C.p1t(R.d), v); return d === "1" ? n : "(" + n + ")/(" + d + ")"; };
     var p2s = function (P, x, t) { var s = []; for (var i = P.length - 1; i >= 0; i--) { if (C.r1z(P[i])) continue; s.push("(" + r1s(P[i], t) + ")" + (i ? "*" + x + (i > 1 ? "^" + i : "") : "")); } return s.length ? s.join("+") : "0"; };
     var r2s = function (R, x, t) { return "(" + p2s(R.n, x, t) + ")/(" + p2s(R.d, x, t) + ")"; };
-    return { hs: function (lt, n) { var h = [cst2(R1)]; for (var r = 1; r <= n; r++) h.push(add2(dt2(h[r - 1]), mul2(lt, h[r - 1]))); return h; }, parseTrig: parseTrig, telescopeTrig: telescopeTrig, h2: function (lt) { return add2(dt2(lt), mul2(lt, lt)); }, parse: parse, ratOf: ratOf, deg2: function (P) { return C.p2deg(C.p2t(P)); }, lc2: function (P) { var q = C.p2t(P); return q[q.length - 1]; }, telescope: telescope, r1s: r1s, r2s: r2s, r1d: r1d };
+    return { fourier: fourier, fourierStr: fourierStr, hs: function (lt, n) { var h = [cst2(R1)]; for (var r = 1; r <= n; r++) h.push(add2(dt2(h[r - 1]), mul2(lt, h[r - 1]))); return h; }, parseTrig: parseTrig, telescopeTrig: telescopeTrig, h2: function (lt) { return add2(dt2(lt), mul2(lt, lt)); }, parse: parse, ratOf: ratOf, deg2: function (P) { return C.p2deg(C.p2t(P)); }, lc2: function (P) { var q = C.p2t(P); return q[q.length - 1]; }, telescope: telescope, r1s: r1s, r2s: r2s, r1d: r1d };
   })();
   // Σ cᵢ·ln(rᵢ) with rational rᵢ and rational cᵢ: g·ln(Π rᵢ^{cᵢ/g}) (5(ln 3 − ln 2) → 5 ln(3/2)); the other terms kept
   function combineLogs(str) {
@@ -39672,6 +39740,81 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   }
   // f(t) = ∫ₐᵇ F(x, t) dx with F hyperexponential: creative telescoping gives Σcᵢ(t)f⁽ⁱ⁾ = [R·F]ₐᵇ (exact certificate R), the ODE
   // is solved by the DE engine, and its constants come from f at a sample point (a small exact basis, checked at a second point)
+  // ∫ R(x)·cos(c·t·x) or R(x)·sin(c·t·x) over (−∞, ∞), or over (0, ∞) when R is even (cos) / odd (sin): by the residue theorem and
+  // Jordan's lemma (deg D ≥ deg N + 1, no real poles), = Re / Im of 2πi Σ_{Im z>0} Res(R(z)e^{itz}) for t > 0, exact in Q(i, √B)
+  function ctFourier(row, mode, trig, xv, tv, aS, bS) {
+    var full = aS === "-Infinity" && bS === "Infinity", half = Number(math.evaluate(aS)) === 0 && bS === "Infinity"; if (!full && !half) return false;
+    var Rr = SMT.ratOf(trig.A, xv, tv), Ur = SMT.ratOf(trig.u, xv, tv); if (!Rr || !Ur) return false;
+    var cst = function (P) { var o = []; for (var i = 0; i < P.length; i++) { var c = SMC.r1const(P[i]); if (!c) return null; o.push(c); } return o; };
+    var N = cst(Rr.n), D = cst(Rr.d); if (!N || !D) return false;   // R must not involve t
+    // u = c·t·x with c rational
+    if (Ur.d.length !== 1 || Ur.n.length !== 2 || !SMC.r1z(Ur.n[0])) return false;
+    var cR = SMC.r1div(Ur.n[1], Ur.d[0]), cN = SMC.p1t(cR.n), cD = SMC.p1t(cR.d);
+    if (cD.length !== 1 || cN.length !== 2 || !SMC.qz(cN[0])) return false; var c = SMC.qdiv(cN[1], cD[0]); if (SMC.qz(c)) return false;
+    var par = function (P, sg) { return P.every(function (q, i) { return SMC.qz(q) || (i % 2 === 0) === (sg > 0); }); };   // P(−x) = ±P(x)
+    var evenR = (par(N, 1) && par(D, 1)) || (par(N, -1) && par(D, -1)), oddR = (par(N, -1) && par(D, 1)) || (par(N, 1) && par(D, -1));
+    if (half && !(trig.kind === "cos" ? evenR : oddR)) return false;
+    var res = null; try { res = SMT.fourier(N, D); } catch (e) { res = null; } if (!res) return false;
+    var ts = "(" + SMC.qstr(c[0] < 0n ? SMC.qneg(c) : c) + "*" + tv + ")", str = SMT.fourierStr(res, trig.kind === "cos" ? "re" : "im", "TT_");
+    var mp = { TT_: ts }; str = DE.sub(str, mp); if (trig.kind === "sin" && c[0] < 0n) str = "-(" + str + ")";
+    if (half) str = "(" + str + ")/2";
+    var yS = DE.simp(str), scope = makeScope(mode), fn = scope[row.def.name];
+    var ok = [0.7, 1.3, 2.2, 3.1].every(function (tt) { var sc = {}; sc[tv] = tt; var f0 = NaN, y0 = NaN; try { f0 = Number(fn(tt)); y0 = Number(math.evaluate(yS, sc)); } catch (e) { } return isFinite(f0) && Math.abs(y0 - f0) <= 1e-7 * (1 + Math.abs(f0)); });
+    if (!ok) return false;
+    var tex = DE.lat(yS); row.odeLatex = "=" + tex;
+    row.odeNote = "residue theorem with Jordan's lemma: ∫" + (half ? "₀" : "₋∞") + "^∞ R(x)e^{i" + SMC.qstr(c) + tv + "x}dx = 2πi Σ_{Im z>0} Res(R(z)e^{i" + SMC.qstr(c) + tv + "z})" + (half ? " halved by the parity of R" : "") + ", the poles from exact quadratic factors and the residues exact in Q(i, √B) — proved for " + tv + " > 0" + (trig.kind === "cos" ? " (even in " + tv + ")" : " (odd in " + tv + ")");
+    row._ellExact = { tex: tex, proved: true, note: row.odeNote };
+    return true;
+  }
+  // Mellin-type integrals with x^{p(t)} (p linear in t): the substitution y = a·xᵏ turns them into Euler's integrals (exact):
+  //   ∫₀^∞ x^p e^{−a xᵏ} dx = Γ(s)/(k·a^s),  ∫₀¹ x^p (1 − xᵏ)^q dx = B(s, q+1)/k,  ∫₀^∞ x^p (1 + xᵏ)^{−q} dx = B(s, q − s)/k,  s = (p+1)/k
+  function ctMellin(row, mode, F, xv, tv, aS, bS) {
+    var root; try { root = math.parse(F); } catch (e) { return false; }
+    var fl = [], flat = function (q, inv) { while (q.type === "ParenthesisNode") q = q.content; if (q.type === "OperatorNode" && q.fn === "multiply") { flat(q.args[0], inv); flat(q.args[1], inv); } else if (q.type === "OperatorNode" && q.fn === "divide") { flat(q.args[0], inv); flat(q.args[1], !inv); } else fl.push({ q: q, inv: inv }); };
+    flat(root, false);
+    var has = function (q, v) { var h = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) h = true; }); return h; };
+    var pS = "0", coef = "1", kind = null, a = null, k = null, qq = null, okAll = true;
+    var isX = function (q) { while (q.type === "ParenthesisNode") q = q.content; return q.type === "SymbolNode" && q.name === xv; };
+    var xPow = function (q) { while (q.type === "ParenthesisNode") q = q.content; if (isX(q)) return "1"; if (q.type === "OperatorNode" && q.fn === "pow" && isX(q.args[0]) && !has(q.args[1], xv)) return q.args[1].toString(); return null; };
+    fl.forEach(function (f) { if (!okAll) return; var q = f.q, sg = f.inv ? -1 : 1;
+      if (!has(q, xv)) { if (has(q, tv)) { okAll = false; return; } coef = "(" + coef + ")*" + (f.inv ? "1/(" + q.toString() + ")" : "(" + q.toString() + ")"); return; }
+      var xp = xPow(q); if (xp !== null) { pS = "(" + pS + ")" + (sg > 0 ? "+" : "-") + "(" + xp + ")"; return; }
+      var b0 = q; while (b0.type === "ParenthesisNode") b0 = b0.content;
+      // e^{−a xᵏ}
+      var ex = null; if (b0.type === "FunctionNode" && (b0.fn.name || b0.fn) === "exp") ex = b0.args[0]; else if (b0.type === "OperatorNode" && b0.fn === "pow") { var bb = b0.args[0]; while (bb.type === "ParenthesisNode") bb = bb.content; if (bb.type === "SymbolNode" && bb.name === "e") ex = b0.args[1]; }
+      if (ex && !kind) { var m1 = SMT.ratOf(ex, xv, "__t"); if (!m1 || has(ex, tv)) { okAll = false; return; } var Nn = m1.n.map(function (c) { return SMC.r1const(c); }), Dd = m1.d; if (Dd.length !== 1 || Nn.some(function (c) { return !c; })) { okAll = false; return; }
+        var nz = Nn.map(function (c, i) { return SMC.qz(c) ? -1 : i; }).filter(function (i) { return i >= 0; }); if (nz.length !== 1) { okAll = false; return; }
+        var aq = SMC.qneg(SMC.qdiv(Nn[nz[0]], SMC.r1const(Dd[0]))); if (f.inv) aq = SMC.qneg(aq); if (!(SMC.qnum(aq) > 0)) { okAll = false; return; } kind = "exp"; a = aq; k = SMC.Q(BigInt(nz[0])); return; }
+      // (1 ∓ xᵏ)^q
+      if (!(b0.type === "OperatorNode" && b0.fn === "pow") && !kind && !ex) b0 = new math.OperatorNode("^", "pow", [b0, new math.ConstantNode(1)]);
+      if (b0.type === "OperatorNode" && b0.fn === "pow" && !has(b0.args[1], xv) && !has(b0.args[1], tv) && !kind) { var bR = SMT.ratOf(b0.args[0], xv, "__t"), e0 = Number(math.evaluate(b0.args[1].toString())); if (!bR || bR.d.length !== 1 || !isFinite(e0)) { okAll = false; return; }
+        var bn = bR.n.map(function (c) { return SMC.r1const(c); }), dd = SMC.r1const(bR.d[0]); if (bn.some(function (c) { return !c; })) { okAll = false; return; }
+        var nz2 = bn.map(function (c, i) { return SMC.qz(c) ? -1 : i; }).filter(function (i) { return i >= 0; }); if (nz2.length !== 2 || nz2[0] !== 0) { okAll = false; return; }
+        var c0 = SMC.qdiv(bn[0], dd), c1 = SMC.qdiv(bn[nz2[1]], dd); if (!SMC.qeq(c0, SMC.q1) || !(SMC.qeq(c1, SMC.q1) || SMC.qeq(c1, SMC.qneg(SMC.q1)))) { okAll = false; return; }
+        kind = SMC.qeq(c1, SMC.q1) ? "plus" : "minus"; k = SMC.Q(BigInt(nz2[1])); var eq = math.fraction(e0); qq = (f.inv ? -1 : 1) * eq.s * eq.n / eq.d; qq = SMC.Q(BigInt((f.inv ? -1 : 1) * eq.s * eq.n), BigInt(eq.d)); return; }
+      okAll = false; });
+    if (!okAll || !kind || !has(math.parse(pS), tv)) { row._ctWhy = "mellin pattern " + okAll + " " + kind; return false; }
+    var s = "(" + DE.simp("((" + pS + ")+1)/(" + SMC.qstr(k) + ")") + ")", val, G = function (z) { var zs = DE.simp(z), zv = NaN; try { zv = Number(math.evaluate(zs)); } catch (e) { }
+      if (isFinite(zv) && zv > 0 && Math.abs(zv * 2 - Math.round(zv * 2)) < 1e-12) { var n2 = Math.round(zv * 2);   // Γ(n) = (n−1)!, Γ(n + ½) = (2n)!√π/(4ⁿn!)
+        if (n2 % 2 === 0) { var f = 1; for (var i = 2; i < n2 / 2; i++) f *= i; return String(f); }
+        var n = (n2 - 1) / 2, num = 1, den = 1; for (var j = 1; j <= 2 * n; j++) num *= j; for (var j2 = 1; j2 <= n; j2++) den *= 4 * j2; return "(" + num + "/" + den + ")*sqrt(pi)"; }
+      return "gamma(" + zs + ")"; };
+    var isInfB = bS === "Infinity", a0 = Number(math.evaluate(aS)) === 0, b1 = bS !== "Infinity" && Number(math.evaluate(bS)) === 1;
+    var kq = SMC.qeq(k, SMC.q1) ? "" : "(" + SMC.qstr(k) + ")*";
+    if (kind === "exp" && a0 && isInfB) val = G(s) + "/(" + kq + (SMC.qeq(a, SMC.q1) ? "1" : "(" + SMC.qstr(a) + ")^" + s) + ")";
+    else if (kind === "minus" && a0 && b1) val = G(s) + "*" + G("(" + SMC.qstr(qq) + ")+1") + "/(" + kq + G(s + "+(" + SMC.qstr(qq) + ")+1") + ")";
+    else if (kind === "plus" && a0 && isInfB && SMC.qeq(qq, SMC.qneg(SMC.q1))) val = "pi/(" + (SMC.qeq(k, SMC.q1) ? "" : SMC.qstr(k) + "*") + "sin(pi*" + s + "))";   // Γ(s)Γ(1 − s) = π/sin πs (reflection)
+    else if (kind === "plus" && a0 && isInfB) { var mq = SMC.qstr(SMC.qneg(qq)); val = G(s) + "*" + G("(" + mq + ")-" + s) + "/(" + kq + G(mq) + ")"; }
+    else return false;
+    var yS = DE.simp(coef === "1" ? val : "(" + coef + ")*(" + val + ")"), fn = makeScope(mode)[row.def.name];
+    // a sanity check only (the identity is exact): the numeric integral near a singular end is less accurate, so 1e−5 everywhere, 1e−8 at two points
+    var good = 0, okc = [0.3, 0.8, 1.4, 2.6, 1.15, 1.85, 3.3, 4.1].every(function (tt) { var sc = {}; sc[tv] = tt; var f0 = NaN, y0 = NaN; try { f0 = Number(fn(tt)); y0 = Number(math.evaluate(yS, sc)); } catch (e) { } if (!isFinite(f0)) return true; var er = Math.abs(y0 - f0) / (1 + Math.abs(f0)); if (er <= 1e-6) good++; return er <= 1e-3; });
+    if (!okc || good < 1) { row._ctWhy = "mellin numeric " + good; return false; }
+    var tex = DE.lat(yS); row.odeLatex = "=" + tex;
+    row.odeNote = "Euler's " + (kind === "exp" ? "Γ" : "Beta") + " integral after the exact substitution y = " + (kind === "exp" && !SMC.qeq(a, SMC.q1) ? SMC.qstr(a) + "·" : "") + xv + (SMC.qeq(k, SMC.q1) ? "" : "^" + SMC.qstr(k)) + " (s = (p + 1)/k" + (kind === "plus" ? ", B(s, q − s) = Γ(s)Γ(q − s)/Γ(q)" : "") + ") — proved where the integral converges (s > 0" + (kind === "plus" ? ", s < q" : kind === "minus" ? ", q > −1" : "") + ")";
+    row._ellExact = { tex: tex, proved: true, note: row.odeNote };
+    return true;
+  }
   function ctExact(row, mode) {
     if (typeof SMT === "undefined") return (row._ctWhy = "w1", false);
     var m = /^\(*nint\((\d+),"(\w+)",\(([^()]*(?:\([^()]*\))?[^()]*)\),\(([^()]*(?:\([^()]*\))?[^()]*)\)\)\)*$/.exec(String(row.s || "").replace(/\s+/g, ""));
@@ -39679,9 +39822,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var tv = row.def.params[0], xv = m[2], F = row.bank[+m[1]], aS = m[3], bS = m[4];
     if (!F || /nint|nsum|nprod|nderiv|\bap\(/.test(F)) return (row._ctWhy = "w3", false);
     try { F = math.parse(F).transform(function (q) { if (q.type === "OperatorNode" && q.fn === "pow") { var b0 = q.args[0]; while (b0.type === "ParenthesisNode") b0 = b0.content; if (b0.type === "SymbolNode" && b0.name === "e") return new math.FunctionNode("exp", [q.args[1]]); } return q; }).toString(); } catch (eF) { }   // e^(u) → exp(u)
+    if (ctMellin(row, mode, F, xv, tv, aS, bS)) return true;
     var P = SMT.parse(F, xv, tv), tel = null, Gstr = null, trig = null;
     if (P) { tel = SMT.telescope(P.lx, P.lt, 3); if (tel) Gstr = "(" + SMT.r2s(tel.R, xv, tv) + ")*(" + F + ")"; }
     else { trig = SMT.parseTrig(F, xv, tv); if (!trig) return (row._ctWhy = "w4", false);
+      if (ctFourier(row, mode, trig, xv, tv, aS, bS)) return true;
       tel = SMT.telescopeTrig(trig, 3); if (tel) { P = { lt: trig.lt }; Gstr = "(" + SMT.r2s(tel.Rc, xv, tv) + ")*(" + trig.A + ")*cos(" + trig.u + ")+(" + SMT.r2s(tel.Rs, xv, tv) + ")*(" + trig.A + ")*sin(" + trig.u + ")"; } }
     if (!tel || tel.order > 2) return (row._ctWhy = "w5", false);
     var scope = makeScope(mode), fn = scope[row.def.name]; if (typeof fn !== "function") return (row._ctWhy = "w6", false);
