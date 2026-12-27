@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 19.0</span>
     </div>
   </header>
 
@@ -16032,6 +16032,34 @@ function texCompact(tex) {
           else if (single) { W5.c = C.qmul(W5.c, Q(B5)); var g6 = gvTex(W5), m6 = /^(-?)\\frac\{(.*?)\}\{(.*)\}$/.exec(g6); tex5 = m6 ? m6[1] + "\\frac{" + (m6[2] === "1" ? "" : m6[2]) + "G}{" + m6[3] + "}" : g6 + "G"; }
           res = { tex: tex5, val: gvF(W5) * (single && B5 !== 0n ? Gv : single ? 1 : Number(A5) + Number(B5) * Gv), thm: "Σ(½)_k(" + (fam === "K" ? "½" : "−½") + ")_k/k!²·s/(k+s) = (4s/π)∫₀¹k^{2s−1}" + fam + "(k)dk with the moment recurrence; G is Catalan's constant" }; }
       }
+      // 4F3(1/2, ±1/2, s, s; 1, s+1, s+1; 1), s ∈ ½ℤ>0: Σ (½)_k(±½)_k/k!² · s²/(k+s)² = (8s²/π)·Lₙ, Lₙ = ∫₀¹ kⁿ(−ln k){K,E}(k)dk, n = 2s−1.
+      // Differentiating the moment recurrences in n (they hold for real n): n²Lₙ = (n−1)²Lₙ₋₂ + 2nMₙ − 2(n−1)Mₙ₋₂ (K),
+      // n(n+2)Lₙ = (n−1)²Lₙ₋₂ + (2n+2)Nₙ − 2(n−1)Nₙ₋₂ (E); L₁ = 2 − π/2, L₁ᴱ = 8/9 − π/6, L₀ᴱ = ¼ + G/2 + L₀/2 and
+      // L₀ = ∫₀¹(−ln k)K(k)dk = (3π³ + 4π ln²2 − 128 Im Li₃((1+i)/2))/16 (integer relation found to 60 digits; the recurrences checked to 50)
+      // (s = 1 arrives with a 1 cancelled from both parameter lists: 3F2(½,±½,1; 2,2; 1))
+      var a4 = a, b4 = b; if (p === 3 && q === 2 && a.some(function (x) { return C.qeq(x, q1); })) { a4 = a.concat([q1]); b4 = b.concat([q1]); }
+      if (!res && a4.length === 4 && b4.length === 3 && zf === 1 && !V0.sp && !Object.keys(V0.g).length) { (function (a, b) {
+        var hf4 = Q(1n, 2n), key = function (L) { return L.map(function (x) { return x[0] + "/" + x[1]; }).sort().join(","); };
+        for (var i6 = 0; i6 < 4 && !res; i6++) { var s6 = a[i6]; if (!(C.qnum(s6) > 0 && C.qint(C.qmul(s6, Q(2n))))) continue;
+          if (key(b) !== key([q1, C.qadd(s6, q1), C.qadd(s6, q1)])) continue;
+          var fam6 = key(a) === key([hf4, hf4, s6, s6]) ? "K" : key(a) === key([hf4, C.qneg(hf4), s6, s6]) ? "E" : null; if (!fam6) continue;
+          var n6 = Number(C.qmul(s6, Q(2n))[0]) - 1, M6 = [], L6 = [];   // M: [1, G]; L: [1, G, π, L₀]
+          M6[0] = fam6 === "K" ? [q0, Q(2n)] : [hf4, q1]; M6[1] = fam6 === "K" ? [q1, q0] : [Q(2n, 3n), q0];
+          L6[0] = fam6 === "K" ? [q0, q0, q0, q1] : [Q(1n, 4n), hf4, q0, hf4]; L6[1] = fam6 === "K" ? [Q(2n), q0, C.qneg(hf4), q0] : [Q(8n, 9n), q0, Q(-1n, 6n), q0];
+          for (var m6 = 2; m6 <= n6; m6++) { var cm6 = Q(BigInt((m6 - 1) * (m6 - 1))), dd6 = fam6 === "K" ? Q(BigInt(m6 * m6)) : Q(BigInt(m6 * (m6 + 2)));
+            M6[m6] = [C.qdiv(C.qadd(C.qmul(cm6, M6[m6 - 2][0]), fam6 === "K" ? q1 : Q(2n)), dd6), C.qdiv(C.qmul(cm6, M6[m6 - 2][1]), dd6)];
+            var cA = fam6 === "K" ? Q(BigInt(2 * m6)) : Q(BigInt(2 * m6 + 2)), cB = Q(BigInt(2 * (m6 - 1)));
+            L6[m6] = [0, 1, 2, 3].map(function (j) { var v = C.qmul(cm6, L6[m6 - 2][j]); if (j < 2) v = C.qsub(C.qadd(v, C.qmul(cA, M6[m6][j])), C.qmul(cB, M6[m6 - 2][j])); return C.qdiv(v, dd6); }); }
+          var Lr = L6[n6], f6 = C.qmul(V0.c, C.qmul(Q(8n), C.qmul(s6, s6))), X = Lr[3];
+          // value = f6/π·(r₁ + r_G G + r_π π + r_X L₀), L₀/π = 3π²/16 + ln²2/4 − 8 Im Li₃((1+i)/2)/π
+          var terms = [[C.qmul(f6, Lr[2]), "", ""], [C.qmul(f6, Lr[0]), "", "\\pi"], [C.qmul(f6, Lr[1]), "G", "\\pi"], [C.qmul(f6, C.qmul(X, Q(3n, 16n))), "\\pi^{2}", ""],
+            [C.qmul(f6, C.qmul(X, Q(1n, 4n))), "\\ln^{2}2", ""], [C.qmul(f6, C.qmul(X, Q(-8n))), "\\operatorname{Im}\\operatorname{Li}_{3}\\left(\\frac{1+i}{2}\\right)", "\\pi"]];
+          var nums = { "": 1, "G": 0.915965594177219015, "\\pi^{2}": Math.PI * Math.PI, "\\ln^{2}2": Math.LN2 * Math.LN2, "\\operatorname{Im}\\operatorname{Li}_{3}\\left(\\frac{1+i}{2}\\right)": 0.57007740708876897820 };
+          var tx = "", vv = 0;
+          terms.forEach(function (t) { var c6 = t[0]; if (C.qz(c6)) return; vv += C.qnum(c6) * nums[t[1]] / (t[2] ? Math.PI : 1);
+            var neg = c6[0] < 0n, an = neg ? -c6[0] : c6[0], ad = c6[1], num = (an === 1n && t[1] ? "" : String(an)) + t[1], den = (ad === 1n ? "" : String(ad)) + t[2];
+            tx += (neg ? "-" : tx ? "+" : "") + (den ? "\\frac{" + num + "}{" + den + "}" : num); });
+          res = { tex: tx || "0", val: vv, thm: "Σ(½)_k(" + (fam6 === "K" ? "½" : "−½") + ")_k/k!²·s²/(k+s)² = (8s²/π)∫₀¹k^{2s−1}(−ln k)" + fam6 + "(k)dk; moments by the n-derivative of the moment recurrence, base ∫₀¹(−ln k)K(k)dk = (3π³+4π ln²2−128 Im Li₃((1+i)/2))/16; G is Catalan's constant" }; }    })(a4, b4); }
       // numeric value of the series (for the cross-check): direct summation with the float ratio
       // an independent numeric value of the series, from the term ratio (no overflow): direct for |z| < 1; on |z| = 1 the partial
       // sums S(N) = S + Σ c_j N^{−(s+j)} (s = Σb + 1 − Σa, the tail exponent) extrapolated (generalized Richardson)
