@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.7</span>
     </div>
   </header>
 
@@ -10174,20 +10174,20 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
   Dc = trim(D);
   // ---- 4. the basis of antiderivatives: G (numeric), g = G′ as an exact rational function evaluator, TeX at an endpoint
   var degN = N.length - 1, degD = D.length - 1, basis = [];
-  for (var k = 1; k <= Math.max(0, degN - degD + 1); k++) (function (k) { basis.push({ g: function (v) { return X.mul(X.n(k), X.pow(v, k - 1)); }, G: function (v) { return Math.pow(v, k); }, t: function (S) { return "\\left(" + lat(simp(S)) + "\\right)^{" + k + "}"; }, kind: "poly", k: k }); })(k);
+  for (var k = 1; k <= Math.max(0, degN - degD + 1); k++) (function (k) { basis.push({ g: function (v) { return X.mul(X.n(k), X.pow(v, k - 1)); }, G: function (v) { return Math.pow(v, k); }, t: function (S) { return "\\left(" + lat(simp(S)) + "\\right)^{" + k + "}"; }, s: function (S) { return "(" + S + ")^" + k; }, kind: "poly", k: k }); })(k);
   facs.forEach(function (fc) {
     if (fc.kind === "lin") {
       var al = fc.al, alv = X.val(al), alS = X.str(al);
-      basis.push({ g: function (v) { return X.inv(X.sub(v, al)); }, G: function (v) { return Math.log(Math.abs(v - alv)); }, t: function (S) { return "\\ln\\left|" + lat(simp("(" + S + ")-" + alS)) + "\\right|"; }, kind: "log", w: 1 });
+      basis.push({ g: function (v) { return X.inv(X.sub(v, al)); }, G: function (v) { return Math.log(Math.abs(v - alv)); }, t: function (S) { return "\\ln\\left|" + lat(simp("(" + S + ")-" + alS)) + "\\right|"; }, s: function (S) { return "log(abs((" + S + ")-(" + alS + ")))"; }, kind: "log", w: 1 });
       for (var k = 1; k < fc.k; k++) (function (k) { basis.push({ g: function (v) { return X.mul(X.n(-k), X.inv(X.pow(X.sub(v, al), k + 1))); }, G: function (v) { return Math.pow(v - alv, -k); }, t: function (S) { return "\\frac{1}{" + (k === 1 ? "" : "\\left(") + lat(simp("(" + S + ")-" + alS)) + (k === 1 ? "" : "\\right)^{" + k + "}") + "}"; }, kind: "rat" }); })(k);
     } else {
       var p = fc.p, r = fc.r, pv = X.val(p), rv = X.val(r), qS = function (S) { return lat(simp("(" + S + ")^2+" + X.str(p) + "*(" + S + ")+" + X.str(r))); };
       var qx = function (v) { return X.add(X.add(X.mul(v, v), X.mul(p, v)), r); }, qn = function (v) { return v * v + pv * v + rv; };
       var dsc = X.sub(X.mul(X.n(4), r), X.mul(p, p)), dsv = X.val(dsc), sTex = X.sqrt(dsc) ? X.tex(X.sqrt(dsc)) : "\\sqrt{" + X.tex(dsc).replace(/^\\left\((.*)\\right\)$/, "$1") + "}", sv = Math.sqrt(Math.abs(dsv));
       var sStr = X.sqrt(dsc) ? X.str(X.sqrt(dsc)) : "sqrt(" + X.str(dsc) + ")";
-      basis.push({ g: function (v) { return X.div(X.add(X.mul(X.n(2), v), p), qx(v)); }, G: function (v) { return Math.log(Math.abs(qn(v))); }, t: function (S) { return "\\ln\\left|" + qS(S) + "\\right|"; }, kind: "log", w: 2 });
+      basis.push({ g: function (v) { return X.div(X.add(X.mul(X.n(2), v), p), qx(v)); }, G: function (v) { return Math.log(Math.abs(qn(v))); }, t: function (S) { return "\\ln\\left|" + qS(S) + "\\right|"; }, s: function (S) { return "log(abs((" + S + ")^2+(" + X.str(p) + ")*(" + S + ")+(" + X.str(r) + ")))"; }, kind: "log", w: 2 });
       var twoOverS = X.sqrt(dsc) ? X.tex(X.div(X.n(2), X.sqrt(dsc))) : null, cTwo = twoOverS === null ? "\\frac{2}{" + sTex + "}" : twoOverS === "1" ? "" : twoOverS;
-      if (dsv > 0) basis.push({ g: function (v) { return X.inv(qx(v)); }, G: function (v) { return 2 / sv * Math.atan((2 * v + pv) / sv); }, t: function (S) { return cTwo + "\\arctan\\left(" + lat(simp("(2*(" + S + ")+" + X.str(p) + ")/" + sStr)) + "\\right)"; }, kind: "atan", sv: sv });
+      if (dsv > 0) basis.push({ g: function (v) { return X.inv(qx(v)); }, G: function (v) { return 2 / sv * Math.atan((2 * v + pv) / sv); }, t: function (S) { return cTwo + "\\arctan\\left(" + lat(simp("(2*(" + S + ")+" + X.str(p) + ")/" + sStr)) + "\\right)"; }, s: function (S) { return "(2/(" + sStr + "))*atan((2*(" + S + ")+(" + X.str(p) + "))/(" + sStr + "))"; }, kind: "atan", sv: sv });
       else { var sStr2 = X.sqrt(X.neg(dsc)) ? X.str(X.sqrt(X.neg(dsc))) : "sqrt(" + X.str(X.neg(dsc)) + ")", sT2 = X.sqrt(X.neg(dsc)) ? X.tex(X.sqrt(X.neg(dsc))) : "\\sqrt{" + X.tex(X.neg(dsc)).replace(/^\\left\((.*)\\right\)$/, "$1") + "}";
         basis.push({ g: function (v) { return X.inv(qx(v)); }, G: function (v) { return 1 / sv * Math.log(Math.abs((2 * v + pv - sv) / (2 * v + pv + sv))); }, t: function (S) { return "\\frac{1}{" + sT2 + "}\\ln\\left|" + lat(simp("(2*(" + S + ")+" + X.str(p) + "-" + sStr2 + ")/(2*(" + S + ")+" + X.str(p) + "+" + sStr2 + ")")) + "\\right|"; }, kind: "lratio" }); }
       for (var k = 1; k < fc.k; k++) [0, 1].forEach(function (jv) { (function (k, jv) {
@@ -10271,6 +10271,11 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
   var direct = (aInf || bInf) ? gl(function (u) { var v = aInf && bInf ? Math.tan(u) : bInf ? a + Math.tan(u) : b - Math.tan(u); return Rf(v) / Math.pow(Math.cos(u), 2); }, 0 - (aInf && bInf ? Math.PI / 2 - 1e-9 : 0), Math.PI / 2 - 1e-9) : gl(Rf, a, b);
   if (!opt.skipDirect && !(Math.abs(val - direct) < 1e-8 * (1 + Math.abs(direct)))) return null;
   var tex = terms.join("+").replace(/\+-/g, "-"); if (!tex) tex = "0";
+  // the value as one expression (finite numeric ends, every basis term with a string form, no root sums): for simplification
+  var valStr = null;
+  if (!aInf && !bInf && !rsParts.length && !ratTerms.length && basis.every(function (bb, i) { return X.isZ(cs[i]) || bb.s; })) {
+    var vs = []; basis.forEach(function (bb, i) { if (X.isZ(cs[i])) return; vs.push("(" + X.str(cs[i]) + ")*((" + bb.s(opt.bS) + ")-(" + bb.s(opt.aS) + "))"); });
+    valStr = vs.join("+") || "0"; }
   // the antiderivative itself, in the variable opt.antiS (logs with |·|; root sums with the principal log, real up to a constant)
   var anti = null;
   if (opt.antiS) {
@@ -10280,7 +10285,7 @@ function ratIntegrate0(Rf, a, b, opt, radHint) {
     rsParts.forEach(function (rp) { at.push("\\sum_{" + lat(simp(polyStr(rp.S, "alpha"))) + "=0}\\frac{" + lat(simp(polyStr(rp.B, "alpha"))) + "}{" + lat(simp(polyStr(rp.Sd, "alpha"))) + "}\\ln\\left(" + lat(simp("(" + S + ")-alpha")) + "\\right)"); });
     anti = (at.join("+") || "0").replace(/\+-/g, "-");
   }
-  return { tex: tex, val: val, anti: anti, proved: true, NX: N, DX: D, X: X, exactProof: !!(exND && exND.proof), Ns: N.map(function (z) { return X.str(z); }), Ds: D.map(function (z) { return X.str(z); }), note: "rational integrand: squarefree factorization and linear/quadratic factors over an exact field, the antiderivative by exact linear algebra, G′ = R checked exactly" };
+  return { tex: tex, valStr: valStr, val: val, anti: anti, proved: true, NX: N, DX: D, X: X, exactProof: !!(exND && exND.proof), Ns: N.map(function (z) { return X.str(z); }), Ds: D.map(function (z) { return X.str(z); }), note: "rational integrand: squarefree factorization and linear/quadratic factors over an exact field, the antiderivative by exact linear algebra, G′ = R checked exactly" };
 }
 
 
@@ -38640,7 +38645,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (mInf && row.bank) { try { var si = sumInfExact(sumApFix(row.bank[+mInf[1]]), mInf[2], mInf[3]);
       if (si) { var nvI = NaN; try { var scI = makeScope(mode); nvI = Number(evalAt(row, scI)); } catch (eI) { }
         // a sanity check against the numeric sum (slowly converging series are summed only to ~1e-6 numerically)
-        if (isFinite(si.val) && (!isFinite(nvI) || Math.abs(nvI - si.val) <= (si.loose ? 5e-3 : 1e-5) * (1 + Math.abs(si.val)))) { row.odeLatex = "=" + si.tex; row.odeNote = si.note; return; } } } catch (eSI) { } }
+        if (isFinite(si.val) && (!isFinite(nvI) || Math.abs(nvI - si.val) <= (si.loose ? 5e-3 : 1e-5) * (1 + Math.abs(si.val)))) { row.odeLatex = "=" + si.tex; row.odeNote = si.note;
+          // shown as the value itself (closed form first, the decimal from the closed form, not from the numeric sum)
+          if (/\\pFq|F_\{/.test(si.tex) === false || true) row._ellExact = { tex: si.tex, proved: true, val: si.val, note: si.note }; return; } } } catch (eSI) { } }
     if (!/nderiv\(|nint\(|prd\(|casSimplify\(|casExpand\(|casFactor\(|casApart\(|mdet\(\(*mmat\(|mtrace\(\(*mmat\(/.test(all)) return;
     var defs = {};
     S[mode].rows.forEach(function (r) {
@@ -39360,6 +39367,13 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
             if (!isNaN(loR) && !isNaN(hiR) && hiR > loR) {
               var rr = ratIntegrate(function (v) { return evR(cfR, v); }, loR, hiR, { lat: DE.lat, simp: DE.simp, aS: prR[0], bS: prR[1] });
               if (rr) {
+                // finite numeric ends: the value as one simplified expression (⅓, not ⅓((1)³ − (0)³))
+                if (rr.valStr) { try {
+                  // exact values first: atan(0) = 0, atan(±1) = ±π/4, atan(±√3) = ±π/3, atan(±1/√3) = ±π/6
+                  var vsP = math.parse(rr.valStr).transform(function (q) { if (q.isFunctionNode && q.fn && q.fn.name === "atan" && q.args.length === 1) { var as = null; try { as = DE.simp(q.args[0].toString()).replace(/\s+/g, ""); } catch (eA) { }
+                      var tbA = { "0": "0", "1": "pi/4", "-1": "-pi/4", "sqrt(3)": "pi/3", "-sqrt(3)": "-pi/3", "sqrt(3)/3": "pi/6", "-sqrt(3)/3": "-pi/6", "1/sqrt(3)": "pi/6", "-1/sqrt(3)": "-pi/6" };
+                      if (as !== null && tbA.hasOwnProperty(as)) return math.parse("(" + tbA[as] + ")"); } return q; }).toString();
+                  var vsS = DE.simp(vsP), vsV = Number(math.evaluate(vsS)); if (isFinite(vsV) && Math.abs(vsV - rr.val) <= 1e-9 * (1 + Math.abs(rr.val))) { var vsT = DE.lat(vsS); if (vsT.length < rr.tex.length) rr.tex = vsT; } } catch (eVS) { } }
                 var Rs2 = "((" + rr.Ns.map(function (z, i) { return z + "*" + tR + "^" + i; }).join("+") + ")/(" + rr.Ds.map(function (z, i) { return z + "*" + tR + "^" + i; }).join("+") + "))";
                 var pr2 = false; try { var p2 = proveStep({ s: fR, bank: [] }, { s: Rs2, bank: [] }, { defs: {}, pts: [{}], decTol: null, upToC: false }); pr2 = !!(p2 && p2.status === "proved"); } catch (eP2) { }
                 row.odeLatex = "=" + rr.tex; row._ellExact = { tex: rr.tex, proved: pr2 && rr.proved, val: rr.val };
@@ -44292,7 +44306,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         }
         // a complete elliptic integral recognised exactly (exactForm): its closed form, exact when the integrand identity is proved
         if (r._ellExact && r._ellExact.proved && cvE && !cvE.im) {
-          r.valEl.innerHTML = "= <span class=\"exVal\" style=\"font-weight:600\">" + exactHTML(r._ellExact.tex) + "</span> <span class=\"errEst\" title=\"exact: the integrand is proved (TriGraph's proof kernel) to be 1/√(A + B sin²t), so over whole quarter periods the integral is a complete elliptic integral K(m); with m = −B/A it is a complete or incomplete elliptic integral (K, E, F); the closed-form values used are theorems\" style=\"font-size:10px;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:0 3px\">exact</span> <span class=\"exApprox\" style=\"font-size:11px;opacity:.65;margin-left:4px;white-space:nowrap\">\u2248 " + fmtNum(isFinite(r._ellExact.val) ? r._ellExact.val : cvE.re, 10) + "</span>";
+          r.valEl.innerHTML = "= <span class=\"exVal\" style=\"font-weight:600\">" + exactHTML(r._ellExact.tex) + "</span> <span class=\"errEst\" title=\"" + (r._ellExact.note ? "exact: " + String(r._ellExact.note).replace(/"/g, "&quot;") : "exact: the integrand is proved (TriGraph's proof kernel) to be 1/√(A + B sin²t), so over whole quarter periods the integral is a complete elliptic integral K(m); with m = −B/A it is a complete or incomplete elliptic integral (K, E, F); the closed-form values used are theorems") + "\" style=\"font-size:10px;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:0 3px\">exact</span> <span class=\"exApprox\" style=\"font-size:11px;opacity:.65;margin-left:4px;white-space:nowrap\">\u2248 " + fmtNum(isFinite(r._ellExact.val) ? r._ellExact.val : cvE.re, 10) + "</span>";
           return;
         }
         // no exact form from the kernel: an integer-relation search (PSLQ) at 60–75 digits, in the background
