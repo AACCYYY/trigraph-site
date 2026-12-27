@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.6</span>
     </div>
   </header>
 
@@ -15155,7 +15155,7 @@ function texCompact(tex) {
           if (!C.p2eq(C.p2shift(B[j], h), A[i])) continue;
           for (var t = 1; t <= Number(hq[0]); t++) Cc.push(C.p2shift(A[i], C.r1q(Q(-t))));
           A.splice(i, 1); B.splice(j, 1); again = true; } }
-      return { a: C.p2scale(C.p2prod(A), rt.Z), b: C.p2prod(B), c: C.p2prod(Cc) };
+      return { a: C.p2scale(C.p2prod(A), rt.Z), b: C.p2prod(B), c: C.p2prod(Cc), cF: Cc };
     };
     // q(k)f(k+1) − r(k)f(k) = p(k): the degree bound for f (Petkovšek–Wilf–Zeilberger, A = B, §5.2)
     var gosperDeg = function (qq, rr, pdeg) {
@@ -15181,7 +15181,7 @@ function texCompact(tex) {
       var v = ns[0], s = C.r1inv(v[cols.length - 1]), f = C.p2t(v.slice(0, D + 1).map(function (x) { return C.r1mul(x, s); }));
       // R(k) = r(k) f(k)/p(k): then R(k+1)ρ(k) − R(k) = (q(k)f(k+1) − r(k)f(k))/p(k) = 1
       var Rn = C.p2mul(rr, f), Rd = pp;
-      var cert = { num: Rn, den: Rd, ratio: rt };
+      var cert = { num: Rn, den: Rd, ratio: rt, denF: gf.cF };
       return checkGosper(cert) ? cert : null;
     };
     // exact check of R(k+1)·ρ(k) − R(k) = 1, ρ = T(k+1)/T(k): a polynomial identity in k over Q(n)
@@ -15238,7 +15238,7 @@ function texCompact(tex) {
         var sc = C.r1div(C.r1q(q1), C.r1div(Lr, g ? C.r1(g) : R1));
         // R = r f/(c D) scaled like σ
         var Rn = C.p2scale(C.p2mul(rr, f), C.r1inv(sc)), Rd = C.p2mul(cc, C.p2prod(D));
-        var cert = { J: J, sigma: sigP, num: Rn, den: Rd, rk: rk, rho: rho };
+        var cert = { J: J, sigma: sigP, num: Rn, den: Rd, rk: rk, rho: rho, denF: gf.cF.concat(D) };
         if (!checkZ(cert)) return null;
         return cert;
       }
@@ -15331,6 +15331,14 @@ function texCompact(tex) {
       var ok = true; Object.keys(fe).forEach(function (k) { if (!fe[k]) return; var ab = k.split("|").map(Number), m = F(ab, n0); if (m < 0) { ok = false; return; } var g = q1; for (var i = 1; i <= m; i++) g = C.qmul(g, Q(i)); den = C.qmul(den, C.qpow(g, fe[k])); });
       if (!ok || C.qz(den)) return null;
       var K = C.qdiv(y0, den);
+      // linear factors (n + s) of c(n) absorbed into factorials: (n+s)/(n+s)! = 1/(n+s−1)!, (n+s−1)!·(n+s) = (n+s)!
+      var cPoly = h.c, cK = q1, rrC = C.p1ratRoots(cPoly);
+      if (rrC.rest.length <= 1) { cK = rrC.rest[0] || q1; var left = [];
+        rrC.roots.forEach(function (x) { var s0 = C.qneg(x); if (!C.qint(s0)) { left.push(x); return; } var s1 = Number(s0[0]), kNeg = "1|" + s1, kPos = "1|" + (s1 - 1);
+          if ((fe[kNeg] || 0) < 0) { fe[kNeg]++; fe["1|" + (s1 - 1)] = (fe["1|" + (s1 - 1)] || 0) - 1; }
+          else if ((fe[kPos] || 0) > 0) { fe[kPos]--; fe[kNeg] = (fe[kNeg] || 0) + 1; }
+          else left.push(x); });
+        cPoly = left.reduce(function (p, x) { return C.p1mul(p, [C.qneg(x), q1]); }, [cK]); }
       // binomials: factorial(A)/(factorial(B)·factorial(A − B))
       var terms = [], keys = Object.keys(fe).filter(function (k) { return fe[k]; });
       var take = function (k, e) { fe[k] -= e; };
@@ -15341,11 +15349,131 @@ function texCompact(tex) {
         if (!found) break; } });
       Object.keys(fe).forEach(function (k) { var e = fe[k]; if (!e) return; var ab = k.split("|").map(Number); terms.push("factorial(" + aS(ab, nv) + ")" + (e === 1 ? "" : "^(" + e + ")")); });
       if (!C.qeq(zb, q1)) terms.push("(" + qS(zb) + ")^(" + nv + ")");
-      if (!(h.c.length === 1 && C.qeq(h.c[0], q1))) terms.push(p1S(h.c, nv));
+      if (!(cPoly.length === 1 && C.qeq(cPoly[0], q1))) terms.push(p1S(cPoly, nv));
       return "(" + qS(K) + ")" + (terms.length ? "*" + terms.join("*") : "");
     };
     var aS = function (ab, nv) { var a = ab[0], b = ab[1]; var s = a === 0 ? "" : a === 1 ? nv : a + "*" + nv; if (!s) return String(b); return b ? s + (b > 0 ? "+" : "") + b : s; };
     return { zeilberger: zeilberger, checkZ: checkZ, hyper: hyper, hyperVals: hyperVals, closedString: closedString, p1S: p1S, qS: qS };
+  })();
+  
+  // ================= proofs for Zeilberger/Gosper sums with n in the summand =================
+  // The certificate identity Σ_j σ_j(n)F(n+j,k) = G(n,k+1) − G(n,k), G = R·F, holds between meromorphic functions of k (all
+  // factors are Γ's, powers and polynomials), so it holds at every integer k for the values defined as limits along k. Values
+  // on the lines k = c and k = U(n) + d (where Γ's sit at poles) are computed as such limits (Γ(−m + aε) ~ (−1)^m/(m!·aε)) and
+  // the identity is checked there symbolically in n; between those lines nothing is singular. With natural boundaries the
+  // sum over k telescopes to G at the window ends, which vanish: S satisfies the recurrence for every n ≥ N*; the closed form
+  // satisfies it too (a rational identity) and agrees at the start, so they are equal for every n ≥ N*.
+  var SMP = (function () {
+    var S = (typeof SMS !== "undefined") ? SMS : require("./sum.js"), C = S.C, Q = C.Q, q0 = C.q0, q1 = C.q1, R0 = C.R0, R1 = C.R1;
+    // a term with every linear rational factor in k turned into Γ(x+1)/Γ(x); other polynomial factors kept
+    var addPoly = function (o, p, e) {
+      p = C.p2t(p); if (C.p2deg(p) < 1) { o.poly.push({ p: p, e: e }); return; }
+      var lc = C.p2lc(p); if (!C.r1eq(lc, R1)) { o.poly.push({ p: [lc], e: e }); p = C.p2monic(p); }
+      if (C.p2deg(p) === 1) { var c0 = p[0]; if (c0.d.length === 1 && c0.n.length <= 2 && (c0.n[1] ? C.qint(c0.n[1]) : true)) {
+          var g = c0.n[0] || q0, b = c0.n[1] ? Number(c0.n[1][0]) : 0;   // k + b n + g = Γ(k+bn+g+1)/Γ(k+bn+g)
+          o.gam.push({ a: 1, b: b, g: C.qadd(g, q1), e: e }); o.gam.push({ a: 1, b: b, g: g, e: -e }); return; } }
+      o.poly.push({ p: p, e: e });
+    };
+    var norm = function (T) {
+      var o = { c: T.c, pw: T.pw.slice(), gam: T.gam.map(function (f) { return { a: f.a, b: f.b, g: f.g, e: f.e }; }), poly: [] };
+      T.rat.forEach(function (f) { addPoly(o, f.p, f.e); });
+      return o;
+    };
+    var p2d = function (p) { var r = []; for (var i = 1; i < p.length; i++) r.push(C.r1mul(p[i], C.r1q(Q(i)))); return C.p2t(r); };
+    // the limit along k at k = αn + β (n shifted by j): { c: R1 constant factor, ord: the power of ε (> 0: zero, < 0: infinite), pw, gam }
+    var at = function (Tn, al, be, j) {
+      var o = { c: C.r1q(Tn.c), ord: 0, pw: [], gam: [] }, kR = C.r1([Q(be), Q(al)]);
+      Tn.pw.forEach(function (f) { o.pw.push({ z: f.z, b: f.a * al + f.b, g: f.a * be + f.g + f.b * j }); });
+      Tn.gam.forEach(function (f) { var b = f.a * al + f.b, g = C.qadd(f.g, Q(f.a * be + f.b * j));
+        if (b === 0 && C.qint(g) && g[0] <= 0n) { var m = Number(-g[0]); if (!f.a) { o.ord = -1e9; return; }
+          // Γ(−m + aε) ≈ (−1)^m/(m!·a·ε)
+          var cst = Q(m % 2 ? -1 : 1); for (var i = 2; i <= m; i++) cst = C.qdiv(cst, Q(i)); cst = C.qdiv(cst, Q(f.a));
+          o.c = C.r1mul(o.c, C.r1q(C.qpow(cst, f.e))); o.ord -= f.e; }
+        else o.gam.push({ b: b, g: g, e: f.e }); });
+      Tn.poly.forEach(function (f) { var p = j ? C.p2nshift(f.p, Q(j)) : f.p, mult = 0, v = C.p2eval(p, kR), fac = q1;
+        while (C.r1z(v) && mult < 8 && p.length) { p = p2d(p); mult++; fac = C.qmul(fac, Q(mult)); v = C.p2eval(p, kR); }
+        if (C.r1z(v)) { o.ord = -1e9; return; }
+        o.c = C.r1mul(o.c, C.r1pow(C.r1div(v, C.r1q(fac)), f.e)); o.ord += mult * f.e; });
+      return o;
+    };
+    // A/B (both regular, ord 0) as a rational function of n, or null
+    var ratio = function (A, B) {
+      var r = C.r1div(A.c, B.c);
+      var pw = {}; var addP = function (f, s) { var k = f.z[0] + "/" + f.z[1]; pw[k] = pw[k] || { z: f.z, b: 0, g: 0 }; pw[k].b += s * f.b; pw[k].g += s * f.g; };
+      A.pw.forEach(function (f) { addP(f, 1); }); B.pw.forEach(function (f) { addP(f, -1); });
+      for (var k in pw) { if (pw[k].b !== 0) return null; r = C.r1mul(r, C.r1q(C.qpow(pw[k].z, pw[k].g))); }
+      var grp = {}; var addG = function (f, s) { var fr = Q(((f.g[0] % f.g[1]) + f.g[1]) % f.g[1], f.g[1]), key = f.b + "|" + fr[0] + "/" + fr[1]; (grp[key] = grp[key] || []).push({ b: f.b, g: f.g, e: s * f.e }); };
+      A.gam.forEach(function (f) { addG(f, 1); }); B.gam.forEach(function (f) { addG(f, -1); });
+      for (var key in grp) { var L = grp[key], se = L.reduce(function (s, f) { return s + f.e; }, 0); if (se !== 0) return null;
+        var g0 = L.reduce(function (m, f) { return C.qnum(f.g) < C.qnum(m) ? f.g : m; }, L[0].g);
+        for (var i = 0; i < L.length; i++) { var df = C.qsub(L[i].g, g0), m = Number(df[0] / df[1]); for (var t = 0; t < m; t++) r = C.r1mul(r, C.r1pow(C.r1([C.qadd(g0, Q(t)), Q(L[i].b)]), L[i].e)); } }
+      return r;
+    };
+    var zeroCombo = function (terms) {
+      var live = []; for (var i = 0; i < terms.length; i++) { var t = terms[i]; if (C.r1z(t.c) || C.r1z(t.T.c) || t.T.ord > 0) continue; if (t.T.ord < 0) return "inf"; live.push(t); }
+      if (!live.length) return true;
+      var acc = R0; for (var i2 = 0; i2 < live.length; i2++) { var rr = ratio(live[i2].T, live[0].T); if (!rr) return "irr"; acc = C.r1add(acc, C.r1mul(live[i2].c, rr)); }
+      return C.r1z(acc) ? true : "nonzero";
+    };
+    var isZero = function (E) { return E.ord >= 0 && (C.r1z(E.c) || E.ord > 0); };
+    // proof: T (term), cert { J, sigma, num, den, denF }, au (U = a n + b), lo. gosperOnly: σ = [1], J = 0, no boundary
+    // conditions (the closed form carries G at both ends). Returns { N } or null.
+    var proveRec = function (T, cert, au, lo, gosperOnly) {
+      var J = gosperOnly ? 0 : cert.J, sig = gosperOnly ? [[q1]] : cert.sigma;
+      var F = norm(T), G = norm(T); addPoly(G, cert.num, 1); (cert.denF || []).forEach(function (f) { addPoly(G, f, -1); });
+      // the special lines: where a Γ argument of F(n+j,·) or G is an integer ≤ 0
+      var bot = [lo - 1, lo], top = [0], bad = false;
+      var far = [];   // lines k = αn + β that leave the window for large n (α < 0 or α > the slope of U): only N grows
+      var note = function (al, be) { if (al === 0) bot.push(be); else if (al === au.a) top.push(be - au.b); else if (al < 0 || al > au.a) far.push({ al: al, be: be }); else bad = true; };
+      [F, G].forEach(function (Tn, w) { for (var j = 0; j <= (w ? 0 : J); j++) {
+        Tn.gam.forEach(function (f) { if (!f.a) return; if (f.b % f.a !== 0) { bad = true; return; } var al = -f.b / f.a, be = C.qdiv(C.qneg(C.qadd(f.g, Q(f.b * j))), Q(f.a)); if (!C.qint(be)) return; note(al, Number(be[0])); });
+        Tn.poly.forEach(function (f) { if (C.p2deg(f.p) >= 1 && f.e < 0) bad = true; }); } });   // zeros of a numerator polynomial are harmless
+      if (bad) return null;
+      var bhi = Math.max.apply(null, bot) + 2, tlo = Math.min.apply(null, top) - 2, thi = Math.max.apply(null, top) + 2 + au.a * J;
+      var phi = function (al, be) {
+        var terms = []; for (var j2 = 0; j2 <= J; j2++) terms.push({ c: C.r1(sig[j2]), T: at(F, al, be, j2) });
+        terms.push({ c: C.r1q(Q(-1)), T: at(G, al, be + 1, 0) }); terms.push({ c: R1, T: at(G, al, be, 0) });
+        return zeroCombo(terms);
+      };
+      var Lw = lo - 1;
+      if (!gosperOnly) {
+        // natural boundaries: F(n+j,k) = 0 for every k < lo and k > U(n+j)
+        for (var j4 = 0; j4 <= J; j4++) {
+          for (var t1 = 1; t1 <= 3; t1++) { if (!isZero(at(F, 0, lo - t1, j4))) return null; if (!isZero(at(F, au.a, au.b + au.a * j4 + t1, j4))) return null; }
+          // far out every Γ whose argument runs to −∞ sits at a pole: the order of vanishing there must be positive
+          var ordB = 0, ordT = 0; F.gam.forEach(function (f) { if (f.a > 0 && f.b === 0) ordB -= f.e; if (f.a < 0 && f.a * au.a + f.b === 0) ordT -= f.e; });
+          if (ordB <= 0 || ordT <= 0) return null;
+        }
+        // window [Lw, Kw]: G(n, Lw) = 0 and G(n, Kw + 1) = 0
+        while (!isZero(at(G, 0, Lw, 0))) { Lw--; if (Lw < lo - 6) return null; }
+        var d0 = au.a * J; while (!isZero(at(G, au.a, au.b + d0 + 1, 0))) { d0++; if (d0 > au.a * J + 6) return null; }
+        thi = Math.max(thi, d0 + 1);
+        for (var b0 = Lw; b0 <= bhi; b0++) if (phi(0, b0) !== true) return null;
+      } else {
+        for (var b1 = lo; b1 <= bhi; b1++) if (phi(0, b1) !== true) return null;
+      }
+      for (var d = tlo; d <= thi; d++) if (phi(au.a, au.b + d) !== true) return null;
+      // N*: the bottom layer below the top layer; every denominator met nonzero (and no Γ argument crossing 0) for n ≥ N*
+      var N = Math.ceil((bhi + 2 - au.b - tlo) / au.a);
+      // the largest integer root of p, if any is ≥ N: Fujiwara's bound, then the integers below it evaluated (cheap, exact)
+      var rootsUp = function (p) { p = C.p1t(p); if (p.length < 2) return; var an = C.qnum(p[p.length - 1]), B = 0, dg = p.length - 1;
+        for (var i = 1; i <= dg; i++) B = Math.max(B, Math.pow(Math.abs(C.qnum(p[dg - i]) / an), 1 / i)); B = 2 * B + 1;
+        if (!isFinite(B) || B > 1e6) { C.p1ratRoots(p).roots.forEach(function (x) { if (C.qint(x)) N = Math.max(N, Number(x[0]) + 1); }); return; }
+        for (var x = Math.floor(B); x >= N; x--) if (C.qz(C.p1eval(p, Q(x)))) { N = x + 1; break; } };
+      var denR = function (r) { rootsUp(r.d); };
+      var gamN = function (gs) { gs.forEach(function (f) { if (f.b) N = Math.max(N, Math.ceil(-C.qnum(f.g) / f.b) + 1); }); };
+      far.forEach(function (l) { if (l.al > au.a) N = Math.max(N, Math.floor((au.b + thi + 2 - l.be) / (l.al - au.a)) + 1); else N = Math.max(N, Math.floor((l.be - Lw + 2) / (-l.al)) + 1); });
+      if (!gosperOnly) rootsUp(sig[J]);
+      for (var b3 = Lw - 1; b3 <= bhi + 1; b3++) [at(G, 0, b3, 0), at(F, 0, b3, 0)].forEach(function (e3) { if (Math.abs(e3.ord) < 1e8) { denR(e3.c); gamN(e3.gam); } });
+      for (var d3 = tlo; d3 <= thi + 1; d3++) [at(G, au.a, au.b + d3, 0), at(F, au.a, au.b + d3, 0)].forEach(function (e4) { if (Math.abs(e4.ord) < 1e8) { denR(e4.c); gamN(e4.gam); } });
+      return { N: N };
+    };
+    var hyperSatisfies = function (h, sigma) {
+      var rat = C.r1(C.p1mul(C.p1scale(h.A, h.Z), C.p1shift(h.c, q1)), C.p1mul(h.B, h.c)), acc = R0, pr = R1;
+      for (var j = 0; j < sigma.length; j++) { acc = C.r1add(acc, C.r1mul(C.r1(sigma[j]), pr)); pr = C.r1mul(pr, C.r1shift(rat, Q(j))); }
+      return C.r1z(acc);
+    };
+    return { proveRec: proveRec, hyperSatisfies: hyperSatisfies };
   })();
   
   // ================= Σ_{k=lo}^{U} F: the closed form, with its proof status =================
@@ -15354,6 +15482,7 @@ function texCompact(tex) {
   // F depending on it: Zeilberger's recurrence (certificate checked exactly), its hypergeometric solutions (Hyper), the
   // combination matching the first values; everything then checked exactly against the sum for 40 values of n.
   var SMX = (function () {
+    var P = (typeof SMP !== "undefined") ? SMP : require("./prove.js");
     var S = (typeof SMS !== "undefined") ? SMS : require("./sum.js"), Z = (typeof SMZ !== "undefined") ? SMZ : require("./zeil.js"), C = S.C, Q = C.Q, q0 = C.q0, q1 = C.q1, R1 = C.R1;
     var r1S = function (r) { return "(" + Z.p1S(r.n, "n") + ")/(" + Z.p1S(r.d, "n") + ")"; };
     var depN = function (T) { var d = false; T.pw.forEach(function (f) { if (f.b) d = true; }); T.gam.forEach(function (f) { if (f.b) d = true; }); T.rat.forEach(function (f) { f.p.forEach(function (c) { if (c.n.length > 1 || c.d.length > 1) d = true; }); }); return d; };
@@ -15364,6 +15493,53 @@ function texCompact(tex) {
     var exactSum = function (T, lo, hi, nv) { var s = q0; for (var k = lo; k <= hi; k++) { var t = S.termAt(T, k, nv); if (t === null) return null; s = C.qadd(s, t); } return s; };
     // the upper limit U as an affine function of the variable: { a, b } (U = a·n + b)
     var affU = function (U, nv) { var m = /^\s*\(?\s*(-?\d*)\s*\*?\s*([A-Za-z]\w*)?\s*([+-]\s*\d+)?\s*\)?\s*$/.exec(U); if (!m) return null; if (m[2] && m[2] !== nv) return null; var a = m[2] ? (m[1] === "" ? 1 : m[1] === "-" ? -1 : +m[1]) : 0, b = m[3] ? +m[3].replace(/\s/g, "") : (m[2] ? 0 : +m[1]); if (!m[2]) { a = 0; b = +m[1]; } return { a: a, b: b }; };
+    // a·y(n+2) + b·y(n+1) + c·y(n) = 0 (σ = [c, b, a]), y(n1) = v[0], y(n1+1) = v[1]: y = A r₁^{n−n1} + B r₂^{n−n1}, exact in Q(√d)
+    var binet = function (sg, v, n1, nv) {
+      var c = sg[0], b = sg[1], a = sg[2]; if (C.qz(a) || C.qz(c)) return null;
+      var D = C.qsub(C.qmul(b, b), C.qmul(Q(4), C.qmul(a, c))); if (D[0] < 0n) return binetC(a, b, c, v, n1, nv); if (!(D[0] > 0n)) return null;
+      // √D = f√d with d squarefree (D = num/den: √(num·den)/den)
+      var N0 = D[0] * D[1], f = 1n, d = N0; for (var p = 2n; p * p <= d && p < 100000n; p++) while (d % (p * p) === 0n) { d /= p * p; f *= p; } if (d === 1n) return null;
+      var sq = Q(f, D[1]);   // √D = sq·√d
+      // pairs (x, y) = x + y√d
+      var pm = function (A, B) { return [C.qadd(C.qmul(A[0], B[0]), C.qmul(Q(d), C.qmul(A[1], B[1]))), C.qadd(C.qmul(A[0], B[1]), C.qmul(A[1], B[0]))]; };
+      var pinv = function (A) { var nn = C.qsub(C.qmul(A[0], A[0]), C.qmul(Q(d), C.qmul(A[1], A[1]))); return [C.qdiv(A[0], nn), C.qneg(C.qdiv(A[1], nn))]; };
+      var r1 = [C.qdiv(C.qneg(b), C.qmul(Q(2), a)), C.qdiv(sq, C.qmul(Q(2), a))], r2 = [r1[0], C.qneg(r1[1])];
+      var A = pm([C.qsub(v[1], C.qmul(v[0], r2[0])), C.qneg(C.qmul(v[0], r2[1]))], pinv([q0, C.qmul(Q(2), r1[1])])), B = [C.qsub(v[0], A[0]), C.qneg(A[1])];
+      // check against every value given (exact powers in Q(√d))
+      var P1 = [q1, q0], P2 = [q1, q0];
+      for (var i = 0; i < v.length; i++) { var y = [C.qadd(pm(A, P1)[0], pm(B, P2)[0]), C.qadd(pm(A, P1)[1], pm(B, P2)[1])]; if (!C.qz(y[1]) || !C.qeq(y[0], v[i])) return null; P1 = pm(P1, r1); P2 = pm(P2, r2); }
+      var qT = function (x) { var neg = x[0] < 0n, aa = neg ? -x[0] : x[0]; return { neg: neg, t: x[1] === 1n ? String(aa) : "\\frac{" + aa + "}{" + x[1] + "}" }; };
+      var pT = function (X) { var s0 = C.qz(X[0]) ? "" : (X[0][0] < 0n ? "-" : "") + qT(X[0]).t, s1 = C.qz(X[1]) ? "" : (X[1][0] < 0n ? "-" : (s0 ? "+" : "")) + (C.qeq([X[1][0] < 0n ? -X[1][0] : X[1][0], X[1][1]], q1) ? "" : qT(X[1]).t) + "\\sqrt{" + d + "}"; return s0 + s1 || "0"; };
+      var ex = n1 ? "{" + nv + (n1 > 0 ? "-" : "+") + Math.abs(n1) + "}" : "{" + nv + "}";
+      var term = function (Co, R) { var ct = pT(Co); return (ct === "1" ? "" : "\\left(" + ct + "\\right)") + "\\left(" + pT(R) + "\\right)^" + ex; };
+      return { tex: term(A, r1) + "+" + term(B, r2), d: String(d) };
+    };
+    // complex characteristic roots ρe^{±iθ} with ρ rational and θ a multiple of π/4 or π/6: y = ρ^{n−n1}(P cos (n−n1)θ + Q sin (n−n1)θ)
+    var binetC = function (a, b, c, v, n1, nv) {
+      var rho2 = C.qdiv(c, a); if (!(rho2[0] > 0n)) return null;
+      var sqrtQ = function (x) { var s1 = BigInt(Math.round(Math.sqrt(Number(x[0])))), s2 = BigInt(Math.round(Math.sqrt(Number(x[1])))); return s1 * s1 === x[0] && s2 * s2 === x[1] ? Q(s1, s2) : null; };
+      var rho = sqrtQ(rho2); if (!rho) return null;
+      var cth = C.qdiv(C.qneg(b), C.qmul(Q(2), C.qmul(a, rho)));   // cos θ (rational part only if θ is a multiple of π/3 or π/2)
+      // cos θ ∈ {0, ±1/2} here (rational): sin θ = √(1 − cos²θ) = 1 or √3/2
+      var tab = { "0/1": [1, 2, [q0, q0], [q1, q0], "\\frac{\\pi}{2}"], "1/2": [3, 3, [Q(1, 2), q0], [q0, Q(1, 2)], "\\frac{\\pi}{3}"], "-1/2": [3, 3, [Q(-1, 2), q0], [q0, Q(1, 2)], "\\frac{2\\pi}{3}"] };
+      var key = cth[0] + "/" + cth[1], tb = tab[key]; if (!tb) return null;
+      var d = BigInt(tb[1] === 2 ? 1 : 3), cs = tb[2], sn = tb[3];
+      var pm = function (A, B) { return [C.qadd(C.qmul(A[0], B[0]), C.qmul(Q(d), C.qmul(A[1], B[1]))), C.qadd(C.qmul(A[0], B[1]), C.qmul(A[1], B[0]))]; };
+      var pinv = function (A) { var nn = C.qsub(C.qmul(A[0], A[0]), C.qmul(Q(d), C.qmul(A[1], A[1]))); return [C.qdiv(A[0], nn), C.qneg(C.qdiv(A[1], nn))]; };
+      var P = [v[0], q0], Qc = pm([C.qsub(C.qdiv(v[1], rho), C.qmul(v[0], cs[0])), C.qneg(C.qmul(v[0], cs[1]))], pinv(sn));
+      // check: cos mθ, sin mθ by rotation, exactly
+      var cm = [q1, q0], sm = [q0, q0], rp = q1;
+      for (var i = 0; i < v.length; i++) { var y = pm([C.qmul(rp, q1), q0], [C.qadd(pm(P, cm)[0], pm(Qc, sm)[0]), C.qadd(pm(P, cm)[1], pm(Qc, sm)[1])]); if (!C.qz(y[1]) || !C.qeq(y[0], v[i])) return null;
+        var cm2 = [C.qsub(pm(cm, cs)[0], pm(sm, sn)[0]), C.qsub(pm(cm, cs)[1], pm(sm, sn)[1])], sm2 = [C.qadd(pm(sm, cs)[0], pm(cm, sn)[0]), C.qadd(pm(sm, cs)[1], pm(cm, sn)[1])]; cm = cm2; sm = sm2; rp = C.qmul(rp, rho); }
+      var qT = function (x) { var neg = x[0] < 0n, aa = neg ? -x[0] : x[0]; return (neg ? "-" : "") + (x[1] === 1n ? String(aa) : "\\frac{" + aa + "}{" + x[1] + "}"); };
+      var pT = function (X) { var s0 = C.qz(X[0]) ? "" : qT(X[0]), s1 = C.qz(X[1]) ? "" : ((X[1][0] > 0n && s0) ? "+" : "") + qT(X[1]) + "\\sqrt{" + d + "}"; return s0 + s1 || "0"; };
+      var m = n1 ? "\\left(" + nv + (n1 > 0 ? "-" : "+") + Math.abs(n1) + "\\right)" : nv;
+      var cf = function (X) { var t = pT(X); return t === "1" ? "" : t === "-1" ? "-" : "\\left(" + t + "\\right)"; };
+      var parts = []; if (!C.qz(P[0]) || !C.qz(P[1])) parts.push(cf(P) + "\\cos\\left(" + m + tb[4] + "\\right)");
+      if (!C.qz(Qc[0]) || !C.qz(Qc[1])) parts.push(cf(Qc) + "\\sin\\left(" + m + tb[4] + "\\right)");
+      var body = parts.join("+") || "0"; if (!C.qeq(rho, q1)) body = qT(rho) + "^{" + (n1 ? nv + (n1 > 0 ? "-" : "+") + Math.abs(n1) : nv) + "}\\left(" + body + "\\right)";
+      return { tex: body, d: String(d) };
+    };
     var run = function (math, body, kv, loS, U, nv) {
       if (!nv) { var mv = /[A-Za-z]\w*/.exec(U); nv = mv ? mv[0] : "n"; }
       S.setVars(kv, nv);
@@ -15413,7 +15589,10 @@ function texCompact(tex) {
           var rn = C.r1eval(C.p2eval(gk.num, C.r1q(Q(k))), Q(nn)), rd = C.r1eval(C.p2eval(gk.den, C.r1q(Q(k))), Q(nn)); if (rn === null || rd === null || C.qz(rd)) return null; return C.qmul(C.qdiv(rn, rd), t); };
         var Hn = function (nn) { var a1 = top === null ? q0 : zN(Uat(nn) + 1, nn), a0 = bot === null ? q0 : zN(lo, nn); return a1 === null || a0 === null ? null : C.qsub(a1, a0); };
         var fr0 = fromOf(Hn);
-        if (fr0 !== null && fr0 <= n0 + 6) return { expr: expr0, proved: false, from: fr0, how: "Gosper's algorithm in " + kv + " (with " + nv + " as a parameter): S(" + nv + ") = z(" + nv + ", U+1) − z(" + nv + ", " + lo + "), z = R·F; the certificate is exact, the formula agrees with the sum exactly for " + nv + " = " + fr0 + "…" + (n0 + NV), kind: "gosper-n" };
+        var pg = null; try { pg = P.proveRec(T, { J: 0, num: gk.num, den: gk.den, denF: gk.denF }, au, lo, true); } catch (eP) { pg = null; }
+        // the telescoping holds at every k in [lo, U(n)] once n ≥ N; G at the ends must be finite (checked: R finite there)
+        var provedG = !!(pg && fr0 !== null && pg.N <= n0 + NV && fr0 <= Math.max(pg.N, n0));
+        if (fr0 !== null && fr0 <= n0 + 6) return { expr: expr0, proved: provedG, from: fr0, how: "Gosper's algorithm in " + kv + " (with " + nv + " as a parameter): S(" + nv + ") = z(" + nv + ", U+1) − z(" + nv + ", " + lo + "), z = R·F; the certificate is exact, the formula agrees with the sum exactly for " + nv + " = " + fr0 + "…" + (n0 + NV) + (provedG ? "; proved for every " + nv + " ≥ " + fr0 + ": the certificate holds at each k (the boundary lines checked symbolically) for " + nv + " ≥ " + pg.N + ", the smaller " + nv + " by exact summation" : ""), kind: "gosper-n" };
       }
       // (2) Zeilberger
       var zc = Z.zeilberger(T, 4); if (!zc) return null;
@@ -15429,19 +15608,49 @@ function texCompact(tex) {
           var hv = Z.hyperVals(hs[t], startIdx, startIdx + vals.length - 1); if (!hv || C.qz(hv[0])) continue;
           var c = C.qdiv(vals[0], hv[0]), ok = true; for (var m2 = 0; m2 < hv.length && ok; m2++) if (!C.qeq(C.qmul(c, hv[m2]), vals[m2])) ok = false;
           if (!ok) continue;
-          var str = Z.closedString(hs[t], startIdx, vals[0], nameV); if (str) return str;
+          var str = Z.closedString(hs[t], startIdx, vals[0], nameV); if (str) return { str: str, h: hs[t] };
+        }
+        return null;
+      };
+      // S = Σ c_i h_i over a set of Hyper's solutions: c from the first values (exact elimination), checked on all
+      var tryCombo = function (sig, vals, startIdx, nameV) {
+        var hs = Z.hyper(sig); if (!hs || hs.length < 2) return null;
+        var V = hs.map(function (h) { return Z.hyperVals(h, startIdx, startIdx + vals.length - 1); });
+        var idx = hs.map(function (h, i) { return i; }).filter(function (i) { return V[i] && !C.qz(V[i][0]) || (V[i] && V[i].some(function (x) { return !C.qz(x); })); });
+        var subsets = []; for (var m = 1; m < (1 << idx.length); m++) { var sb = []; for (var i = 0; i < idx.length; i++) if (m & (1 << i)) sb.push(idx[i]); if (sb.length >= 2 && sb.length <= sig.length - 1) subsets.push(sb); }
+        for (var t = 0; t < subsets.length; t++) { var sb2 = subsets[t], r = sb2.length, M = [];
+          for (var e = 0; e < r; e++) M.push(sb2.map(function (i) { return V[i][e]; }).concat([vals[e]]));
+          // Gaussian elimination over Q
+          var ok = true; for (var c0 = 0; c0 < r && ok; c0++) { var pv = -1; for (var r0 = c0; r0 < r; r0++) if (!C.qz(M[r0][c0])) { pv = r0; break; } if (pv < 0) { ok = false; break; } var tt = M[c0]; M[c0] = M[pv]; M[pv] = tt;
+            for (var r1 = 0; r1 < r; r1++) if (r1 !== c0 && !C.qz(M[r1][c0])) { var fq = C.qdiv(M[r1][c0], M[c0][c0]); for (var k2 = c0; k2 <= r; k2++) M[r1][k2] = C.qsub(M[r1][k2], C.qmul(fq, M[c0][k2])); } }
+          if (!ok) continue; var cs = M.map(function (row, i) { return C.qdiv(row[r], row[i]); });
+          for (var e2 = 0; e2 < vals.length && ok; e2++) { var acc = q0; sb2.forEach(function (i, j) { acc = C.qadd(acc, C.qmul(cs[j], V[i][e2])); }); if (!C.qeq(acc, vals[e2])) ok = false; }
+          if (!ok) continue;
+          var parts = []; for (var j2 = 0; j2 < r; j2++) { if (C.qz(cs[j2])) continue; var st = Z.closedString(hs[sb2[j2]], startIdx, C.qmul(cs[j2], V[sb2[j2]][0]), nameV); if (!st) { ok = false; break; } parts.push("(" + st + ")"); }
+          if (ok && parts.length) return { str: parts.join("+"), hs: sb2.map(function (i) { return hs[i]; }) };
         }
         return null;
       };
       var nz = zc.sigma.map(function (p) { return p.length > 0; });
       if (!(zc.J >= 2 && nz.slice(1, zc.J).every(function (x) { return !x; }))) {
-        var str1 = tryHyper(zc.sigma, Sv.slice(start - n0), start, nv);
+        var th1 = tryHyper(zc.sigma, Sv.slice(start - n0), start, nv), str1 = th1 && th1.str;
+        if (!th1) { var cmb = tryCombo(zc.sigma, Sv.slice(start - n0), start, nv);
+          if (cmb) { var pcb = null; try { pcb = P.proveRec(T, zc, au, lo); } catch (eC2) { pcb = null; }
+            var provedCb = !!(pcb && pcb.N <= n0 + NV - zc.J && cmb.hs.every(function (h) { return P.hyperSatisfies(h, zc.sigma); }));
+            return { expr: cmb.str, proved: provedCb, from: start, how: "Zeilberger's algorithm: " + recS + " (certificate checked exactly); Petkovšek's Hyper: " + cmb.hs.length + " hypergeometric solutions, combined to match the first values; the sum and the formula agree exactly for " + nv + " = " + start + "…" + (n0 + NV) + (provedCb ? "; proved for every " + nv + " ≥ " + start + " (the sum satisfies the recurrence for " + nv + " ≥ " + pcb.N + ", the boundary lines checked symbolically; each solution satisfies it exactly)" : ""), kind: "zeilberger-combo" }; } }
         if (str1) { var cf1 = math.compile(str1); var fr1 = fromOf(function (nn) { try { var o = {}; o[nv] = nn; var v = cf1.evaluate(o); return Math.abs(v - C.qnum(Sv[nn - n0])) <= 1e-9 * (1 + Math.abs(v)) ? Sv[nn - n0] : null; } catch (e) { return null; } });
-          return { expr: str1, proved: false, from: fr1 === null ? start : Math.min(fr1, start), how: "Zeilberger's algorithm: " + recS + " (certificate R(n,k) checked exactly); Petkovšek's Hyper: a hypergeometric solution; the sum and the formula agree exactly for " + nv + " = " + start + "…" + (n0 + NV), kind: "zeilberger" }; }
+          var fromZ = fr1 === null ? start : Math.min(fr1, start), pz = null; try { pz = P.proveRec(T, zc, au, lo); } catch (eP2) { pz = null; }
+          var provedZ = !!(pz && P.hyperSatisfies(th1.h, zc.sigma) && pz.N <= n0 + NV - zc.J && fromZ <= Math.max(pz.N, start));
+          return { expr: str1, proved: provedZ, from: fromZ, how: "Zeilberger's algorithm: " + recS + " (certificate R(n,k) checked exactly); Petkovšek's Hyper: a hypergeometric solution; the sum and the formula agree exactly for " + nv + " = " + fromZ + "…" + (n0 + NV) + (provedZ ? "; proved for every " + nv + " ≥ " + fromZ + ": the sum satisfies the recurrence for " + nv + " ≥ " + pz.N + " (natural boundaries; the certificate on every boundary line checked symbolically), the formula satisfies it exactly, and they agree at the start" : ""), kind: "zeilberger" }; }
+        // constant coefficients, order 2, irrational characteristic roots: Binet's form in Q(√d)
+        if (zc.J === 2 && zc.sigma.every(function (p) { return p.length <= 1; })) { var bn = binet(zc.sigma.map(function (p) { return p[0] || q0; }), Sv.slice(start - n0), start, nv);
+          if (bn) { var pb = null; try { pb = P.proveRec(T, zc, au, lo); } catch (eB) { pb = null; }
+            var provedB = !!(pb && pb.N <= n0 + NV - 2);
+            return { tex: bn.tex, proved: provedB, from: start, how: "Zeilberger's algorithm: " + recS + " (constant coefficients; the characteristic roots are irrational); S(" + nv + ") = A·r₁^{" + nv + "} + B·r₂^{" + nv + "} with A, B from the first values, exactly in Q(√" + bn.d + ")" + (provedB ? "; proved for every " + nv + " ≥ " + start + " (the sum satisfies the recurrence for " + nv + " ≥ " + pb.N + ", the boundary lines checked symbolically; the smaller " + nv + " exactly)" : ""), kind: "binet" }; } }
         return { none: true, rec: recS, how: "Zeilberger's algorithm: " + recS + "; Hyper finds no hypergeometric solution (with rational ratio) that matches, so no closed form as a single hypergeometric term", kind: "zeil-none" };
       }
       // σ₀S(n) + σ_J S(n+J) = 0: each residue class n = Jm + r is hypergeometric in m
-      var J = zc.J, cases = [];
+      var J = zc.J, cases = [], caseH = [];
       for (var r = 0; r < J; r++) {
         var sub2 = function (p) { return C.p1shift(p.map(function (c, i) { return C.qmul(c, C.qpow(Q(J), i)); }), Q(r).length ? Q(0) : Q(0)); };
         // p(J m + r) as a polynomial in m
@@ -15451,14 +15660,18 @@ function texCompact(tex) {
         var vm = []; for (var mm = m0; J * mm + r - n0 < Sv.length; mm++) vm.push(Sv[J * mm + r - n0]);
         if (vm.length < 6) return null;
         if (vm.every(function (x) { return C.qz(x); })) { cases.push({ r: r, expr: "0", exprM: "0" }); continue; }
-        var strm = tryHyper(sigm, vm, m0, "mm");
+        var thm = tryHyper(sigm, vm, m0, "mm"), strm = thm && thm.str; if (thm && !P.hyperSatisfies(thm.h, [sigm[0]].concat([[]]).slice(0, 1).concat([sigm[1]]).filter(function (x, i) { return true; }))) thm.bad = true;
+        if (thm) caseH.push(thm);
         if (!strm) return { none: true, rec: recS, how: "Zeilberger's algorithm: " + recS + "; the class " + nv + " ≡ " + r + " (mod " + J + ") has no hypergeometric closed form", kind: "zeil-none" };
         cases.push({ r: r, exprM: strm, expr: math.parse(strm).transform(function (q) { return q.isSymbolNode && q.name === "mm" ? math.parse("((" + nv + ")-(" + r + "))/(" + J + ")") : q; }).toString() });
       }
-      return { cases: cases, J: J, proved: false, from: start, how: "Zeilberger's algorithm: " + recS + " (certificate checked exactly); it links S(" + nv + ") to S(" + nv + "+" + J + ") only, so each class " + nv + " mod " + J + " is hypergeometric (Hyper); checked exactly for " + nv + " ≤ " + (n0 + NV), kind: "zeilberger-cases" };
+      var pc = null; try { pc = P.proveRec(T, zc, au, lo); } catch (eP3) { pc = null; }
+      var provedC = !!(pc && pc.N <= n0 + NV - J && !caseH.some(function (t) { return t.bad; }) && start <= Math.max(pc.N, start));
+      return { cases: cases, J: J, proved: provedC, from: start, how: "Zeilberger's algorithm: " + recS + " (certificate checked exactly); it links S(" + nv + ") to S(" + nv + "+" + J + ") only, so each class " + nv + " mod " + J + " is hypergeometric (Hyper); checked exactly for " + nv + " ≤ " + (n0 + NV), kind: "zeilberger-cases" };
     };
     return { run: run };
   })();
+  
   // ================= Σ R(k) for rational R (and (−1)^k R(k)): exact partial fractions → harmonic numbers, ψ, ζ =================
   // finite: Σ_{k=lo}^{n} 1/(k+a)^m = H-differences (a integer) or (−1)^m/(m−1)!·[ψ^{(m−1)}(lo+a) − ψ^{(m−1)}(n+1+a)];
   // infinite: Σ_{k≥lo} 1/(k+a)^m = ζ(m, lo+a) (m ≥ 2), the m = 1 parts combine to −Σ c·ψ(lo+a) (Σ c = 0 for convergence).
@@ -15563,6 +15776,37 @@ function texCompact(tex) {
         if (t.m === 1) vmerge(v, psiV(x), C.qneg(t.c)); else vmerge(v, hurV(t.m, x), t.c); });
       return reflect(v);
     };
+    // ---- Σ_{k≥lo} z^k R(k), 0 < |z| < 1: polynomial part as a rational value, 1/(k+a)^m (a integer) through Li_m(z) ----
+    var lnQ = function (v, x, c) {   // c·ln(x) for rational x > 0, through prime factors
+      var add = function (n, s) { var m = n, pf = 2n; while (m > 1n && pf * pf <= m) { while (m % pf === 0n) { vadd(v, "ln" + pf, C.qmul(c, Q(s))); m /= pf; } pf++; } if (m > 1n) vadd(v, "ln" + m, C.qmul(c, Q(s))); };
+      add(x[0], 1); add(x[1], -1); };
+    var liV = function (m, z) {   // Li_m(z)
+      var v = V();
+      if (m === 1) { lnQ(v, C.qsub(q1, z), Q(-1)); return v; }
+      if (C.qeq(z, Q(-1))) { vmerge(v, zetaV(m), C.qneg(C.qsub(q1, C.qpow(Q(2), 1 - m)))); return v; }
+      if (C.qeq(z, Q(1, 2)) && m === 2) { vadd(v, "pi^2", Q(1, 12)); vadd(v, "ln2^2", Q(-1, 2)); return v; }
+      if (C.qeq(z, Q(1, 2)) && m === 3) { vadd(v, "zeta3", Q(7, 8)); vadd(v, "pi^2ln2", Q(-1, 12)); vadd(v, "ln2^3", Q(1, 6)); return v; }
+      vadd(v, "Li" + m + "|" + z[0] + "/" + z[1], q1); return v;
+    };
+    var geomInf = function (num, den, z, lo) {
+      var zf = C.qnum(z); if (!(Math.abs(zf) < 1) || C.qz(z)) return null;
+      var dm = C.p1dm(num, den), pf = dm.r.length ? parfrac(dm.r, den) : []; if (!pf) return null;
+      if (pf.some(function (t) { return !C.qint(t.r); })) return null;
+      var v = V();
+      // Σ_{k≥0} k^j z^k = E_j(z): E_0 = 1/(1 − z), E_{j+1} = z·E_j′ (as rational functions in z, evaluated exactly)
+      var E = { n: [q1], d: [q1, Q(-1)] }, Ej = [];
+      for (var j = 0; j < dm.q.length; j++) { Ej.push(C.qdiv(C.p1eval(E.n, z), C.p1eval(E.d, z)));
+        var dn = E.n.slice(1).map(function (c, i) { return C.qmul(c, Q(i + 1)); }), dd = E.d.slice(1).map(function (c, i) { return C.qmul(c, Q(i + 1)); });
+        E = { n: C.p1mul([q0, q1], C.p1sub(C.p1mul(dn, E.d), C.p1mul(E.n, dd))), d: C.p1mul(E.d, E.d) }; }
+      var polyS = q0; dm.q.forEach(function (c, j) { polyS = C.qadd(polyS, C.qmul(c, Ej[j])); });
+      for (var k = 0; k < lo; k++) polyS = C.qsub(polyS, C.qmul(C.qpow(z, k), C.p1eval(dm.q, Q(k))));
+      vadd(v, "1", polyS);
+      for (var i = 0; i < pf.length; i++) { var t = pf[i], a = Number(C.qneg(t.r)[0]); if (lo + a < 1) return null;   // a pole in the range
+        // Σ_{k≥lo} z^k/(k+a)^m = z^{−a}(Li_m(z) − Σ_{j=1}^{lo+a−1} z^j/j^m)
+        var sc = C.qmul(t.c, C.qpow(z, -a)); vmerge(v, liV(t.m, z), sc);
+        for (var j2 = 1; j2 <= lo + a - 1; j2++) vadd(v, "1", C.qneg(C.qmul(sc, C.qdiv(C.qpow(z, j2), C.qpow(Q(j2), t.m))))); }
+      return v;
+    };
     // ---- the finite sum Σ_{k=lo}^{n}: polynomial part separately (Gosper), the rest by H / ψ differences ----
     // the partial fractions are exact: their sum agrees with R at more points than the degrees allow to differ (a proof)
     var pfCheck = function (num, den, poly, pf) {
@@ -15628,6 +15872,8 @@ function texCompact(tex) {
       if (k === "pi") return "\\pi"; if ((m = /^pi\^(\d+)$/.exec(k))) return "\\pi^{" + m[1] + "}";
       if ((m = /^pisqrt(\d+)$/.exec(k))) return "\\sqrt{" + m[1] + "}\\,\\pi"; if ((m = /^zeta(\d+)$/.exec(k))) return "\\zeta(" + m[1] + ")";
       if ((m = /^ln(\d+)$/.exec(k))) return "\\ln " + m[1]; if (k === "G") return "G";
+      if (k === "ln2^2") return "\\ln^{2}2"; if (k === "ln2^3") return "\\ln^{3}2"; if (k === "pi^2ln2") return "\\pi^{2}\\ln 2";
+      if ((m = /^Li(\d+)\|(-?\d+)\/(\d+)$/.exec(k))) return "\\operatorname{Li}_{" + m[1] + "}\\left(" + (m[3] === "1" ? m[2] : (m[2][0] === "-" ? "-" : "") + "\\frac{" + m[2].replace("-", "") + "}{" + m[3] + "}") + "\\right)";
       if ((m = /^picot(\d+)\/(\d+)$/.exec(k))) return "\\pi\\cot\\frac{" + (m[1] === "1" ? "" : m[1]) + "\\pi}{" + m[2] + "}";
       if ((m = /^lnsin(\d+)\/(\d+)$/.exec(k))) return "\\ln\\sin\\frac{" + (m[1] === "1" ? "" : m[1]) + "\\pi}{" + m[2] + "}";
       if ((m = /^cos(\d+)\/(\d+)\*(.*)$/.exec(k))) return "\\cos\\frac{" + m[1] + "\\pi}{" + m[2] + "}" + keyT(m[3]);
@@ -15645,10 +15891,108 @@ function texCompact(tex) {
       var t = Math.pow(x, 1 - m) / (m - 1) + 0.5 * Math.pow(x, -m), B = [1 / 6, -1 / 30, 1 / 42, -1 / 30, 5 / 66], fac = 1, pr = m; for (var j = 1; j <= 5; j++) { fac *= (2 * j - 1) * (2 * j); t += B[j - 1] / fac * pr * Math.pow(x, -m - 2 * j + 1); pr *= (m + 2 * j - 1) * (m + 2 * j); } return s + t; };
     var keyF = function (k) { var m; if (k === "1") return 1; if (k === "gamma") return 0.5772156649015329; if (k === "pi") return Math.PI; if ((m = /^pi\^(\d+)$/.exec(k))) return Math.pow(Math.PI, +m[1]); if ((m = /^pisqrt(\d+)$/.exec(k))) return Math.sqrt(+m[1]) * Math.PI;
       if ((m = /^zeta(\d+)$/.exec(k))) return hzF(+m[1], 1); if ((m = /^ln(\d+)$/.exec(k))) return Math.log(+m[1]); if (k === "G") return 0.915965594177219015;
+      if (k === "ln2^2") return Math.LN2 * Math.LN2; if (k === "ln2^3") return Math.pow(Math.LN2, 3); if (k === "pi^2ln2") return Math.PI * Math.PI * Math.LN2;
+      if ((m = /^Li(\d+)\|(-?\d+)\/(\d+)$/.exec(k))) { var zz = +m[2] / +m[3], s0 = 0; for (var j = 1; j < 200; j++) s0 += Math.pow(zz, j) / Math.pow(j, +m[1]); return s0; }
       if ((m = /^picot(\d+)\/(\d+)$/.exec(k))) return Math.PI / Math.tan(Math.PI * m[1] / m[2]); if ((m = /^lnsin(\d+)\/(\d+)$/.exec(k))) return Math.log(Math.sin(Math.PI * m[1] / m[2]));
       if ((m = /^cos(\d+)\/(\d+)\*(.*)$/.exec(k))) return Math.cos(Math.PI * m[1] / m[2]) * keyF(m[3]); if ((m = /^hz(\d+)\|(\d+)\/(\d+)$/.exec(k))) return hzF(+m[1], m[2] / m[3]); return NaN; };
     var vF = function (v) { return Object.keys(v).reduce(function (s, k) { return s + C.qnum(v[k]) * keyF(k); }, 0); };
-    return { parfrac: parfrac, infinite: infinite, finite: finite, vTex: vTex, vF: vF, psiF: psiF, hzF: hzF };
+    return { parfrac: parfrac, infinite: infinite, finite: finite, geomInf: geomInf, vTex: vTex, vF: vF, psiF: psiF, hzF: hzF };
+  })();
+  
+  // ================= Σ_{k≥lo} t(k) for a hypergeometric term t: as pFq(…; z), then the classical summation theorems =================
+  // t(k+1)/t(k) = z·Π(k + a_i)/Π(k + b_j) (with k + 1 among the b's) ⇒ Σ_{k≥0} t(k) = t(0)·pFq(a; b; z). Closed values:
+  // 0F0(;;z) = e^z, 1F0(a;;z) = (1 − z)^{−a}, Gauss 2F1(a, b; c; 1) = Γ(c)Γ(c−a−b)/(Γ(c−a)Γ(c−b)) (c − a − b > 0),
+  // Kummer 2F1(a, b; 1+a−b; −1) = Γ(1+a−b)Γ(1+a/2)/(Γ(1+a)Γ(1+a/2−b)); also Σ z^k R(k) with integer poles through Li_m(z).
+  var SMH = (function () {
+    var S = (typeof SMS !== "undefined") ? SMS : require("./sum.js"), C = S.C, Q = C.Q, q0 = C.q0, q1 = C.q1, R1 = C.R1;
+    // Γ-monomials: c·Π Γ(q)^e (q rational > 0); Γ(m) = (m−1)!, Γ(m + ½) = √π·(2m)!/(4^m m!) folded into c and a √π power
+    var GV = function () { return { c: q1, sp: 0, g: {} }; };
+    var gmul = function (V, q, e) {
+      if (C.qint(q)) { if (q[0] <= 0n) return false; var f = q1; for (var i = 1n; i < q[0]; i++) f = C.qmul(f, Q(i)); V.c = C.qmul(V.c, C.qpow(f, e)); return true; }
+      if (q[1] === 2n) { var m = (q[0] - 1n) / 2n; if (q[0] < 0n) { // Γ(½ − j) = (−4)^j j!√π/(2j)!
+          var j = (1n - q[0]) / 2n, fj = q1, f2j = q1; for (var i2 = 1n; i2 <= j; i2++) fj = C.qmul(fj, Q(i2)); for (var i3 = 1n; i3 <= 2n * j; i3++) f2j = C.qmul(f2j, Q(i3));
+          V.c = C.qmul(V.c, C.qpow(C.qdiv(C.qmul(C.qpow(Q(-4), Number(j)), fj), f2j), e)); V.sp += e; return true; }
+        var fm = q1, f2m = q1; for (var i4 = 1n; i4 <= m; i4++) fm = C.qmul(fm, Q(i4)); for (var i5 = 1n; i5 <= 2n * m; i5++) f2m = C.qmul(f2m, Q(i5));
+        V.c = C.qmul(V.c, C.qpow(C.qdiv(f2m, C.qmul(C.qpow(Q(4), Number(m)), fm)), e)); V.sp += e; return true; }
+      // Γ(q) for another rational: reduce to the fractional part in (0, 1): Γ(q) = Γ(f)·Π(f + i)
+      var fl = q[0] / q[1] - (q[0] < 0n && q[0] % q[1] !== 0n ? 1n : 0n), fr = C.qsub(q, Q(fl));
+      var pr = q1; if (fl >= 0n) { for (var i6 = 0n; i6 < fl; i6++) pr = C.qmul(pr, C.qadd(fr, Q(i6))); } else { for (var i7 = 1n; i7 <= -fl; i7++) pr = C.qdiv(pr, C.qsub(fr, Q(i7))); }
+      V.c = C.qmul(V.c, C.qpow(pr, e)); var k = fr[0] + "/" + fr[1]; V.g[k] = (V.g[k] || 0) + e; if (!V.g[k]) delete V.g[k]; return true;
+    };
+    var gamF = function (x) { // Lanczos
+      if (x < 0.5) return Math.PI / (Math.sin(Math.PI * x) * gamF(1 - x));
+      var g = 7, cc = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+      x -= 1; var a = cc[0], t = x + g + 0.5; for (var i = 1; i < 9; i++) a += cc[i] / (x + i); return Math.sqrt(2 * Math.PI) * Math.pow(t, x + 0.5) * Math.exp(-t) * a; };
+    var gvF = function (V) { var v = C.qnum(V.c) * Math.pow(Math.PI, V.sp / 2); for (var k in V.g) { var p = k.split("/"); v *= Math.pow(gamF(+p[0] / +p[1]), V.g[k]); } return v; };
+    var qTex = function (x) { var neg = x[0] < 0n, a = neg ? -x[0] : x[0]; return (neg ? "-" : "") + (x[1] === 1n ? String(a) : "\\frac{" + a + "}{" + x[1] + "}"); };
+    var gvTex = function (V) {
+      var num = [], den = [];
+      if (V.sp) { var sp = Math.abs(V.sp), t = sp % 2 ? (sp > 1 ? "\\pi^{" + (sp - 1) / 2 + "}\\sqrt{\\pi}" : "\\sqrt{\\pi}") : (sp === 2 ? "\\pi" : "\\pi^{" + sp / 2 + "}"); (V.sp > 0 ? num : den).push(t); }
+      Object.keys(V.g).forEach(function (k) { var e = V.g[k], p = k.split("/"), t = "\\Gamma\\left(\\frac{" + p[0] + "}{" + p[1] + "}\\right)" + (Math.abs(e) > 1 ? "^{" + Math.abs(e) + "}" : ""); (e > 0 ? num : den).push(t); });
+      var a = V.c[0] < 0n ? -V.c[0] : V.c[0], d = V.c[1], neg = V.c[0] < 0n;
+      var N = (a === 1n && num.length ? "" : String(a)) + num.join(""), Dn = (d === 1n ? "" : String(d)) + den.join("");
+      return (neg ? "-" : "") + (Dn ? "\\frac{" + (N || "1") + "}{" + Dn + "}" : (N || "1"));
+    };
+    // the term's ratio as z·Π(k + a_i)/Π(k + b_j) over rationals: { z, a: [Q], b: [Q] } or null
+    var params = function (T) {
+      var rt = S.shiftRatio(T, 1, 0), z = C.r1const(rt.Z); if (!z) return null;
+      var lin = function (L) { var out = []; for (var i = 0; i < L.length; i++) { var p = L[i]; if (C.p2deg(p) !== 1) return null; var c0 = C.r1const(p[0]); if (!c0) return null; out.push(c0); } return out; };
+      var a = lin(rt.num), b = lin(rt.den); if (!a || !b) return null; return { z: z, a: a, b: b };
+    };
+    // Σ_{k≥lo} t(k) as t(lo)·pFq(a + lo; b + lo; z), and its closed value when a theorem applies
+    var infinite = function (T, lo, noShift) {
+      var P = params(T); if (!P) return null;
+      // leading zero terms: start later
+      for (var sk = 0; sk < 4; sk++) { var tz = S.termAt(T, lo, 0); if (tz !== null && C.qz(tz)) lo++; else break; }
+      var a = P.a.map(function (x) { return C.qadd(x, Q(lo)); }), b = P.b.map(function (x) { return C.qadd(x, Q(lo)); }), z = P.z;
+      // the series must not stop or blow up: no b a non-positive integer; a non-positive integer a: a terminating (finite) sum
+      if (b.some(function (x) { return C.qint(x) && x[0] <= 0n; })) return null;
+      // make k + 1 one of the b's (the n! of pFq): multiply both lists by (k + 1)
+      var i1 = -1; for (var i = 0; i < b.length; i++) if (C.qeq(b[i], q1)) { i1 = i; break; }
+      if (i1 >= 0) b.splice(i1, 1); else a.push(q1);
+      // cancel equal parameters
+      for (var i2 = 0; i2 < a.length; i2++) for (var j = 0; j < b.length; j++) if (C.qeq(a[i2], b[j])) { a.splice(i2, 1); b.splice(j, 1); i2--; break; }
+      var t0 = S.termAt(T, lo, 0), V0 = null;
+      if (t0 === null) { // Γ at half-integers in t(lo): as a Γ-monomial
+        V0 = GV(); V0.c = T.c; var ok = true;
+        T.pw.forEach(function (f) { V0.c = C.qmul(V0.c, C.qpow(f.z, f.a * lo + f.g)); });
+        T.gam.forEach(function (f) { if (!gmul(V0, C.qadd(Q(f.a * lo), f.g), f.e)) ok = false; });
+        T.rat.forEach(function (f) { var pv = C.r1const(C.p2eval(f.p, C.r1q(Q(lo)))); if (!pv || C.qz(pv)) ok = false; else V0.c = C.qmul(V0.c, C.qpow(pv, f.e)); });
+        if (!ok) return null; } else { if (C.qz(t0)) return null; V0 = GV(); V0.c = t0; }
+      var p = a.length, q = b.length, zf = C.qnum(z);
+      // convergence: p ≤ q always; p = q + 1 needs |z| < 1, or |z| = 1 with enough room
+      if (p > q + 1) return null; var sAB = b.reduce(function (s, x) { return C.qadd(s, x); }, q0); a.forEach(function (x) { sAB = C.qsub(sAB, x); });
+      if (p === q + 1 && (Math.abs(zf) > 1 || (Math.abs(zf) === 1 && !(C.qnum(sAB) > (zf === 1 ? 0 : -1))))) return null;
+      var pFqTex = "{}_{" + p + "}F_{" + q + "}\\left(" + (a.map(qTex).join(",") || "") + ";" + (b.map(qTex).join(",") || "") + ";" + qTex(z) + "\\right)";
+      var res = null;
+      var withV = function (V, rest) { var W = { c: C.qmul(V.c, V0.c), sp: V.sp + V0.sp, g: {} }; [V.g, V0.g].forEach(function (g) { for (var k in g) { W.g[k] = (W.g[k] || 0) + g[k]; if (!W.g[k]) delete W.g[k]; } }); return W; };
+      if (p === 0 && q === 0) res = { tex: (C.qeq(V0.c, q1) && !V0.sp && !Object.keys(V0.g).length ? "" : gvTex(V0)) + (C.qeq(z, q1) ? "e" : "e^{" + qTex(z) + "}"), val: gvF(V0) * Math.exp(zf), thm: "0F0(;;z) = e^z" };
+      else if (p === 1 && q === 0) { var e = C.qneg(a[0]), base = C.qsub(q1, z);   // (1 − z)^{−a}
+        var V = GV(), btex;
+        if (C.qz(base)) { if (!(e[0] > 0n)) return null; V.c = q0; btex = ""; }
+        else if (C.qint(e)) { V.c = C.qpow(base, Number(e[0])); btex = ""; }
+        else if (e[1] === 2n) { var ip = (e[0] - 1n) / 2n; V.c = C.qpow(base, Number(ip));
+          // √(p/q) = √(pq)/q, then square factors out: c·√m with m squarefree
+          var mm = base[0] * base[1], ff = 1n; for (var pp = 2n; pp * pp <= mm && pp < 100000n; pp++) while (mm % (pp * pp) === 0n) { mm /= pp * pp; ff *= pp; }
+          V.c = C.qmul(V.c, Q(ff, base[1])); btex = mm === 1n ? "" : "\\sqrt{" + mm + "}"; }
+        else btex = "\\left(" + qTex(base) + "\\right)^{" + qTex(e) + "}";
+        var W = withV(V), gt = gvTex(W); res = { tex: btex ? (gt === "1" ? btex : gt === "-1" ? "-" + btex : gt + btex) : gt, val: gvF(V0) * Math.pow(C.qnum(base), C.qnum(e)), thm: "1F0(a;;z) = (1 − z)^{−a}" }; }
+      else if (p === 2 && q === 1 && zf === 1 && C.qnum(sAB) > 0) { var c = b[0], V2 = GV(), ok2 = gmul(V2, c, 1) && gmul(V2, sAB, 1) && gmul(V2, C.qsub(c, a[0]), -1) && gmul(V2, C.qsub(c, a[1]), -1);
+        if (ok2) { var W2 = withV(V2); res = { tex: gvTex(W2), val: gvF(W2), thm: "Gauss: 2F1(a,b;c;1) = Γ(c)Γ(c−a−b)/(Γ(c−a)Γ(c−b))" }; } }
+      else if (p === 2 && q === 1 && zf === -1) { for (var sw = 0; sw < 2 && !res; sw++) { var A = a[sw], B = a[1 - sw];
+          if (C.qeq(b[0], C.qsub(C.qadd(q1, A), B))) { var V3 = GV(), ok3 = gmul(V3, b[0], 1) && gmul(V3, C.qadd(q1, C.qdiv(A, Q(2))), 1) && gmul(V3, C.qadd(q1, A), -1) && gmul(V3, C.qsub(C.qadd(q1, C.qdiv(A, Q(2))), B), -1);
+            if (ok3) { var W3 = withV(V3); res = { tex: gvTex(W3), val: gvF(W3), thm: "Kummer: 2F1(a,b;1+a−b;−1) = Γ(1+a−b)Γ(1+a/2)/(Γ(1+a)Γ(1+a/2−b))" }; } } } }
+      // numeric value of the series (for the cross-check): direct summation with the float ratio
+      var sf = 0, tf = gvF(V0); if (Math.abs(zf) < 1 || p < q + 1) { for (var kk = 0; kk < 4000; kk++) { sf += tf; var r = zf; for (var i3 = 0; i3 < a.length; i3++) r *= (kk + C.qnum(a[i3])); for (var j3 = 0; j3 < b.length; j3++) r /= (kk + C.qnum(b[j3])); r /= (kk + 1); tf *= r; if (Math.abs(tf) < 1e-18 * Math.abs(sf)) break; } }
+      else sf = NaN;
+      if (res && C.qz(V0.c) === false && /^-?0$/.test(res.tex)) res.tex = "0";
+      // a tail of a series with a closed form from k = 0: the closed form minus the first terms (exact)
+      if (!res && lo > 0 && !noShift) { var full = infinite(T, 0, true), head = q0, okh = true;
+        if (full && full.closed) { for (var k0 = 0; k0 < lo; k0++) { var tv = S.termAt(T, k0, 0); if (tv === null) { okh = false; break; } head = C.qadd(head, tv); }
+          if (okh) return { tex: full.tex + (C.qz(head) ? "" : (head[0] > 0n ? "-" : "+") + qTex([head[0] < 0n ? -head[0] : head[0], head[1]])), val: full.val - C.qnum(head), closed: true, thm: full.thm + ", minus the first " + lo + " terms", pFq: pFqTex }; } }
+      return { tex: res ? res.tex : (C.qeq(V0.c, q1) && !V0.sp && !Object.keys(V0.g).length ? "" : gvTex(V0) + "\\cdot ") + pFqTex, val: res ? res.val : sf, closed: !!res, thm: res ? res.thm : "the hypergeometric series itself", pFq: pFqTex };
+    };
+    return { infinite: infinite, params: params };
   })();
   // k(k+1) is read as an application ap(k, k+1); with k not a defined function it is a product
   function sumApFix(body) { try { return math.parse(body).transform(function (q) { return q.isFunctionNode && q.fn && q.fn.name === "ap" && q.args.length === 2 && q.args[0].isSymbolNode && !(typeof USER_FN !== "undefined" && USER_FN[q.args[0].name]) ? new math.OperatorNode("*", "multiply", [q.args[0], new math.ParenthesisNode(q.args[1])]) : q; }).toString(); } catch (e) { return body; } }
@@ -15658,8 +16002,9 @@ function texCompact(tex) {
     var tidy = function (ex) { try { var sm = DE.simp(ex); return DE.lat(sm); } catch (e) { return DE.lat(ex); } };
     var r = null; try { r = SMX.run(math, body, kv, String(lo), nv, nv); } catch (eX) { r = null; }
     var range = function (fr) { return fr !== undefined && fr !== null && fr > lo - 1 ? ",\\quad " + nv + "\\ge " + fr : ""; };
+    if (r && r.tex) return { tex: r.tex + range(r.from), note: r.how, proved: !!r.proved };
     if (r && r.expr) return { tex: tidy(r.expr) + range(r.from), note: r.how, proved: !!r.proved };
-    if (r && r.cases) { var mv = nv === "m" ? "j" : "m"; return { tex: "\\begin{cases}" + r.cases.map(function (c) { return tidy(c.exprM.replace(/\bmm\b/g, mv)) + " & " + nv + "=" + (r.J === 1 ? "" : r.J) + mv + (c.r ? "+" + c.r : ""); }).join("\\\\") + "\\end{cases}" + range(r.from), note: r.how, proved: false }; }
+    if (r && r.cases) { var mv = nv === "m" ? "j" : "m"; return { tex: "\\begin{cases}" + r.cases.map(function (c) { return tidy(c.exprM.replace(/\bmm\b/g, mv)) + " & " + nv + "=" + (r.J === 1 ? "" : r.J) + mv + (c.r ? "+" + c.r : ""); }).join("\\\\") + "\\end{cases}" + range(r.from), note: r.how, proved: !!r.proved }; }
     // a rational summand with no hypergeometric antidifference: harmonic numbers / ψ (exact partial fractions)
     try {
       SMS.setVars(kv, nv); var ro = SMS.ratOf(math.parse(body));
@@ -15678,12 +16023,18 @@ function texCompact(tex) {
     var lo; try { lo = math.evaluate(aS); } catch (e) { return null; } if (typeof lo !== "number" || !Number.isInteger(lo)) return null;
     SMS.setVars(kv, "nn_unused");
     var T; try { T = SMS.termOf(math.parse(body)); } catch (e) { return null; }
-    if (T.gam.length) return null; var alt = false;
-    for (var i = 0; i < T.pw.length; i++) { var f = T.pw[i]; if (f.b) return null; if (SMC.qeq(f.z, SMC.Q(-1)) && Math.abs(f.a) % 2 === 1) alt = !alt; else if (!(SMC.qeq(f.z, SMC.Q(-1)) && f.a % 2 === 0)) return null; if (f.g % 2) T.c = SMC.qneg(T.c); }
+    if (T.gam.length) { var hv = SMH.infinite(T, lo); return hv ? { tex: hv.tex, val: hv.val, loose: true, note: hv.closed ? "the term ratio makes the sum t(" + lo + ")·pFq; " + hv.thm : "the sum is the hypergeometric function " + hv.pFq + " (no classical summation theorem applies)" } : null; }
+    // z^k R(k) with 0 < |z| < 1: polynomial part exactly, the fractions through Li_m(z)
+    var zt = SMC.q1, zOk = true; T.pw.forEach(function (f) { if (f.b) zOk = false; zt = SMC.qmul(zt, SMC.qpow(f.z, f.a)); T.c = SMC.qmul(T.c, SMC.qpow(f.z, f.g)); });
+    if (!zOk) return null;
+    if (!SMC.qeq(zt, SMC.q1) && !SMC.qeq(zt, SMC.Q(-1))) { var nz = [T.c], dz = [SMC.q1];
+      try { T.rat.forEach(function (r) { var p = r.p.map(function (c) { var v = SMC.r1const(c); if (!v) throw new Error("n"); return v; }); for (var j = 0; j < Math.abs(r.e); j++) { if (r.e > 0) nz = SMC.p1mul(nz, p); else dz = SMC.p1mul(dz, p); } }); } catch (e) { return null; }
+      var vz = SMR.geomInf(nz, dz, zt, lo); return vz ? { tex: SMR.vTex(vz), val: SMR.vF(vz), note: "Σ z^k·R(k): the polynomial part from Σ k^j z^k = (z d/dz)^j 1/(1−z), the fractions 1/(k+a)^m through Li_m(z) (Li₁ = −ln(1−z), Li_m(−1), Li₂(½), Li₃(½) in closed form)" } : null; }
+    T.pw = []; var alt = SMC.qeq(zt, SMC.Q(-1));
     var num = [T.c], den = [SMC.q1];
     try { T.rat.forEach(function (r) { var p = r.p.map(function (c) { var v = SMC.r1const(c); if (!v) throw new Error("n"); return v; }); for (var j = 0; j < Math.abs(r.e); j++) { if (r.e > 0) num = SMC.p1mul(num, p); else den = SMC.p1mul(den, p); } }); } catch (e) { return null; }
     var v = SMR.infinite(num, den, lo, alt); if (!v) return null;
-    return { tex: SMR.vTex(v), val: SMR.vF(v) };
+    return { tex: SMR.vTex(v), val: SMR.vF(v), note: "exact: partial fractions over the poles (proved), Σ 1/(k+a)^m = ζ(m, a) and the 1/(k+a) parts combined into ψ-values (Gauss's digamma theorem at rationals; ζ(2j) by Bernoulli numbers)" };
   }
   function sumClosedForm(body, kv, aS, nv) {
     var fr = function (x, y) { return y === undefined ? math.fraction(x) : math.fraction(x, y); };
@@ -38289,7 +38640,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var mInf = /^\(*nsum\((\d+),"(\w+)",\(?([^(),]+)\)?,\(?Infinity\)?\)\)*$/.exec((row.s || "").replace(/\s+/g, ""));
     if (mInf && row.bank) { try { var si = sumInfExact(sumApFix(row.bank[+mInf[1]]), mInf[2], mInf[3]);
       if (si) { var nvI = NaN; try { var scI = makeScope(mode); nvI = Number(evalAt(row, scI)); } catch (eI) { }
-        if (!isFinite(nvI) || Math.abs(nvI - si.val) <= 1e-7 * (1 + Math.abs(si.val))) { row.odeLatex = "=" + si.tex; row.odeNote = "exact: partial fractions over the poles (proved), Σ 1/(k+a)^m = ζ(m, a) and the 1/(k+a) parts combined into ψ-values (Gauss's digamma theorem at rationals; ζ(2j) by Bernoulli numbers)"; return; } } } catch (eSI) { } }
+        // a sanity check against the numeric sum (slowly converging series are summed only to ~1e-6 numerically)
+        if (isFinite(si.val) && (!isFinite(nvI) || Math.abs(nvI - si.val) <= (si.loose ? 5e-3 : 1e-5) * (1 + Math.abs(si.val)))) { row.odeLatex = "=" + si.tex; row.odeNote = si.note; return; } } } catch (eSI) { } }
     if (!/nderiv\(|nint\(|prd\(|casSimplify\(|casExpand\(|casFactor\(|casApart\(|mdet\(\(*mmat\(|mtrace\(\(*mmat\(/.test(all)) return;
     var defs = {};
     S[mode].rows.forEach(function (r) {
@@ -52427,6 +52779,9 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["\\sum_{k=1}^{\\infty}\\frac{1}{k^{2}}","\\frac{\\pi^{2}}{6}"],
 ["\\sum_{k=0}^{\\infty}\\frac{(-1)^{k}}{2k+1}","\\frac{\\pi}{4}"],
 ["\\sum_{k=1}^{n}\\frac{1}{k}","H_{n}"],
+["\\sum_{k=0}^{n}\\binom{n-k}{k}","\\sqrt{5}"],
+["\\sum_{k=0}^{\\infty}\\frac{\\binom{2k}{k}}{8^{k}}","\\sqrt{2}"],
+["\\sum_{k=1}^{\\infty}\\frac{1}{k^{2}2^{k}}","\\ln^{2}2"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
 setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
