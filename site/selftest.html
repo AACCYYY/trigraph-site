@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 19.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 19.1</span>
     </div>
   </header>
 
@@ -16009,58 +16009,74 @@ function texCompact(tex) {
       else if (p === 2 && q === 1 && zf === -1) { for (var sw = 0; sw < 2 && !res; sw++) { var A = a[sw], B = a[1 - sw];
           if (C.qeq(b[0], C.qsub(C.qadd(q1, A), B))) { var V3 = GV(), ok3 = gmul(V3, b[0], 1) && gmul(V3, C.qadd(q1, C.qdiv(A, Q(2))), 1) && gmul(V3, C.qadd(q1, A), -1) && gmul(V3, C.qsub(C.qadd(q1, C.qdiv(A, Q(2))), B), -1);
             if (ok3) { var W3 = withV(V3); res = { tex: gvTex(W3), val: gvF(W3), thm: "Kummer: 2F1(a,b;1+a−b;−1) = Γ(1+a−b)Γ(1+a/2)/(Γ(1+a)Γ(1+a/2−b))" }; } } } }
-      // 3F2(1/2, ±1/2, s; 1, s+1; 1), s ∈ ½ℤ>0: Σ (½)_k(±½)_k/k!² · s/(k+s) = s∫₀¹u^{s−1}(2/π)K or E(m=u)du = (4s/π)·∫₀¹k^{2s−1}K(k) or E(k)dk,
-      // and the moments are G-linear: M₀ = 2G, M₁ = 1, n²Mₙ = (n−1)²Mₙ₋₂ + 1 (K); N₀ = G + ½, N₁ = ⅔, n(n+2)Nₙ = (n−1)²Nₙ₋₂ + 2 (E)
-      if (!res && p === 3 && q === 2 && zf === 1) {
-        var hf = Q(1n, 2n), sIdx = -1;
-        for (var i5 = 0; i5 < 3 && sIdx < 0; i5++) { var sv = a[i5], rest = a.filter(function (x, j) { return j !== i5; }), bb = b.slice().sort(function (x, y) { return C.qnum(x) - C.qnum(y); });
-          if (!(C.qnum(sv) > 0 && C.qint(C.qmul(sv, Q(2n))))) continue;
-          var bs = [q1, C.qadd(sv, q1)].sort(function (x, y) { return C.qnum(x) - C.qnum(y); });
-          if (!(C.qeq(bb[0], bs[0]) && C.qeq(bb[1], bs[1]))) continue;
-          var fam = C.qeq(rest[0], hf) && C.qeq(rest[1], hf) ? "K" : (C.qeq(rest[0], hf) && C.qeq(rest[1], C.qneg(hf))) || (C.qeq(rest[1], hf) && C.qeq(rest[0], C.qneg(hf))) ? "E" : null;
-          if (!fam) continue; sIdx = i5;
-          var n5 = Number(C.qmul(sv, Q(2n))[0]) - 1, mom = []; // [rational, G-coefficient]
-          mom[0] = fam === "K" ? [q0, Q(2n)] : [hf, q1]; mom[1] = fam === "K" ? [q1, q0] : [Q(2n, 3n), q0];
-          for (var nn = 2; nn <= n5; nn++) { var dd = fam === "K" ? Q(BigInt(nn * nn)) : Q(BigInt(nn * (nn + 2))), cm = Q(BigInt((nn - 1) * (nn - 1))), add = fam === "K" ? q1 : Q(2n);
-            mom[nn] = [C.qdiv(C.qadd(C.qmul(cm, mom[nn - 2][0]), add), dd), C.qdiv(C.qmul(cm, mom[nn - 2][1]), dd)]; }
-          var al = mom[n5][0], be = mom[n5][1], V5 = GV(); V5.c = C.qmul(Q(4n), sv); V5.sp = -2;
-          var dl = al[1] / C.gB(al[1], be[1]) * be[1], A5 = al[0] * (dl / al[1]), B5 = be[0] * (dl / be[1]);
-          V5.c = C.qdiv(V5.c, Q(dl)); var W5 = withV(V5), gt5 = gvTex(W5), Gv = 0.915965594177219015;
-          var lin = (B5 === 0n ? "" : (B5 === 1n ? "" : B5 === -1n ? "-" : String(B5)) + "G") + (A5 === 0n ? "" : (A5 > 0n && B5 !== 0n ? "+" : "") + String(A5));
-          var single = A5 === 0n || B5 === 0n, m5 = /^(-?)\\frac\{1\}\{(.*)\}$/.exec(gt5);
-          var tex5 = m5 && !single ? m5[1] + "\\frac{" + lin + "}{" + m5[2] + "}" : gt5 === "1" ? lin : (single && B5 === 0n ? null : gt5 + (single ? "" : "\\left(") + (single ? (B5 === 1n ? "G" : lin) : lin) + (single ? "" : "\\right)"));
-          if (single && B5 === 0n) { W5.c = C.qmul(W5.c, Q(A5)); tex5 = gvTex(W5); }
-          else if (single) { W5.c = C.qmul(W5.c, Q(B5)); var g6 = gvTex(W5), m6 = /^(-?)\\frac\{(.*?)\}\{(.*)\}$/.exec(g6); tex5 = m6 ? m6[1] + "\\frac{" + (m6[2] === "1" ? "" : m6[2]) + "G}{" + m6[3] + "}" : g6 + "G"; }
-          res = { tex: tex5, val: gvF(W5) * (single && B5 !== 0n ? Gv : single ? 1 : Number(A5) + Number(B5) * Gv), thm: "Σ(½)_k(" + (fam === "K" ? "½" : "−½") + ")_k/k!²·s/(k+s) = (4s/π)∫₀¹k^{2s−1}" + fam + "(k)dk with the moment recurrence; G is Catalan's constant" }; }
-      }
-      // 4F3(1/2, ±1/2, s, s; 1, s+1, s+1; 1), s ∈ ½ℤ>0: Σ (½)_k(±½)_k/k!² · s²/(k+s)² = (8s²/π)·Lₙ, Lₙ = ∫₀¹ kⁿ(−ln k){K,E}(k)dk, n = 2s−1.
-      // Differentiating the moment recurrences in n (they hold for real n): n²Lₙ = (n−1)²Lₙ₋₂ + 2nMₙ − 2(n−1)Mₙ₋₂ (K),
-      // n(n+2)Lₙ = (n−1)²Lₙ₋₂ + (2n+2)Nₙ − 2(n−1)Nₙ₋₂ (E); L₁ = 2 − π/2, L₁ᴱ = 8/9 − π/6, L₀ᴱ = ¼ + G/2 + L₀/2 and
-      // L₀ = ∫₀¹(−ln k)K(k)dk = (3π³ + 4π ln²2 − 128 Im Li₃((1+i)/2))/16 (integer relation found to 60 digits; the recurrences checked to 50)
-      // (s = 1 arrives with a 1 cancelled from both parameter lists: 3F2(½,±½,1; 2,2; 1))
-      var a4 = a, b4 = b; if (p === 3 && q === 2 && a.some(function (x) { return C.qeq(x, q1); })) { a4 = a.concat([q1]); b4 = b.concat([q1]); }
-      if (!res && a4.length === 4 && b4.length === 3 && zf === 1 && !V0.sp && !Object.keys(V0.g).length) { (function (a, b) {
-        var hf4 = Q(1n, 2n), key = function (L) { return L.map(function (x) { return x[0] + "/" + x[1]; }).sort().join(","); };
-        for (var i6 = 0; i6 < 4 && !res; i6++) { var s6 = a[i6]; if (!(C.qnum(s6) > 0 && C.qint(C.qmul(s6, Q(2n))))) continue;
-          if (key(b) !== key([q1, C.qadd(s6, q1), C.qadd(s6, q1)])) continue;
-          var fam6 = key(a) === key([hf4, hf4, s6, s6]) ? "K" : key(a) === key([hf4, C.qneg(hf4), s6, s6]) ? "E" : null; if (!fam6) continue;
-          var n6 = Number(C.qmul(s6, Q(2n))[0]) - 1, M6 = [], L6 = [];   // M: [1, G]; L: [1, G, π, L₀]
-          M6[0] = fam6 === "K" ? [q0, Q(2n)] : [hf4, q1]; M6[1] = fam6 === "K" ? [q1, q0] : [Q(2n, 3n), q0];
-          L6[0] = fam6 === "K" ? [q0, q0, q0, q1] : [Q(1n, 4n), hf4, q0, hf4]; L6[1] = fam6 === "K" ? [Q(2n), q0, C.qneg(hf4), q0] : [Q(8n, 9n), q0, Q(-1n, 6n), q0];
-          for (var m6 = 2; m6 <= n6; m6++) { var cm6 = Q(BigInt((m6 - 1) * (m6 - 1))), dd6 = fam6 === "K" ? Q(BigInt(m6 * m6)) : Q(BigInt(m6 * (m6 + 2)));
-            M6[m6] = [C.qdiv(C.qadd(C.qmul(cm6, M6[m6 - 2][0]), fam6 === "K" ? q1 : Q(2n)), dd6), C.qdiv(C.qmul(cm6, M6[m6 - 2][1]), dd6)];
-            var cA = fam6 === "K" ? Q(BigInt(2 * m6)) : Q(BigInt(2 * m6 + 2)), cB = Q(BigInt(2 * (m6 - 1)));
-            L6[m6] = [0, 1, 2, 3].map(function (j) { var v = C.qmul(cm6, L6[m6 - 2][j]); if (j < 2) v = C.qsub(C.qadd(v, C.qmul(cA, M6[m6][j])), C.qmul(cB, M6[m6 - 2][j])); return C.qdiv(v, dd6); }); }
-          var Lr = L6[n6], f6 = C.qmul(V0.c, C.qmul(Q(8n), C.qmul(s6, s6))), X = Lr[3];
-          // value = f6/π·(r₁ + r_G G + r_π π + r_X L₀), L₀/π = 3π²/16 + ln²2/4 − 8 Im Li₃((1+i)/2)/π
-          var terms = [[C.qmul(f6, Lr[2]), "", ""], [C.qmul(f6, Lr[0]), "", "\\pi"], [C.qmul(f6, Lr[1]), "G", "\\pi"], [C.qmul(f6, C.qmul(X, Q(3n, 16n))), "\\pi^{2}", ""],
-            [C.qmul(f6, C.qmul(X, Q(1n, 4n))), "\\ln^{2}2", ""], [C.qmul(f6, C.qmul(X, Q(-8n))), "\\operatorname{Im}\\operatorname{Li}_{3}\\left(\\frac{1+i}{2}\\right)", "\\pi"]];
-          var nums = { "": 1, "G": 0.915965594177219015, "\\pi^{2}": Math.PI * Math.PI, "\\ln^{2}2": Math.LN2 * Math.LN2, "\\operatorname{Im}\\operatorname{Li}_{3}\\left(\\frac{1+i}{2}\\right)": 0.57007740708876897820 };
-          var tx = "", vv = 0;
-          terms.forEach(function (t) { var c6 = t[0]; if (C.qz(c6)) return; vv += C.qnum(c6) * nums[t[1]] / (t[2] ? Math.PI : 1);
-            var neg = c6[0] < 0n, an = neg ? -c6[0] : c6[0], ad = c6[1], num = (an === 1n && t[1] ? "" : String(an)) + t[1], den = (ad === 1n ? "" : String(ad)) + t[2];
-            tx += (neg ? "-" : tx ? "+" : "") + (den ? "\\frac{" + num + "}{" + den + "}" : num); });
-          res = { tex: tx || "0", val: vv, thm: "Σ(½)_k(" + (fam6 === "K" ? "½" : "−½") + ")_k/k!²·s²/(k+s)² = (8s²/π)∫₀¹k^{2s−1}(−ln k)" + fam6 + "(k)dk; moments by the n-derivative of the moment recurrence, base ∫₀¹(−ln k)K(k)dk = (3π³+4π ln²2−128 Im Li₃((1+i)/2))/16; G is Catalan's constant" }; }    })(a4, b4); }
+      // Elliptic family: Σ (½)_k(±½)_k/k!² · R(k), R rational with poles at k = −s, s ∈ ½ℤ>0, of order ≤ 2 (the remaining parameters
+      // pair up into R; partial fractions exact). With the moments Mₙ = ∫₀¹kⁿ{K,E}(k)dk and Lₙ = ∫₀¹kⁿ(−ln k){K,E}(k)dk:
+      //   Σ (½)_k(±½)_k/k!² /(k+s) = (4/π)M_{2s−1},  Σ (½)_k(±½)_k/k!² /(k+s)² = (8/π)L_{2s−1}   (u = k², 1/(k+s)^m as ∫₀¹ u^{k+s−1}(−ln u)^{m−1}/(m−1)! du)
+      // M (K): M₀ = 2G, M₁ = 1, n²Mₙ = (n−1)²Mₙ₋₂ + 1;  (E): N₀ = G + ½, N₁ = ⅔, n(n+2)Nₙ = (n−1)²Nₙ₋₂ + 2  (by parts; for real n)
+      // L: the n-derivative of those: n²Lₙ = (n−1)²Lₙ₋₂ + 2nMₙ − 2(n−1)Mₙ₋₂ (K), n(n+2)Lₙ = (n−1)²Lₙ₋₂ + (2n+2)Nₙ − 2(n−1)Nₙ₋₂ (E),
+      //   L₁ = 2 − π/2, L₁ᴱ = 8/9 − π/6, L₀ᴱ = ¼ + G/2 + L₀/2, and L₀ = ∫₀¹(−ln k)K(k)dk = (π/2)·Σ binom(2k,k)²/(16^k(2k+1)²)
+      //   = (π/2)(3π²/8 + ln²2/2 − 16𝒢/π), 𝒢 = Im Li₃((1+i)/2): proved by K = ∫dθ/√(1−k²sin²θ), parts in k,
+      //   θ ↔ ψ swap and t = tan(ψ/2), which gives π²/8 + (8/π)∫₀¹ t ln t arctan t/(1+t²)dt, then parts and the two integrals
+      //   ∫₀¹ arctan t ln(1+t²)/t dt, ∫₀¹ ln t ln(1+t²)/(1+t²)dt of Campbell–Levrie–Nimbran, J. Classical Anal. 18 (2021), (13), (18); also their (34).
+      var ellFam = function (a, b) { return ellFam1(a, b, "E") || ellFam1(a, b, "K"); };
+      var ellFam1 = function (a, b, fam) {
+        if (!(zf === 1)) return null;
+        var hf = Q(1n, 2n), A = a.slice(), B = b.slice(), take = function (L, x) { for (var i = 0; i < L.length; i++) if (C.qeq(L[i], x)) { L.splice(i, 1); return true; } return false; };
+        if (!take(A, hf) || !take(A, fam === "K" ? hf : C.qneg(hf))) return null;
+        if (!take(B, q1)) A.push(q1);
+        // pair the rest: (α)_k/(α+m)_k = (α)_m/(k+α)_m, (α)_k/(α−m)_k = (k+α−m)_m/(α−m)_m
+        var num = [q1], den = [q1], cst = q1, poles = [];
+        var lin = function (r) { return [r, q1]; };   // k + r
+        while (A.length) { var x = A.shift(), j = -1; for (var i = 0; i < B.length; i++) if (C.qint(C.qsub(B[i], x))) { j = i; break; } if (j < 0) return null;
+          var y = B.splice(j, 1)[0], m = Number(C.qsub(y, x)[0]);
+          if (m > 0) { for (var t = 0; t < m; t++) { cst = C.qmul(cst, C.qadd(x, Q(BigInt(t)))); den = C.p1mul(den, lin(C.qadd(x, Q(BigInt(t))))); poles.push(C.qadd(x, Q(BigInt(t)))); } }
+          else if (m < 0) { for (var t2 = 0; t2 < -m; t2++) { cst = C.qdiv(cst, C.qadd(y, Q(BigInt(t2)))); num = C.p1mul(num, lin(C.qadd(y, Q(BigInt(t2))))); } } }
+        if (B.length) return null;
+        if (C.p1deg(num) >= C.p1deg(den)) return null;   // the series converges only if R → 0 (c_k ~ 1/(πk))
+        // group the poles
+        var grp = {}; poles.forEach(function (r) { var k0 = r[0] + "/" + r[1]; grp[k0] = grp[k0] || { r: r, m: 0 }; grp[k0].m++; });
+        var gl = Object.keys(grp).map(function (k0) { return grp[k0]; }); if (gl.some(function (g) { return g.m > 2 || !(C.qnum(g.r) > 0) || !C.qint(C.qmul(g.r, Q(2n))); })) return null;
+        var ev = function (P, x) { return C.p1eval(P, x); }, dP = function (P) { var o = []; for (var i = 1; i < P.length; i++) o.push(C.qmul(P[i], Q(BigInt(i)))); return C.p1t(o); };
+        // moments, as [1, G, π, L₀]
+        var nMax = 0; gl.forEach(function (g) { nMax = Math.max(nMax, Number(C.qmul(g.r, Q(2n))[0]) - 1); });
+        var M = [], Lm = [], z4 = function () { return [q0, q0, q0, q0]; };
+        M[0] = fam === "K" ? [q0, Q(2n), q0, q0] : [hf, q1, q0, q0]; M[1] = fam === "K" ? [q1, q0, q0, q0] : [Q(2n, 3n), q0, q0, q0];
+        Lm[0] = fam === "K" ? [q0, q0, q0, q1] : [Q(1n, 4n), hf, q0, hf]; Lm[1] = fam === "K" ? [Q(2n), q0, C.qneg(hf), q0] : [Q(8n, 9n), q0, Q(-1n, 6n), q0];
+        for (var n = 2; n <= nMax; n++) { var cm = Q(BigInt((n - 1) * (n - 1))), dd = fam === "K" ? Q(BigInt(n * n)) : Q(BigInt(n * (n + 2))), ad = fam === "K" ? q1 : Q(2n);
+          M[n] = M[n - 2].map(function (v, j) { return C.qdiv(C.qadd(C.qmul(cm, v), j === 0 ? ad : q0), dd); });
+          var cA = fam === "K" ? Q(BigInt(2 * n)) : Q(BigInt(2 * n + 2)), cB = Q(BigInt(2 * (n - 1)));
+          Lm[n] = Lm[n - 2].map(function (v, j) { return C.qdiv(C.qsub(C.qadd(C.qmul(cm, v), C.qmul(cA, M[n][j])), C.qmul(cB, M[n - 2][j])), dd); }); }
+        // total over the basis [1/π, G/π, 1, π², ln²2, 𝒢/π]
+        var tot = [q0, q0, q0, q0, q0, q0], addV = function (c, V, f) { // c·(f/π)·(V₀ + V₁G + V₂π + V₃L₀), L₀/π = 3π²/16 + ln²2/4 − 8𝒢/π
+          var w = C.qmul(c, Q(BigInt(f))); tot[0] = C.qadd(tot[0], C.qmul(w, V[0])); tot[1] = C.qadd(tot[1], C.qmul(w, V[1])); tot[2] = C.qadd(tot[2], C.qmul(w, V[2]));
+          tot[3] = C.qadd(tot[3], C.qmul(w, C.qmul(V[3], Q(3n, 16n)))); tot[4] = C.qadd(tot[4], C.qmul(w, C.qmul(V[3], Q(1n, 4n)))); tot[5] = C.qadd(tot[5], C.qmul(w, C.qmul(V[3], Q(-8n)))); };
+        gl.forEach(function (g) {
+          var Dr = [q1]; gl.forEach(function (h) { if (h !== g) for (var e = 0; e < h.m; e++) Dr = C.p1mul(Dr, lin(h.r)); });
+          var x0 = C.qneg(g.r), n0 = Number(C.qmul(g.r, Q(2n))[0]) - 1, Nv = ev(num, x0), Dv = ev(Dr, x0);
+          if (g.m === 1) addV(C.qmul(cst, C.qdiv(Nv, Dv)), M[n0], 4);
+          else { addV(C.qmul(cst, C.qdiv(Nv, Dv)), Lm[n0], 8);
+            var c1 = C.qdiv(C.qsub(C.qmul(ev(dP(num), x0), Dv), C.qmul(Nv, ev(dP(Dr), x0))), C.qmul(Dv, Dv)); addV(C.qmul(cst, c1), M[n0], 4); } });
+        return { tot: tot, fam: fam };
+      };
+      var fmtFam = function (tot) {
+        var Gv = 0.915965594177219015, I3v = 0.57007740708876897820, vv = C.qnum(tot[0]) / Math.PI + C.qnum(tot[1]) * Gv / Math.PI + C.qnum(tot[2]) + C.qnum(tot[3]) * Math.PI * Math.PI + C.qnum(tot[4]) * Math.LN2 * Math.LN2 + C.qnum(tot[5]) * I3v / Math.PI;
+        var tx = "";
+        // (a + bG)/(dπ) as one fraction
+        if (!C.qz(tot[0]) || !C.qz(tot[1])) { var a0 = tot[0], b0 = tot[1], d = a0[1] / C.gB(a0[1], b0[1]) * b0[1], A0 = a0[0] * (d / a0[1]), B0 = b0[0] * (d / b0[1]), sg = 1n;
+          if ((B0 < 0n || (B0 === 0n && A0 < 0n))) { sg = -1n; A0 = -A0; B0 = -B0; }
+          var g0 = C.gB(C.gB(A0, B0), d); A0 /= g0; B0 /= g0; d /= g0;
+          var nm = (B0 === 0n ? "" : (B0 === 1n ? "" : String(B0)) + "G") + (A0 === 0n ? "" : (A0 > 0n && B0 !== 0n ? "+" : "") + String(A0));
+          tx = (sg < 0n ? "-" : "") + "\\frac{" + nm + "}{" + (d === 1n ? "" : String(d)) + "\\pi}"; }
+        [[tot[2], "", ""], [tot[3], "\\pi^{2}", ""], [tot[4], "\\ln^{2}2", ""], [tot[5], "\\operatorname{Im}\\operatorname{Li}_{3}\\left(\\frac{1+i}{2}\\right)", "\\pi"]].forEach(function (t) {
+          var c6 = t[0]; if (C.qz(c6)) return; var neg = c6[0] < 0n, an = neg ? -c6[0] : c6[0], ad = c6[1], num = (an === 1n && t[1] ? "" : String(an)) + t[1], den = (ad === 1n ? "" : String(ad)) + t[2];
+          tx += (neg ? "-" : tx ? "+" : "") + (den ? "\\frac{" + num + "}{" + den + "}" : num); });
+        return { tex: tx || "0", val: vv };
+      };
+      if (!res) { var ef = ellFam(a, b);
+        if (ef) { var ft = fmtFam(ef.tot), pure = !V0.sp && !Object.keys(V0.g).length;
+          if (pure) { ef.tot = ef.tot.map(function (c) { return C.qmul(c, V0.c); }); ft = fmtFam(ef.tot); }
+          res = { tex: pure ? ft.tex : gvTex(V0) + "\\left(" + ft.tex + "\\right)", val: pure ? ft.val : gvF(V0) * ft.val,
+            thm: "Σ(½)_k(" + (ef.fam === "K" ? "½" : "−½") + ")_k/k!²·R(k): exact partial fractions of R, then Σ/(k+s) = (4/π)∫₀¹k^{2s−1}" + ef.fam + "(k)dk and Σ/(k+s)² = (8/π)∫₀¹k^{2s−1}(−ln k)" + ef.fam + "(k)dk by moment recurrences; G is Catalan's constant; ∫₀¹(−ln k)K(k)dk via Campbell–Levrie–Nimbran, J. Classical Anal. 18 (2021)" }; } }
       // numeric value of the series (for the cross-check): direct summation with the float ratio
       // an independent numeric value of the series, from the term ratio (no overflow): direct for |z| < 1; on |z| = 1 the partial
       // sums S(N) = S + Σ c_j N^{−(s+j)} (s = Σb + 1 − Σa, the tail exponent) extrapolated (generalized Richardson)
@@ -53005,6 +53021,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["\\sum_{k=1}^{\\infty}\\frac{1}{k^{2}2^{k}}","\\ln^{2}2"],
 ["\\sum_{k=0}^{\\infty}\\frac{\\binom{2k}{k}^{2}}{16^{k}\\left(2k+3\\right)}","\\frac{2G+1}{2\\pi}"],
 ["\\sum_{k=0}^{\\infty}\\frac{\\binom{2k}{k}^{2}}{16^{k}\\left(2k+1\\right)^{2}}","\\operatorname{Li}_{3}"],
+["\\sum_{k=0}^{\\infty}\\frac{\\binom{2k}{k}^{2}}{16^{k}\\left(2k+1\\right)\\left(2k+3\\right)}","\\frac{6G-1}{4\\pi}"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
 var t0p=Date.now(),chk=function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
