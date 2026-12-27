@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.9</span>
     </div>
   </header>
 
@@ -16009,6 +16009,30 @@ function texCompact(tex) {
       else if (p === 2 && q === 1 && zf === -1) { for (var sw = 0; sw < 2 && !res; sw++) { var A = a[sw], B = a[1 - sw];
           if (C.qeq(b[0], C.qsub(C.qadd(q1, A), B))) { var V3 = GV(), ok3 = gmul(V3, b[0], 1) && gmul(V3, C.qadd(q1, C.qdiv(A, Q(2))), 1) && gmul(V3, C.qadd(q1, A), -1) && gmul(V3, C.qsub(C.qadd(q1, C.qdiv(A, Q(2))), B), -1);
             if (ok3) { var W3 = withV(V3); res = { tex: gvTex(W3), val: gvF(W3), thm: "Kummer: 2F1(a,b;1+a−b;−1) = Γ(1+a−b)Γ(1+a/2)/(Γ(1+a)Γ(1+a/2−b))" }; } } } }
+      // 3F2(1/2, ±1/2, s; 1, s+1; 1), s ∈ ½ℤ>0: Σ (½)_k(±½)_k/k!² · s/(k+s) = s∫₀¹u^{s−1}(2/π)K or E(m=u)du = (4s/π)·∫₀¹k^{2s−1}K(k) or E(k)dk,
+      // and the moments are G-linear: M₀ = 2G, M₁ = 1, n²Mₙ = (n−1)²Mₙ₋₂ + 1 (K); N₀ = G + ½, N₁ = ⅔, n(n+2)Nₙ = (n−1)²Nₙ₋₂ + 2 (E)
+      if (!res && p === 3 && q === 2 && zf === 1) {
+        var hf = Q(1n, 2n), sIdx = -1;
+        for (var i5 = 0; i5 < 3 && sIdx < 0; i5++) { var sv = a[i5], rest = a.filter(function (x, j) { return j !== i5; }), bb = b.slice().sort(function (x, y) { return C.qnum(x) - C.qnum(y); });
+          if (!(C.qnum(sv) > 0 && C.qint(C.qmul(sv, Q(2n))))) continue;
+          var bs = [q1, C.qadd(sv, q1)].sort(function (x, y) { return C.qnum(x) - C.qnum(y); });
+          if (!(C.qeq(bb[0], bs[0]) && C.qeq(bb[1], bs[1]))) continue;
+          var fam = C.qeq(rest[0], hf) && C.qeq(rest[1], hf) ? "K" : (C.qeq(rest[0], hf) && C.qeq(rest[1], C.qneg(hf))) || (C.qeq(rest[1], hf) && C.qeq(rest[0], C.qneg(hf))) ? "E" : null;
+          if (!fam) continue; sIdx = i5;
+          var n5 = Number(C.qmul(sv, Q(2n))[0]) - 1, mom = []; // [rational, G-coefficient]
+          mom[0] = fam === "K" ? [q0, Q(2n)] : [hf, q1]; mom[1] = fam === "K" ? [q1, q0] : [Q(2n, 3n), q0];
+          for (var nn = 2; nn <= n5; nn++) { var dd = fam === "K" ? Q(BigInt(nn * nn)) : Q(BigInt(nn * (nn + 2))), cm = Q(BigInt((nn - 1) * (nn - 1))), add = fam === "K" ? q1 : Q(2n);
+            mom[nn] = [C.qdiv(C.qadd(C.qmul(cm, mom[nn - 2][0]), add), dd), C.qdiv(C.qmul(cm, mom[nn - 2][1]), dd)]; }
+          var al = mom[n5][0], be = mom[n5][1], V5 = GV(); V5.c = C.qmul(Q(4n), sv); V5.sp = -2;
+          var dl = al[1] / C.gB(al[1], be[1]) * be[1], A5 = al[0] * (dl / al[1]), B5 = be[0] * (dl / be[1]);
+          V5.c = C.qdiv(V5.c, Q(dl)); var W5 = withV(V5), gt5 = gvTex(W5), Gv = 0.915965594177219015;
+          var lin = (B5 === 0n ? "" : (B5 === 1n ? "" : B5 === -1n ? "-" : String(B5)) + "G") + (A5 === 0n ? "" : (A5 > 0n && B5 !== 0n ? "+" : "") + String(A5));
+          var single = A5 === 0n || B5 === 0n, m5 = /^(-?)\\frac\{1\}\{(.*)\}$/.exec(gt5);
+          var tex5 = m5 && !single ? m5[1] + "\\frac{" + lin + "}{" + m5[2] + "}" : gt5 === "1" ? lin : (single && B5 === 0n ? null : gt5 + (single ? "" : "\\left(") + (single ? (B5 === 1n ? "G" : lin) : lin) + (single ? "" : "\\right)"));
+          if (single && B5 === 0n) { W5.c = C.qmul(W5.c, Q(A5)); tex5 = gvTex(W5); }
+          else if (single) { W5.c = C.qmul(W5.c, Q(B5)); var g6 = gvTex(W5), m6 = /^(-?)\\frac\{(.*?)\}\{(.*)\}$/.exec(g6); tex5 = m6 ? m6[1] + "\\frac{" + (m6[2] === "1" ? "" : m6[2]) + "G}{" + m6[3] + "}" : g6 + "G"; }
+          res = { tex: tex5, val: gvF(W5) * (single && B5 !== 0n ? Gv : single ? 1 : Number(A5) + Number(B5) * Gv), thm: "Σ(½)_k(" + (fam === "K" ? "½" : "−½") + ")_k/k!²·s/(k+s) = (4s/π)∫₀¹k^{2s−1}" + fam + "(k)dk with the moment recurrence; G is Catalan's constant" }; }
+      }
       // numeric value of the series (for the cross-check): direct summation with the float ratio
       // an independent numeric value of the series, from the term ratio (no overflow): direct for |z| < 1; on |z| = 1 the partial
       // sums S(N) = S + Σ c_j N^{−(s+j)} (s = Σb + 1 − Σa, the tail exponent) extrapolated (generalized Richardson)
@@ -52951,15 +52975,17 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["\\sum_{k=0}^{n}\\binom{n-k}{k}","\\sqrt{5}"],
 ["\\sum_{k=0}^{\\infty}\\frac{\\binom{2k}{k}}{8^{k}}","\\sqrt{2}"],
 ["\\sum_{k=1}^{\\infty}\\frac{1}{k^{2}2^{k}}","\\ln^{2}2"],
+["\\sum_{k=0}^{\\infty}\\frac{\\binom{2k}{k}^{2}}{16^{k}\\left(2k+3\\right)}","\\frac{2G+1}{2\\pi}"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
 var n0=__S.cart.rows.length;C.forEach(function(c){__addRow("cart",c[0],true,false);});
-setTimeout(function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
+var t0p=Date.now(),chk=function(){var lg=[],ok=true;C.forEach(function(c,i){var r=__S.cart.rows[n0+i];if(c[2]===1)return;var g;
 if(typeof c[2]==="number"){var sc=__ms("cart");sc.x=0.3;var v=__ev(r,sc);g=Math.abs(v-c[2])<1e-9;lg.push((g?"✓ ":"✗ ")+c[0]+" at x=0.3: "+v);}
 else if(c[1]===""){g=!r.err;lg.push((g?"✓ ":"✗ ")+c[0]+(g?"":" "+r.err));}
 else{g=!!(r&&r.odeLatex&&r.odeLatex.indexOf(c[1])>=0)&&(c[2]!=="P"||!!(r._ellExact&&r._ellExact.proved));lg.push((g?"✓ ":"✗ ")+c[0].slice(0,40)+(g?"":" → "+(r&&r.err||"")+" "+(r&&r.odeLatex||"")));}
 if(!g)ok=false;});
-var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;bottom:10px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="PDE SOLVER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},16000);
-}catch(e){document.title="ERR "+e.message;}},45000);});
+if(!ok&&Date.now()-t0p<120000){setTimeout(chk,2000);return;}   // slow engines (WebKit) finish the exact jobs later: poll, up to 2 minutes
+var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;bottom:10px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="PDE SOLVER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);};setTimeout(chk,16000);
+}catch(e){document.title="ERR "+e.message;}},60000);});
 </script>
 </body>
 </html>
