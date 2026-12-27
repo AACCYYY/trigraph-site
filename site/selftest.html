@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 19.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 19.5</span>
     </div>
   </header>
 
@@ -16137,6 +16137,17 @@ function texCompact(tex) {
       return C.r1(C.p1sub(C.p1mul(dp(a.n), a.d), C.p1mul(a.n, dp(a.d))), C.p1mul(a.d, a.d)); };
     var xc = function (c, e) { // (x − c)^e as R1 (e integer)
       var b = [C.qneg(c), q1], p = [q1]; for (var i = 0; i < Math.abs(e); i++) p = C.p1mul(p, b); return e >= 0 ? C.r1(p, [q1]) : C.r1([q1], p); };
+    // double poles at the roots of g (no rational root), all with the same leading Laurent coefficient b = N/(g′²h) at every root
+    // (D = g²h): then the exponents are the same at every conjugate root and their sum Σα/(x−c) = α·g′/g is rational
+    var dblGroup = function (N, D, f2) {
+      var dp1 = function (p) { var o = []; for (var i = 1; i < p.length; i++) o.push(C.qmul(p[i], Q(BigInt(i)))); return C.p1t(o); };
+      var rr2 = C.p1ratRoots(f2), g = C.p1monic(C.p1t(rr2.rest)); if (C.p1deg(g) < 1) return null;
+      var h = C.p1dm(D, C.p1mul(g, g)), hq = h.q; if (C.p1t(h.r).length) return null;
+      var A = C.p1t(C.p1dm(N, g).r), B = C.p1t(C.p1dm(C.p1mul(C.p1mul(dp1(g), dp1(g)), hq), g).r); if (!B.length) return null;
+      if (!A.length) return { g: g, b: q0 };
+      var b0 = C.qdiv(C.p1lc(A), C.p1lc(B)); if (C.p1t(C.p1sub(A, C.p1scale(B, b0))).length) return { g: g, b: null };
+      return { g: g, b: b0 };
+    };
     var solve = function (r) {   // r: R1
       var N = C.p1t(r.n), D = C.p1t(r.d); if (!N.length) return null;
       // square-free split D = f₁·f₂²·f₃³…: simple poles (any roots, algebraic too) have α = 1 and [√r] = 0, so together they give
@@ -16144,8 +16155,9 @@ function texCompact(tex) {
       var dp1 = function (p) { var o = []; for (var i = 1; i < p.length; i++) o.push(C.qmul(p[i], Q(BigInt(i)))); return C.p1t(o); };
       var a0 = C.p1monic(D), cc = C.p1gcd(a0, dp1(a0)), w = C.p1dm(a0, cc).q, yun = [];
       while (w.length > 1) { var yv = C.p1gcd(w, cc), zv = C.p1dm(w, yv).q; yun.push(zv); w = yv; cc = C.p1dm(cc, yv).q; }
-      var f1 = yun.length ? yun[0] : [q1], Dh = C.p1dm(a0, f1).q;
-      var rr = C.p1ratRoots(Dh); if (C.p1deg(rr.rest) > 0) return null;   // higher-order poles must be rational
+      var f1 = yun.length ? yun[0] : [q1], Dh = C.p1dm(a0, f1).q, grp = null;
+      if (yun.length > 1) { grp = dblGroup(N, D, yun[1]); if (grp && grp.b === null) return null; if (grp) Dh = C.p1dm(Dh, C.p1mul(grp.g, grp.g)).q; }
+      var rr = C.p1ratRoots(Dh); if (C.p1deg(rr.rest) > 0) return null;   // other higher-order poles must be rational
       var mult = {}; rr.roots.forEach(function (c) { var k0 = c[0] + "/" + c[1]; mult[k0] = mult[k0] || { c: c, k: 0 }; mult[k0].k++; });
       var poles = Object.keys(mult).map(function (k0) { return mult[k0]; }), opts = [];
       for (var pi = 0; pi < poles.length; pi++) { var c = poles[pi].c, k = poles[pi].k;
@@ -16172,8 +16184,11 @@ function texCompact(tex) {
       else return null;
       // every sign choice: d = α∞ − Σ α_c ∈ ℤ≥0, then P of degree d with P″ + 2ωP′ + (ω′ + ω² − r)P = 0
       var tries = [], nP = poles.length, combos = 1 << nP, f1d = C.p1deg(f1), f1w = f1d > 0 ? C.r1(dp1(f1), f1) : C.R0;
+      var gA = grp ? alpha2(grp.b) : [null]; if (grp && !gA) return null;
+      for (var gi = 0; gi < gA.length; gi++)
       for (var si = 0; si < 2; si++) for (var mask = 0; mask < combos; mask++) {
         var d = C.qsub(inf[si].al, Q(BigInt(f1d))), om = C.r1add(inf[si].sq, f1w), ex = inf[si].sq, als = f1d > 0 ? [[f1, q1, true]] : [];
+        if (grp) { var gal = gA[gi], gd = C.p1deg(grp.g); d = C.qsub(d, C.qmul(gal, Q(BigInt(gd)))); om = C.r1add(om, C.r1mul(C.r1q(gal), C.r1(dp1(grp.g), grp.g))); als.push([grp.g, gal, true]); }
         for (var p2 = 0; p2 < nP; p2++) { var op = opts[p2][opts[p2].length === 1 ? 0 : (mask >> p2) & 1]; d = C.qsub(d, op.al); om = C.r1add(om, C.r1add(op.sq, C.r1mul(C.r1q(op.al), xc(poles[p2].c, -1)))); ex = C.r1add(ex, op.sq); als.push([poles[p2].c, op.al]);
           if (opts[p2].length === 1 && ((mask >> p2) & 1)) { d = null; break; } }
         if (d === null || !C.qint(d) || d[0] < 0n || d[0] > 60n) continue;
@@ -16220,7 +16235,8 @@ function texCompact(tex) {
       var dp1 = function (p) { var o = []; for (var i = 1; i < p.length; i++) o.push(C.qmul(p[i], Q(BigInt(i)))); return C.p1t(o); };
       var a0 = C.p1monic(D), cc = C.p1gcd(a0, dp1(a0)), w = C.p1dm(a0, cc).q, yun = [];
       while (w.length > 1) { var yv = C.p1gcd(w, cc), zv = C.p1dm(w, yv).q; yun.push(zv); w = yv; cc = C.p1dm(cc, yv).q; }
-      var f1 = yun.length ? yun[0] : [q1], Dh = C.p1dm(a0, f1).q;
+      var f1 = yun.length ? yun[0] : [q1], Dh = C.p1dm(a0, f1).q, grp = null;
+      if (yun.length > 1) { grp = dblGroup(N, D, yun[1]); if (grp && grp.b === null) return null; if (grp) Dh = C.p1dm(Dh, C.p1mul(grp.g, grp.g)).q; }
       var rr = C.p1ratRoots(Dh); if (C.p1deg(rr.rest) > 0) return null;
       var mult = {}; rr.roots.forEach(function (c) { var k0 = c[0] + "/" + c[1]; mult[k0] = mult[k0] || { c: c, k: 0 }; mult[k0].k++; });
       var poles = Object.keys(mult).map(function (k0) { return mult[k0]; }), Es = [];
@@ -16232,10 +16248,12 @@ function texCompact(tex) {
       if (o > 2) Einf = [q0, Q(2n), Q(4n)];
       else if (o === 2) { var rev = function (p) { return p.slice().reverse(); }; Einf = e2set(sdiv(rev(N), rev(D), 1)[0]); }
       else Einf = [Q(BigInt(o))];
-      var f1d = C.p1deg(f1), f1w = f1d > 0 ? C.r1(dp1(f1), f1) : C.R0;
+      var f1d = C.p1deg(f1), f1w = f1d > 0 ? C.r1(dp1(f1), f1) : C.R0, gE = grp ? e2set(grp.b) : [null], gd = grp ? C.p1deg(grp.g) : 0;
+      for (var gi = 0; gi < gE.length; gi++) {
       var idx = poles.map(function () { return 0; }), done = false, r1d = deriv(r);
       while (!done) {
         var sumE = Q(BigInt(4 * f1d)), th = C.r1mul(C.r1q(Q(2n)), f1w);
+        if (grp) { sumE = C.qadd(sumE, C.qmul(gE[gi], Q(BigInt(gd)))); th = C.r1add(th, C.r1mul(C.r1q(C.qdiv(gE[gi], Q(2n))), C.r1(dp1(grp.g), grp.g))); }
         for (var pj = 0; pj < poles.length; pj++) { var e = Es[pj][idx[pj]]; sumE = C.qadd(sumE, e); th = C.r1add(th, C.r1mul(C.r1q(C.qdiv(e, Q(2n))), xc(poles[pj].c, -1))); }
         for (var ei = 0; ei < Einf.length; ei++) { var dd = C.qdiv(C.qsub(Einf[ei], sumE), Q(2n)); if (!C.qint(dd) || dd[0] < 0n || dd[0] > 40n) continue;
           var dg = Number(dd[0]), th1 = deriv(th), th2 = deriv(th1);
@@ -16251,12 +16269,14 @@ function texCompact(tex) {
           var P = ns[0].map(function (z) { return C.r1const(z); }); if (P.some(function (z) { return !z; })) continue; P = C.p1t(P); if (!P.length) continue; P = C.p1monic(P);
           var phi = C.r1add(th, C.r1(dp1(P), P)), w2 = C.r1(C.p1mul(P, P), [q1]), exps = [];
           if (f1d > 0) { w2 = C.r1mul(w2, C.r1(C.p1mul(C.p1mul(f1, f1), C.p1mul(f1, f1)), [q1])); exps.push([f1, Q(2n), true]); }
+          if (grp && !C.qz(gE[gi])) { w2 = C.r1mul(w2, C.r1pow(C.r1(grp.g, [q1]), Number(gE[gi][0]))); exps.push([grp.g, C.qdiv(gE[gi], Q(2n)), true]); }
           for (var pk = 0; pk < poles.length; pk++) { var ek = Es[pk][idx[pk]]; w2 = C.r1mul(w2, C.r1pow(C.r1([C.qneg(poles[pk].c), q1], [q1]), Number(ek[0]))); exps.push([poles[pk].c, C.qdiv(ek, Q(2n))]); }
           var Kr = C.r1neg(C.r1mul(w2, C.r1sub(C.r1sub(C.r1mul(C.r1q(Q(4n)), r), C.r1mul(C.r1q(Q(2n)), deriv(phi))), C.r1mul(phi, phi)))), Kc = C.r1const(Kr);
           if (!Kc) continue;
           return { P: P, exps: exps, K: Kc, phi: phi, w2: w2 };
         }
         var t = 0; while (t < poles.length) { idx[t]++; if (idx[t] < Es[t].length) break; idx[t] = 0; t++; } if (t === poles.length) done = true;
+      }
       }
       return null;
     };
@@ -25957,6 +25977,7 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
           basis = ccBasis(pv, qv, x); how = "characteristic equation r² + " + fmtN(pv) + "r + " + fmtN(qv) + " = 0";
         }
         if (!basis) { var kb = null; try { kb = kovBasis(p, q, x); } catch (eKB) { kb = null; }
+          if (kb && kb.y1 && !kb.y2) DE.partial = { y1: kb.y1, p: p };   // exact y₁ whose reduction-of-order integral is not elementary
           if (kb && kb.y2) { basis = [kb.y1, kb.y2]; how = kb.c2 ? "Kovacic's algorithm (case 2): w = y₁y₂ is a rational-power product, K = −w²(4r − 2φ′ − φ²) is constant, y = √w·(cos, sin or e^{±})((√K/2)∫dx/w)" : "Kovacic's algorithm (case 1) gives y₁ = " + kb.y1 + "; reduction of order with Risch's exponential case gives y₂"; } }
         if (!basis) {
           var y1 = guessY1(p, q, x);
@@ -26096,7 +26117,7 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       var sol; try { sol = SMK.solve(r); } catch (e) { return null; } if (!sol) return null;
       var I = SMK.intRat(sol.ex); if (!I) return null;
       var parts = [], Ps = p1Str(sol.P, x); if (Ps !== "(1)") parts.push("(" + Ps + ")");
-      sol.als.forEach(function (al) { if (C.qz(al[1])) return; var base = al[2] ? p1Str(al[0], x) : x + "-(" + C.qstr(al[0]) + ")"; parts.push("(" + base + ")" + (C.qeq(al[1], C.q1) ? "" : "^(" + C.qstr(al[1]) + ")")); });
+      sol.als.forEach(function (al) { if (C.qz(al[1])) return; var base = al[2] ? p1Str(al[0], x) : x + "-(" + C.qstr(al[0]) + ")"; parts.push("(" + base + ")" + (C.qeq(al[1], C.q1) ? "" : "^" + qPw(al[1]))); });
       if (!C.r1z(I)) parts.push("exp(" + r1Str(I, x) + ")");
       if (!C.r1z(P1)) { var Ip = anti(p, x); if (Ip === null) return null; parts.push("exp(-(" + Ip + ")/2)"); }
       return parts.length ? simp(parts.join("*")) : "1";
@@ -26121,6 +26142,7 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
     // both solutions from Kovacic case 1: y₁ = A₁·B·e^{I} (A₁ = P·Π fᵢ^{αᵢ}, B = e^{−½∫p} with ∫p by partial fractions), and by reduction
     // of order y₂ = y₁∫e^{−∫p}/y₁² = A₁·B·(S·e^{−I} + c·e^{I}·∫e^{−2I}), where ∫R₀e^{−2I} = S·e^{−2I} + c∫e^{−2I} (Risch, exponential case;
     // R₀ = 1/A₁² rational when every 2αᵢ is an integer), ∫e^{ax²+bx} = √π/(2√|a|)·e^{−b²/(4a)}·erf / erfi(√|a|(x + b/(2a)))
+    function qPw(q) { var t = SMC.qstr(q); return t.charAt(0) === "(" ? t : "(" + t + ")"; }
     function kovBasis(p, q, x) {
       if (typeof SMK === "undefined") return null;
       var C = SMC, P1 = parseR1(p, x), Q1 = parseR1(q, x); if (!P1 || !Q1) return null;
@@ -26139,7 +26161,7 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       if (Ps !== "1") { var posP = s2.P.every(function (c, i) { return i % 2 ? C.qz(c) : c[0] >= 0n; }) && !C.qz(s2.P[0]); sq.push(posP ? "sqrt(" + Ps + ")" : "sqrt(abs(" + Ps + "))"); inv.push("(" + Ps + ")"); }
       s2.exps.forEach(function (e) { if (C.qz(e[1])) return; var base = e[2] ? p1Str(e[0], x) : p1Str([C.qneg(e[0]), C.q1], x), bs = base === x ? x : "(" + base + ")";
         var poly = e[2] ? e[0] : [C.qneg(e[0]), C.q1], pos = poly.every(function (c, i) { return i % 2 ? C.qz(c) : c[0] >= 0n; }) && !C.qz(poly[0]);   // Σ a_{2i}x^{2i}, all ≥ 0, a₀ > 0: positive
-        sq.push((pos ? bs : "abs(" + base + ")") + "^(" + C.qstr(C.qdiv(e[1], C.Q(2n))) + ")"); inv.push(bs + (C.qeq(e[1], C.q1) ? "" : "^(" + C.qstr(e[1]) + ")")); });
+        sq.push((pos ? bs : "abs(" + base + ")") + "^" + qPw(C.qdiv(e[1], C.Q(2n)))); inv.push(bs + (C.qeq(e[1], C.q1) ? "" : "^" + qPw(e[1]))); });
       var B = []; Pi.logs.forEach(function (lg) { B.push("abs(" + p1Str([C.qneg(lg[0]), C.q1], x) + ")^(" + C.qstr(C.qdiv(C.qneg(lg[1]), C.Q(2n))) + ")"); });
       if (!C.r1z(Pi.rat)) B.push("exp(" + r1Str(C.r1mul(C.r1q(C.Q(-1n, 2n)), Pi.rat), x) + ")");
       var core = sq.concat(B).join("*") || "1", wInv = inv.length ? "1/(" + inv.join("*") + ")" : "1";
@@ -26147,14 +26169,37 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       var K = s2.K, aK = K[0] < 0n ? C.qneg(K) : K, rt = (function () { var f = function (v) { var t = BigInt(Math.round(Math.sqrt(Number(v)))); return t * t === v ? t : null; }, a2 = f(aK[0]), b2 = f(aK[1]); return a2 !== null && b2 !== null ? C.qstr(C.qdiv(C.Q(a2, b2), C.Q(2n))) : "sqrt(" + C.qstr(aK) + ")/2"; })();
       var arg = "(" + rt + ")*(" + J + ")";
       if (C.qz(K)) return { y1: core, y2: core + "*(" + J + ")", c2: true };
-      if (K[0] > 0n) return { y1: core + "*cos(" + arg + ")", y2: core + "*sin(" + arg + ")", c2: true };
+      if (K[0] > 0n) {
+        // (√K/2)·J = A + σ·arctan v (σ = ±1, v ∈ Q[x]): cos(A + σ arctan v) = (cos A − σ v sin A)/√(1+v²), sin(A + σ arctan v) = (sin A + σ v cos A)/√(1+v²);
+        // the √(1+v²) usually cancels against √w
+        try {
+          var rtq = /^-?\d+(\/\d+)?$/.test(rt) ? math.fraction(rt) : null, Jn = math.parse(J), terms = [];
+          var flat = function (n, sg) { while (n.type === "ParenthesisNode") n = n.content; if (n.type === "OperatorNode" && (n.fn === "add" || n.fn === "subtract")) { flat(n.args[0], sg); flat(n.args[1], n.fn === "add" ? sg : -sg); } else if (n.type === "OperatorNode" && n.fn === "unaryMinus") flat(n.args[0], -sg); else terms.push([sg, n]); };
+          flat(Jn, 1);
+          var at = null, rest = [];
+          terms.forEach(function (t) { var n = t[1], cf = 1; if (n.type === "OperatorNode" && n.fn === "multiply" && n.args[0].type === "ConstantNode") { cf = Number(n.args[0].value); n = n.args[1]; }
+            while (n.type === "ParenthesisNode") n = n.content;
+            if (!at && n.type === "FunctionNode" && /^(atan|arctan)$/.test(n.fn.name) && rtq && Math.abs(Math.abs(cf * t[0] * rtq.valueOf()) - 1) < 1e-12) at = { sg: Math.sign(cf * t[0] * rtq.valueOf()), v: n.args[0].toString() };
+            else rest.push((t[0] < 0 ? "-" : "+") + "(" + t[1].toString() + ")"); });
+          var vR = at ? parseR1(at.v, x) : null;
+          if (at && vR && SMC.p1deg(SMC.p1t(vR.d)) === 0) {
+            var vP = SMC.p1scale(SMC.p1t(vR.n), SMC.qinv(SMC.p1t(vR.d)[0])), one = SMC.p1add([SMC.q1], SMC.p1mul(vP, vP)), oS = p1Str(one, x), vS = p1Str(vP, x);
+            var A = "(" + rt + ")*(" + (rest.join("") || "0") + ")", core2 = core, pats = ["sqrt(" + oS + ")", "(" + oS + ")^(1/2)"], hit = false;
+            pats.forEach(function (pt) { if (!hit && core2.indexOf(pt) >= 0) { core2 = core2.replace(pt, "1"); hit = true; } });
+            if (!hit) core2 = core + "/sqrt(" + oS + ")";
+            var sg = at.sg > 0 ? "-" : "+", sg2 = at.sg > 0 ? "+" : "-";
+            return { y1: core2 + "*(cos(" + A + ")" + sg + "(" + vS + ")*sin(" + A + "))", y2: core2 + "*(sin(" + A + ")" + sg2 + "(" + vS + ")*cos(" + A + "))", c2: true };
+          }
+        } catch (eAt) { }
+        return { y1: core + "*cos(" + arg + ")", y2: core + "*sin(" + arg + ")", c2: true };
+      }
       return { y1: core + "*exp(" + arg + ")", y2: core + "*exp(-" + arg + ")", c2: true };
     }
     function kovCase1(sol, Pi, x) {
       var C = SMC, I = SMK.intRat(sol.ex); if (!I) return null;
       var A1 = [], R0 = C.r1(C.p1mul(sol.P, sol.P), [C.q1]), allInt = true, Ps = p1Str(sol.P, x);
       if (Ps !== "1") A1.push("(" + Ps + ")");
-      var pw = function (base, e) { var bs = p1Str(base, x); bs = bs === x ? x : "(" + bs + ")"; return bs + (C.qeq(e, C.q1) ? "" : "^(" + C.qstr(e) + ")"); };
+      var pw = function (base, e) { var bs = p1Str(base, x); bs = bs === x ? x : "(" + bs + ")"; return bs + (C.qeq(e, C.q1) ? "" : "^" + qPw(e)); };
       sol.als.forEach(function (al) { if (C.qz(al[1])) return; var base = al[2] ? al[0] : [C.qneg(al[0]), C.q1];
         A1.push(pw(base, al[1]));
         var e2 = C.qmul(al[1], C.Q(2n)); if (!C.qint(e2)) allInt = false; else R0 = C.r1mul(R0, C.r1pow(C.r1(base, [C.q1]), Number(e2[0]))); });
@@ -26174,8 +26219,9 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
                 var rq = C.Q(o, aa[1]), rS = m === 1n ? null : "sqrt(" + m + ")";   // √|a| = rq·√m
                 var sh = C.qdiv(b2, C.qmul(C.Q(2n), a2)), pre = C.qdiv(C.qneg(C.qmul(b2, b2)), C.qmul(C.Q(4n), a2));
                 var cf = C.qdiv(C.qdiv(ie.c, C.Q(2n)), C.qmul(rq, C.Q(m)));   // c/(2√|a|) = c/(2·rq·m)·√m
-                var cfS = (C.qeq(cf, C.q1) ? "" : C.qeq(cf, C.qneg(C.q1)) ? "-" : "(" + C.qstr(cf) + ")*") + (rS ? rS + "*" : "") + "sqrt(pi)";
-                var argS = (C.qz(sh) ? x : "(" + x + "+(" + C.qstr(sh) + "))"), mul = (C.qeq(rq, C.q1) ? "" : "(" + C.qstr(rq) + ")*") + (rS ? rS + "*" : "");
+                var cfS = (rS ? (cf[0] < 0n ? "-" : "") + (cf[0] === 1n || cf[0] === -1n ? "" : (cf[0] < 0n ? -cf[0] : cf[0]) + "*") + rS + "*sqrt(pi)" + (cf[1] === 1n ? "" : "/" + cf[1]) : (C.qeq(cf, C.q1) ? "" : C.qeq(cf, C.qneg(C.q1)) ? "-" : "(" + C.qstr(cf) + ")*") + "sqrt(pi)");
+                var argS = (C.qz(sh) ? x : "(" + x + "+(" + C.qstr(sh) + "))"), mul = rS ? (rq[0] === 1n ? "" : rq[0] + "*") + rS + "*" + argS + (rq[1] === 1n ? "" : "/" + rq[1]) : null;
+                if (mul) argS = ""; else mul = C.qeq(rq, C.q1) ? "" : "(" + C.qstr(rq) + ")*";
                 parts.push(cat(A1.concat([cfS, ex(C.r1add(C.r1add(I, half), C.r1q(pre))), (a2[0] < 0n ? "erf(" : "erfi(") + mul + argS + ")"])));
               } else parts = null; }
             if (parts && parts.length) y2 = parts.join("+"); } }
@@ -28536,6 +28582,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   }
   function deBranches(row, mode, q, cN, scope) {
     var n = q.order, v = "yd" + n, x = q.ind, dep = q.dep;
+    DE.partial = null;
     if (n > 6) return false;
     var B = DE.branches(q.E, v, scope, [x].concat(cN));
     if (!B.list.length) return false;
@@ -28670,7 +28717,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           row.sub = n === 1 ? "ode" : n === 2 ? "dd" : "hode";
           row.odeMulti = starts.slice(1).map(function (st, i) { return [i + 1].concat(st); });
           var startTxt = function (st) { return "(" + st[0] + ", " + st[1] + ")" + (n >= 2 ? " with " + st.slice(2).map(function (v, k) { return "y" + "′′′′′".slice(0, k + 1) + " = " + v; }).join(", ") : ""); };
-          row.odeNote = why + ". No closed form for " + (sols.length > 1 ? "these" : "it") + " (each branch was tried with the methods for its order) — showing numerical solution" + (bank.length > 1 ? "s" : "") + " through " +
+          var partTxt = ""; if (DE.partial && n === 2) { try { partTxt = ". Exact part (Kovacic): y₁ = " + DE.partial.y1 + " solves it; the second solution y₂ = y₁∫e^{−∫p}/y₁² dx has no elementary antiderivative (Risch)"; } catch (ePt) { } }
+          row.odeNote = why + partTxt + ". No closed form for " + (sols.length > 1 ? "these" : "it") + " (each branch was tried with the methods for its order) — showing numerical solution" + (bank.length > 1 ? "s" : "") + " through " +
             starts.map(startTxt).join("; ") + (I0 ? "" : "; add conditions like y(0) = 1" + (n >= 2 ? ", y′(0) = 0" : "") + " to choose the start") + (kName ? " (" + kName + " = 0)" : "");
           return true;
         }
