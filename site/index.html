@@ -29652,8 +29652,77 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     // ===================== general first-order linear PDEs a·u_x + b·u_y + d·u = q (any of a, b zero; coefficients may vary) =====================
     // characteristics: dy/dx = b/a gives an invariant η(x, y); along each characteristic the equation is the linear ODE a·du/dx + d·u = q,
     // so u = (P + F(η))/μ with μ = e^{∫d/a dx}, P = ∫ μ·q/a dx. A condition on a line fixes F.
-    function expLogs(s, noAbs) {
-      var nd = M.parse(s); while (nd.isParenthesisNode) nd = nd.content;
+    // a rational expression in two variables that is in fact a polynomial: found by exact interpolation on a grid and PROVED
+    // equal — the difference's numerator (degree ≤ dₓ in x, ≤ d_y in y, bounded from the expression tree) vanishes on a
+    // (dₓ+1)×(d_y+1) grid, so it is zero. Nested fractions like y(2−y)/(2(1/((1 − 2/y)/x − 1) + 1)) → xy²/2 − y²/2 + y
+    // e^{A}·…/(…·e^{B}) → e^{A−B}·…/…: the exponentials of one product or quotient merged into one
+    function mergeExps(s) {
+      var un = function (q) { while (q.isParenthesisNode) q = q.content; return q; };
+      var fl = function (q, k, out) { q = un(q);
+        if (q.isOperatorNode && q.fn === "multiply") { q.args.forEach(function (z) { fl(z, k, out); }); return; }
+        if (q.isOperatorNode && q.fn === "divide") { fl(q.args[0], k, out); fl(q.args[1], -k, out); return; }
+        out.push({ q: q, k: k }); };
+      var changed = false;
+      var tr = M.parse(s).transform(function (q) {
+        var u = un(q); if (!(u.isOperatorNode && (u.fn === "multiply" || u.fn === "divide"))) return q;
+        var fs = []; fl(u, 1, fs); var ex = fs.filter(function (f) { return f.q.isFunctionNode && f.q.fn.name === "exp" && f.q.args.length === 1; });
+        if (ex.length < 2) return q;
+        var sum = DE.simp(ex.map(function (f) { return (f.k > 0 ? "+" : "-") + "(" + f.q.args[0].toString() + ")"; }).join(""));
+        var num = [], den = []; fs.forEach(function (f) { if (ex.indexOf(f) >= 0) return; (f.k > 0 ? num : den).push("(" + f.q.toString() + ")"); });
+        if (sum !== "0") num.push("exp(" + sum + ")");
+        changed = true;
+        return M.parse("(" + (num.length ? num.join("*") : "1") + ")" + (den.length ? "/(" + den.join("*") + ")" : ""));
+      });
+      return changed ? DE.simp(tr.toString()) : null;
+    }
+    var FRM = null;
+    function polyForm(s, X, Y) {
+      if (/[a-zA-Z_]\w*\s*\(/.test(s)) return null;
+      var fs = freeSyms(s); if (fs.some(function (v) { return v !== X && v !== Y; })) return null;
+      FRM = FRM || math.create(math.all, { number: "Fraction" });
+      var nd0 = M.parse(s), mx = function (a, b) { return { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) }; }, ad = function (a, b) { return { x: a.x + b.x, y: a.y + b.y }; }, sc = function (a, k) { return { x: a.x * k, y: a.y * k }; };
+      var degs = function (q) {
+        while (q.isParenthesisNode) q = q.content;
+        if (q.isConstantNode) return { n: { x: 0, y: 0 }, d: { x: 0, y: 0 } };
+        if (q.isSymbolNode) return { n: { x: q.name === X ? 1 : 0, y: q.name === Y ? 1 : 0 }, d: { x: 0, y: 0 } };
+        if (q.isOperatorNode) {
+          if (q.fn === "unaryMinus" || q.fn === "unaryPlus") return degs(q.args[0]);
+          var A = degs(q.args[0]);
+          if (q.fn === "pow") { var e = q.args[1]; while (e.isParenthesisNode) e = e.content; var k = e.isConstantNode ? Number(e.value) : e.isOperatorNode && e.fn === "unaryMinus" && e.args[0].isConstantNode ? -Number(e.args[0].value) : NaN;
+            if (!Number.isInteger(k) || Math.abs(k) > 12) throw 0; return k >= 0 ? { n: sc(A.n, k), d: sc(A.d, k) } : { n: sc(A.d, -k), d: sc(A.n, -k) }; }
+          var B = degs(q.args[1]);
+          if (q.fn === "add" || q.fn === "subtract") return { n: mx(ad(A.n, B.d), ad(B.n, A.d)), d: ad(A.d, B.d) };
+          if (q.fn === "multiply") return { n: ad(A.n, B.n), d: ad(A.d, B.d) };
+          if (q.fn === "divide") return { n: ad(A.n, B.d), d: ad(A.d, B.n) };
+        }
+        throw 0;
+      };
+      var dg; try { dg = degs(nd0); } catch (e) { return null; }
+      var nx = dg.n.x, ny = dg.n.y; if (nx > 12 || ny > 12) return null;
+      var cf = FRM.compile(s), at = function (xv, yv) { var o = {}; o[X] = xv; o[Y] = yv; var v = cf.evaluate(o); if (!v || v.d === undefined) throw 0; return v; };
+      // grid values where every intermediate denominator is nonzero
+      var pick = function (n, other) { var vals = [], cand = 2; while (vals.length < n && cand < 400) { var v = FRM.fraction(cand % 2 ? cand : -cand, cand % 3 + 1); cand++; try { other.forEach(function (w) { at(v, w); }); vals.push(v); } catch (e) { } } return vals.length === n ? vals : null; };
+      var grid = function (n1, n2) { var ys = null, xs = null; for (var tr = 0; tr < 5; tr++) { ys = []; for (var j = 0; j < n2; j++) ys.push(FRM.fraction(3 + 2 * j + 7 * tr, 5 + tr)); xs = pick(n1, ys); if (xs) return { xs: xs, ys: ys }; } return null; };
+      var G1 = grid(nx + 1, ny + 1); if (!G1) return null;
+      // tensor interpolation: coefficients c_{ij} of x^i y^j
+      var solveV = function (pts, vals) { var n = pts.length, A = pts.map(function (p, r) { var row = []; for (var c = 0; c < n; c++) row.push(FRM.pow(p, c)); row.push(vals[r]); return row; });
+        for (var c = 0; c < n; c++) { var pv = c; while (FRM.equal(A[pv][c], 0)) pv++; var t = A[c]; A[c] = A[pv]; A[pv] = t; for (var r = 0; r < n; r++) if (r !== c && !FRM.equal(A[r][c], 0)) { var f = FRM.divide(A[r][c], A[c][c]); for (var k = c; k <= n; k++) A[r][k] = FRM.subtract(A[r][k], FRM.multiply(f, A[c][k])); } }
+        return A.map(function (row, r) { return FRM.divide(row[n], row[r]); }); };
+      var Vv; try { Vv = G1.xs.map(function (xv) { return G1.ys.map(function (yv) { return at(xv, yv); }); }); } catch (e) { return null; }
+      var byY = G1.xs.map(function (xv, i) { return solveV(G1.ys, Vv[i]); });   // for each x: coefficients in y
+      var C = []; for (var j = 0; j <= ny; j++) C.push(solveV(G1.xs, byY.map(function (r) { return r[j]; })));   // C[j][i]: x^i y^j
+      var terms = []; for (var j2 = 0; j2 <= ny; j2++) for (var i2 = 0; i2 <= nx; i2++) { var c0 = C[j2][i2]; if (FRM.equal(c0, 0)) continue; terms.push("(" + c0.s * c0.n + "/" + c0.d + ")" + (i2 ? "*" + X + "^" + i2 : "") + (j2 ? "*" + Y + "^" + j2 : "")); }
+      var P = terms.length ? terms.join("+") : "0";
+      // the proof: diff = s − P has numerator degrees ≤ (nx + dx, ny + dy) (P a polynomial of degree ≤ (nx, ny))
+      var bx = Math.max(dg.n.x, nx + dg.d.x), by = Math.max(dg.n.y, ny + dg.d.y);
+      if (bx > 30 || by > 30) return null;
+      var G2 = grid(bx + 1, by + 1); if (!G2) return null;
+      var cP = FRM.compile(P);
+      for (var a = 0; a < G2.xs.length; a++) for (var b = 0; b < G2.ys.length; b++) { var o = {}; o[X] = G2.xs[a]; o[Y] = G2.ys[b]; if (!FRM.equal(at(G2.xs[a], G2.ys[b]), cP.evaluate(o))) return null; }
+      return DE.simp(P);
+    }
+    function expLogs(s, noAbs, keepRest) {
+      var rest = [], nd = M.parse(s); while (nd.isParenthesisNode) nd = nd.content;
       if (!(nd.isFunctionNode && nd.fn.name === "exp" && nd.args.length === 1)) return null;
       var terms = [], ok = true, un = function (q) { while (q.isParenthesisNode) q = q.content; return q; };
       (function walk(q, sg) { q = un(q);
@@ -29663,14 +29732,14 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         var k = sg, lg = q;
         if (q.isOperatorNode && q.fn === "multiply" && un(q.args[0]).isConstantNode) { k *= +un(q.args[0]).value; lg = un(q.args[1]); }
         else if (q.isOperatorNode && q.fn === "divide" && un(q.args[1]).isConstantNode) { k /= +un(q.args[1]).value; lg = un(q.args[0]); }
-        if (!(lg.isFunctionNode && lg.fn.name === "log" && lg.args.length === 1) || !isFinite(k)) { ok = false; return; }
+        if (!(lg.isFunctionNode && lg.fn.name === "log" && lg.args.length === 1) || !isFinite(k)) { if (keepRest) { rest.push((sg < 0 ? "-" : "+") + "(" + q.toString() + ")"); return; } ok = false; return; }
         var ar = un(lg.args[0]); if (noAbs && ar.isFunctionNode && ar.fn.name === "abs" && ar.args.length === 1) ar = un(ar.args[0]);
         terms.push({ f: ar.toString(), k: k });
       })(nd.args[0], 1);
       if (!ok || !terms.length) return null;
       var num = [], den = [];
       terms.forEach(function (t) { var a = Math.abs(t.k), pw = a === 1 ? "(" + t.f + ")" : "(" + t.f + ")^(" + (Number.isInteger(a) ? a : DE.simp(String(a))) + ")"; (t.k > 0 ? num : den).push(pw); });
-      return (num.length ? num.join("*") : "1") + (den.length ? "/(" + den.join("*") + ")" : "");
+      return (rest.length ? "exp(" + rest.join("") + ")*" : "") + (num.length ? num.join("*") : "1") + (den.length ? "/(" + den.join("*") + ")" : "");
     }
     function funcName(F, used) { var c = ["F", "G", "H", "\\Phi"]; for (var i = 0; i < c.length; i++) if (used.indexOf(c[i]) < 0) return c[i]; return "F"; }
     function genFirst(P, co, srcS, X, Yv, paramNames, pv0, dep, mode, scope) {
@@ -29710,6 +29779,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           } catch (eSep) { eta = null; }
         }
         if (!eta) return { err: "The characteristic curves dy/dx = " + slope + " couldn't be found in closed form" };
+        // η with ln|f| in it: e^{±η} with f itself (ln|x| loses x's sign, so u = F(y − ln|x|) can't match data on both sides of
+        // x = 0; x·e^{−y} can). Kept only if it is again an invariant: a·η_x + b·η_y = 0 at sample points
+        if (/log\(abs\(/.test(eta)) try {
+          var etaC = ["exp(" + eta + ")", "exp(-(" + eta + "))"].map(function (z) { var r = expLogs(z, true, true); return r ? DE.simp(r) : null; }).filter(function (z) { return z && !/abs\(|log\(/.test(z); })
+            .filter(function (z) { var ex = safeD(z, X), ey = safeD(z, Yv); if (ex === null || ey === null) return false; var chk = "(" + a + ")*(" + ex + ")+(" + b + ")*(" + ey + ")", c = 0;
+              for (var t9 = 0; t9 < 10; t9++) { var e9 = Object.assign({}, pv0); e9[X] = (t9 % 2 ? -1 : 1) * (0.3 + 0.37 * t9); e9[Yv] = 0.2 + 0.29 * ((t9 * 3) % 7); var v9 = numv(chk, e9); if (!isFinite(v9)) continue; if (Math.abs(v9) > 1e-7 * (1 + Math.abs(numv(z, e9)))) return false; c++; } return c >= 5; })
+            .sort(function (p1, p2) { return p1.length - p2.length; });
+          if (etaC.length) eta = etaC[0];
+        } catch (eEa) { }
         var dq = DE.simp(d) === "0" && DE.simp(q) === "0";
         if (dq) U = { mu: "1", P: "0", eta: eta };
         else {
@@ -29781,6 +29859,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var uS = "((" + U.P + ")+(" + DE.sub(Fz2, { ZQ: "(" + U.eta + ")" }) + "))/(" + U.mu + ")";
       var uSs = DE.simp(uS); if (sameFn(uS, uSs, pv0)) uS = uSs;
       var uSt = wkTidy(uS, pv0); if (uSt !== uS) { var uSt2 = DE.simp(uSt); uS = sameFn(uSt, uSt2, pv0) ? uSt2 : uSt; }
+      try { var uPf = polyForm(uS, X, Yv); if (uPf !== null && uPf.length <= uS.length + 20) uS = uPf; } catch (ePf) { }
+      try { var uMe = /exp\(/.test(uS) ? mergeExps(uS) : null; if (uMe && uMe.length < uS.length && sameFn(uS, uMe, pv0)) uS = uMe; } catch (eMe) { }
       // c·(L)² with c a rational square and L linear: (√c·L)² — e^{−4(x/2 − t)²} → e^{−(x − 2t)²}
       try {
         var sqT = M.parse(uS).transform(function (q) {
