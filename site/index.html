@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 18.3</span>
     </div>
   </header>
 
@@ -14350,6 +14350,24 @@ function texCompact(tex) {
     });
     return hit;
   }
+  // is it worked out from a curve or surface given by its own letters (|N(u, v)| with N = ∂R/∂u × ∂R/∂v, R(u, v) = (…, …, …)),
+  // directly or through other definitions? Then u, v are places on that surface, not the axes x, y
+  function surfDep(src, mode, self) {
+    var byN = {}, seen = {}, hit = false;
+    (S[mode].rows || []).forEach(function (r) { if (r !== self && r.kind === "def" && r.def && r.def.params && !r.err) byN[r.def.name] = r; });
+    var walk = function (e) {
+      var re = /[A-Za-z_]\w*/g, m;
+      while (!hit && (m = re.exec(e))) {
+        var r = byN.hasOwnProperty(m[0]) ? byN[m[0]] : null;
+        if (!r || seen[m[0]]) continue;
+        seen[m[0]] = 1;
+        if (r.def.params.length && !r.def.params.every(function (p) { return /^(x|y|z|t)$/.test(p); }) && defGivesVec(r, mode)) { hit = true; return; }
+        walk([r.s || ""].concat(r.bank || []).join(" "));
+      }
+    };
+    walk([src || ""].concat(self && self._surfBank || []).join(" "));
+    return hit;
+  }
   function vecAtProbe(res, mode) {   // is its value a vector, once its free letters have numbers?
     try {
       var sc = Object.assign({}, makeScope(mode));
@@ -14359,7 +14377,7 @@ function texCompact(tex) {
     } catch (e) { return false; }
   }
   function axisRename(res, row, mode) {
-    row._axisMap = null; row._axisCand = null; row._axisOpts = null; row._axisCurve = null;
+    row._axisMap = null; row._axisCand = null; row._axisOpts = null; row._axisCurve = null; row._surfScalar = false;
     if (mode !== "threed" || !res || res.kind !== "plot" || !res.vars) return;
     if (!/^(explicit|implicit|isosurface|vec|value)$/.test(res.sub || "explicit")) return;
     var hasXY = res.vars.has("x") || res.vars.has("y");
@@ -14377,6 +14395,11 @@ function texCompact(tex) {
     }
     var tPar = isVecS && res.vars.has("t") && !sliderNames(mode, row).has("t");
     if (isVecS && hasXY) return;
+    var srcSD = [res.s || ""].concat(res.bank || []).join(" "), asZ = /^\s*z\s*=/.test(String(row.latex || ""));   // z = |N(u, v)| asks for a height: drawn over the axes
+    if (!hasXY && !res.vars.has("z") && !asZ && res.sub !== "implicit" && res.sub !== "isosurface" && surfDep(srcSD, mode, row) && !vecAtProbe(res, mode)) {   // |N(u, v)|, R·N, T(R(u, v)): a number at each (u, v)
+      if (Array.from(res.vars).some(function (v) { return /^[A-Za-z]$/.test(v) && !/^[eit]$/.test(v); })) row._surfScalar = true;
+      return;
+    }
     if (!hasXY && partialVecOf2(res.s, mode) && vecAtProbe(res, mode)) return;   // ∂R/∂u × ∂R/∂v: a normal at (u, v), not a surface of its own
     var keep = row._undefVars;
     try { validateVars(row, mode, res.vars, res.sub === "implicit" ? "implicit" : res.sub === "isosurface" ? "isosurface" : null); } catch (e) { row._undefVars = keep; return; }
@@ -16306,7 +16329,8 @@ function texCompact(tex) {
           if (fn === "ap") args = A.slice(1);
           else if (fn === "prd") { k = Math.round(Number(S2(unP(A[1])))); args = A.slice(2); }
           else { spec = S2(unP(A[1])).replace(/\D/g, ""); args = A.slice(2); }
-          var argS = args.map(function (a) { var r = V(a); if (r.v) throw 0; return r.s; });
+          var aV = fn === "ap" && args.length === 1 && B.params.length > 1 ? V(args[0]) : null;   // T(R(u, v)) = T(x, y, z) at the point R(u, v)
+          var argS = aV && aV.v ? aV.v : args.map(function (a) { var r = V(a); if (r.v) throw 0; return r.s; });
           if (argS.length !== B.params.length) throw 0;
           var one = function (c) {
             var e = c;
@@ -16327,6 +16351,8 @@ function texCompact(tex) {
           var a = p.v, b = q.v, m = function (i, j) { return "(" + a[i] + ")*(" + b[j] + ")"; };
           return { v: [m(1, 2) + "-" + m(2, 1), m(2, 0) + "-" + m(0, 2), m(0, 1) + "-" + m(1, 0)] };
         }
+        if (fn === "vnorm" && A.length === 1) { var aN = V(A[0]); if (!aN.v) throw 0; return { s: "sqrt(" + aN.v.map(function (c) { return "(" + c + ")^2"; }).join("+") + ")" }; }
+        if (fn === "vunit" && A.length === 1) { var aU = V(A[0]); if (!aU.v) throw 0; var lU = "sqrt(" + aU.v.map(function (c) { return "(" + c + ")^2"; }).join("+") + ")"; return { v: aU.v.map(function (c) { return "(" + c + ")/(" + lU + ")"; }) }; }
         if ((fn === "dot" || fn === "vdot") && A.length === 2) { var p2 = V(A[0]), q2 = V(A[1]); if (!p2.v || !q2.v) throw 0; return { s: p2.v.map(function (c, i) { return "(" + c + ")*(" + q2.v[i] + ")"; }).join("+") }; }
         if (fn === "nderiv" && A.length === 2) {   // ∂/∂u (u, v, f(u, v)): the inside worked out, then differentiated component by component
           var kB = Math.round(Number(S2(unP(A[0])))), vB = S2(unP(A[1])).replace(/["']/g, ""), bRow = bankSt[bankSt.length - 1];
@@ -16368,7 +16394,7 @@ function texCompact(tex) {
     }
     var out; try { out = V(math.parse(src)); } catch (e) { return null; }
     var tidyS = function (c) {
-      var RULES = ["sin(n)^2+cos(n)^2 -> 1", "cos(n)^2+sin(n)^2 -> 1", "sin(n)^2+cos(n)^2+n1 -> 1+n1", "cos(n)^2+sin(n)^2+n1 -> 1+n1", "n1+sin(n)^2+cos(n)^2 -> n1+1", "1+sinh(n)^2 -> cosh(n)^2", "sinh(n)^2+1 -> cosh(n)^2", "cosh(n)^2-sinh(n)^2 -> 1", "sqrt(cosh(n)^2) -> cosh(n)", "sqrt(n^2) -> abs(n)", "n/sqrt(n) -> sqrt(n)", "(n1*n)/sqrt(n) -> n1*sqrt(n)"];
+      var RULES = ["sin(n)^2+cos(n)^2 -> 1", "cos(n)^2+sin(n)^2 -> 1", "sin(n)^2+cos(n)^2+n1 -> 1+n1", "cos(n)^2+sin(n)^2+n1 -> 1+n1", "n1+sin(n)^2+cos(n)^2 -> n1+1", "1+sinh(n)^2 -> cosh(n)^2", "sinh(n)^2+1 -> cosh(n)^2", "cosh(n)^2-sinh(n)^2 -> 1", "sqrt(cosh(n)^2) -> cosh(n)", "sqrt(n^2) -> abs(n)", "abs(sqrt(n)) -> sqrt(n)", "sqrt(n)^2 -> n", "n/sqrt(n) -> sqrt(n)", "(n1*n)/sqrt(n) -> n1*sqrt(n)"];
       c = vecZero(c);
       var cands = [c];
       try { var cR2 = math.simplify(math.simplify(c, RULES).toString(), RULES).toString(); cands.push(cR2); cands.push(DE.simp(cR2)); } catch (e0) { }
@@ -16396,7 +16422,7 @@ function texCompact(tex) {
           if (r === row) return;
           // only functions written out as f(x) = … (an ODE row that was solved is a "def" of y too, but y′ there is the ODE's)
           if (r.kind === "def" && r.def && r.def.name && r.def.params && r.def.params.length && /^[A-Za-z]\w*$/.test(r.def.name) && !r.isOdeSolved &&
-              (new RegExp("^\\s*" + r.def.name + "\\s*(?:\\\\left)?\\(").test(r.latex || "") || r._readAsDef)) defs.push({ name: r.def.name, params: r.def.params, vec: (mode === "cart" || mode === "threed") && (/^\(*(?:ptv\(\(*)?vec[23]\(/.test(r.s || "") || defGivesVec(r, mode)) });
+              (new RegExp("^\\s*" + r.def.name + "\\s*(?:\\\\left)?\\(").test(r.latex || "") || r._readAsDef)) defs.push({ name: r.def.name, params: r.def.params, vec: (mode === "cart" || mode === "threed") && (/^\(*(?:ptv\(\(*)?vec[23]\(/.test(r.s || "") || defGivesVec(r, mode) || surfDep([r.s || ""].concat(r.bank || []).join(" "), mode, r)) });
           if (r.kind === "slider" && r.slider) taken[r.slider.name] = 1;
         });
         // y = x³ (a curve), a solved ODE's y, a solved PDE's u: their derivatives on another line (y′, y⁽⁴⁾, dy/dx, u_x) are
@@ -16510,18 +16536,26 @@ function texCompact(tex) {
     // the same with other free parameters (|c(s, t)|, ∂c/∂s × ∂c/∂t for a surface c(s, t)) or a scalar function of t that
     // was reported as "t is not defined" (k(t) = |r′(t)| used as k(t)): its exact form, as a function of those parameters
     try {
-      if ((mode === "cart" || mode === "threed") && row.kind !== "odeinfo" && row.s && row.vars && /\b(ap|prd|pdv)\(/.test(row.s)) {
+      if ((mode === "cart" || mode === "threed") && row.kind !== "odeinfo" && row.s && row.vars && (row._surfScalar || /\b(ap|prd|pdv)\(/.test(row.s))) {
         var allowedF = providerNames(mode); MODE[mode].indep.forEach(function (v) { allowedF.add(v); });
         var freeL = Array.from(row.vars).filter(function (v) { return /^[A-Za-z]$/.test(v) && !allowedF.has(v) && !/^[ei]$/.test(v); });
         var errFree = !!row.err && freeL.some(function (v) { return row.err.indexOf("\u201C" + v + "\u201D") >= 0; });
         var simpleT = !row.err && row.kind === "plot" && row.sub === "value" && freeL.length === 1 && freeL[0] === "t";
         if (freeL.length && !simpleT && (errFree || (!row.err && row.kind === "plot" && row.sub === "value"))) {
-          var vsF = vecSym(row.s, mode, row);
-          if (vsF && !/\b(ap|prd|pdv)\(/.test(vsF.v ? vsF.v.join(",") : vsF.s)) {
+          var vsF = vecSym(row.s, mode, row), surfN = mode === "threed" && row._surfScalar;
+          if (surfN && !(vsF && !/\b(ap|prd|pdv|nint|nsum|nderiv)\(/.test(vsF.v ? vsF.v.join(",") : vsF.s))) {   // no short formula: still a function of u, v
+            row.err = null; row.kind = "odeinfo"; row.sub = null; row.compiled = null; row.odeOK = true; row.odeLatex = null;
+            row.odeNote = "a function of " + freeL.join(", ") + " (no value given here) · add slider" + (freeL.length > 1 ? "s" : "") + " to evaluate it, or write z = … to graph it as a height";
+            row._odeFree = freeL.slice(); row._odeDefaults = {}; freeL.forEach(function (v) { row._odeDefaults[v] = "1"; });
+            syncRowUI(row, mode);
+          } else if (vsF && !/\b(ap|prd|pdv)\(/.test(vsF.v ? vsF.v.join(",") : vsF.s)) {
             row.err = null; row.kind = "odeinfo"; row.sub = null; row.compiled = null; row.odeOK = true;
             row.odeLatex = "=" + (vsF.v ? "\\left(" + vsF.v.map(function (c) { return DE.lat(c); }).join(",\\ ") + "\\right)" : DE.lat(vsF.s));
-            row.odeNote = (vsF.v ? "a vector" : "a function") + " of " + freeL.join(", ") + " (no value given here) · add slider" + (freeL.length > 1 ? "s" : "") + " to evaluate it, or put numbers in";
+            row.odeNote = (vsF.v ? "a vector" : "a function") + " of " + freeL.join(", ") + " (no value given here) · add slider" + (freeL.length > 1 ? "s" : "") + " to evaluate it, or " + (surfN && !vsF.v ? "write z = … to graph it as a height" : "put numbers in");
             row._odeFree = freeL.slice(); row._odeDefaults = {}; freeL.forEach(function (v) { row._odeDefaults[v] = "1"; });
+            var usedF = (vsF.v ? vsF.v.join(",") : vsF.s).match(/[A-Za-z]\w*/g) || [];
+            if (!freeL.some(function (v) { return usedF.indexOf(v) >= 0; }) && !usedF.some(function (v) { return /^[A-Za-z]$/.test(v) && v !== "e"; })) { row.odeNote = "exact · the same for every " + freeL.join(", "); row._odeFree = []; row._odeDefaults = {}; row._reDef = true; }   // |∂R/∂u| = 1
+            else if (!vsF.v && /=/.test(String(row.latex || "").replace(/_\{[^{}]*\}/g, ""))) { row.odeLatex = DE.lat(vsF.s) + "=0"; row.odeNote = "an equation for " + freeL.join(", "); }   // |N(u, v)| = 2
             syncRowUI(row, mode);
           }
         }
@@ -16534,7 +16568,7 @@ function texCompact(tex) {
         if (vsXY && vsXY.v && !/\b(ap|prd|pdv)\(/.test(vsXY.v.join(","))) {
           row.kind = "odeinfo"; row.sub = null; row.compiled = null; row.odeOK = true;
           row.odeLatex = "=\\left(" + vsXY.v.map(function (c) { return latFnFirst(DE.lat(c)); }).join(",\\ ") + "\\right)";
-          row.odeNote = "a vector of " + ["x", "y"].filter(function (v) { return row.vars.has(v); }).join(", ") + " (no value given here) · name it N(x, y) = … and put numbers in, like N(1, 2)";
+          row.odeNote = "a vector of " + ["x", "y"].filter(function (v) { return row.vars.has(v); }).join(", ") + " (no value given here) · name it N(x, y) = … and put numbers in, like N(1, 2)"; row._reDef = true;
           syncRowUI(row, mode);
         }
       }
@@ -16804,7 +16838,7 @@ function texCompact(tex) {
     row.err = null; row.compiled = null; row.s = null;
     row.xsC = null; row.ysC = null; row.sub = null; row.op = null;
     row._dAlias = null; row._clipBox = null; row._readAsDef = false;
-    row._odeFree = null; row._odeDefaults = null; row.odeText = null; row.odeOK = null; row.odeLatex = null; row.odeNote = null; row.odeWork = null; row.isOdeSolved = false; row.odeNumFallback = false; row.exactAnti = null;
+    row._reDef = false; row._odeFree = null; row._odeDefaults = null; row.odeText = null; row.odeOK = null; row.odeLatex = null; row.odeNote = null; row.odeWork = null; row.isOdeSolved = false; row.odeNumFallback = false; row.exactAnti = null;
     var prevKind = row.kind;
     row.kind = "empty";
     row.solvePts = null;
@@ -17461,12 +17495,12 @@ function texCompact(tex) {
       if (r === origin) return;
       // a row shown as a formula in free letters ("add slider: t", "a vector of n") is waiting for those letters:
       // when one gets defined (or a definition it uses changes) it is parsed again, not left in that state
-      var freeRow = (r.kind === "odeinfo" || r.isOdeSolved) && r._odeFree && r._odeFree.length;
+      var freeRow = (r.kind === "odeinfo" || r.isOdeSolved) && r._odeFree && r._odeFree.length || r.kind === "odeinfo" && r._reDef;   // _reDef: a formula worked out from other rows, with no letters waiting
       if (r.kind !== "plot" && r.kind !== "err" && r.kind !== "def" && !freeRow &&
           r.kind !== "listdef" && r.kind !== "seqdef" && r.kind !== "regression" && r.kind !== "action") return;
       if (!changedNames || r.kind === "err" || !r.vars) { parseRow(r, mode, true); return; }
       if ((r._namesUsed || r._fnFree) && (r._namesUsed || []).concat(r._fnFree || []).some(function (nm) { return changedNames.indexOf(nm) >= 0; })) { parseRow(r, mode, true); return; }
-      if (freeRow && changedNames.some(function (nm) { return r._odeFree.indexOf(nm) >= 0; })) { parseRow(r, mode, true); return; }
+      if (freeRow && changedNames.some(function (nm) { return (r._odeFree || []).indexOf(nm) >= 0; })) { parseRow(r, mode, true); return; }
       // letters read as axes (n → x) or as a curve's parameter left r.vars: a definition of one of them changes the row
       if (r._axisOpts && changedNames.some(function (nm) { return r._axisOpts.letters.indexOf(nm) >= 0; })) { parseRow(r, mode, true); return; }
       for (var i = 0; i < changedNames.length; i++) {
