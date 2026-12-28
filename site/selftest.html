@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.5</span>
     </div>
   </header>
 
@@ -37450,26 +37450,71 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         if (A === v + "^2" && upto.dup2) { changed = true; return math.parse("(2*mpolylog(2," + v + ")+2*mpolylog(2,-" + v + "))"); } } return q; }).toString(); }
     return str;
   }
+  // exact: does the integer polynomial c (low → high) have no real root in the open interval (a, b)? (Sturm's theorem; ±∞ allowed)
+  function sturmNoRoot(c, a, b) {
+    var P = PQ.trim(c.map(function (x) { return PQ.q(BigInt(x)); })); if (PQ.deg(P) < 1) return true;
+    var dP = PQ.trim(P.slice(1).map(function (x, k) { return PQ.mul(x, PQ.q(k + 1)); })), G = PQ.gcd(P, dP); if (PQ.deg(G) > 0) P = PQ.divmod(P, G).q;
+    var seq = [P, PQ.trim(P.slice(1).map(function (x, k) { return PQ.mul(x, PQ.q(k + 1)); }))];
+    for (var gd = 0; gd < 60 && PQ.deg(seq[seq.length - 1]) > 0; gd++) { var rm = PQ.trim(PQ.divmod(seq[seq.length - 2], seq[seq.length - 1]).r); if (!rm.length) break; seq.push(rm.map(function (x) { return PQ.q(-x.n, x.d); })); }
+    var sg = function (x) { return x.n > 0n ? 1 : x.n < 0n ? -1 : 0; };
+    var evq = function (pl, x) { var y = PQ.q(0); for (var k = pl.length - 1; k >= 0; k--) y = PQ.add(PQ.mul(y, x), pl[k]); return y; };
+    var V = function (x) { var sgs = seq.map(function (pl) { if (x === Infinity) return sg(pl[pl.length - 1]); if (x === -Infinity) return sg(pl[pl.length - 1]) * ((pl.length - 1) % 2 ? -1 : 1); return sg(evq(pl, x)); }).filter(function (z) { return z; }), n = 0; for (var k = 1; k < sgs.length; k++) if (sgs[k] !== sgs[k - 1]) n++; return n; };
+    var toQ = function (x) { if (!isFinite(x)) return x; var f = math.fraction(x.toFixed(15)); return PQ.q(BigInt(f.s * f.n), BigInt(f.d)); };   // the decimal, exactly
+    var A = toQ(a), B = toQ(b);
+    if (isFinite(a) && sg(evq(P, A)) === 0) return false; if (isFinite(b) && sg(evq(P, B)) === 0) return false;
+    return V(A) - V(B) === 0;
+  }
   function logSplit(str, v, lo, hi) {
     if (lo === undefined) { lo = 0; hi = 1; }
+    // the interval's ends may be irrational (approximated): pulled in slightly; no root of a ln argument lies strictly inside it
+    var loI = isFinite(lo) ? lo + 1e-9 * (1 + Math.abs(lo)) : lo, hiI = isFinite(hi) ? hi - 1e-9 * (1 + Math.abs(hi)) : hi;
     try { return math.parse(str).transform(function (q) {
       if (!(q.type === "FunctionNode" && q.fn && q.fn.name === "log" && q.args.length === 1)) return q;
-      var P = q.args[0].toString(), r; try { r = math.rationalize(P, {}, true); } catch (e) { return q; }
-      if (!r || !r.coefficients || r.coefficients.length < 2 || r.coefficients.length > 5 || r.denominator) return q;
+      // a product: each factor on its own (each without a root inside the interval, its sign there fixed), then each split
+      var arg0 = q.args[0]; while (arg0.type === "ParenthesisNode") arg0 = arg0.content;
+      if (arg0.type === "OperatorNode" && arg0.fn === "multiply") {
+        var fs = [], collect = function (n) { while (n.type === "ParenthesisNode") n = n.content; if (n.type === "OperatorNode" && n.fn === "multiply") n.args.forEach(collect); else fs.push(n); };
+        collect(arg0); var parts = [], sgAll = 1, okP = true;
+        fs.forEach(function (f) { if (!okP) return; var fsS = f.toString(), hv = false; f.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) hv = true; });
+          var sc = {}; sc[v] = 0.5; var y = NaN; try { y = Number(math.evaluate(fsS, sc)); } catch (e) { } if (!isFinite(y) || y === 0) { okP = false; return; }
+          if (hv) { var rf; try { rf = math.rationalize(fsS, {}, true); } catch (e) { okP = false; return; } if (!rf || !rf.coefficients || rf.denominator) { okP = false; return; }
+            var cf = rf.coefficients.map(Number), Lf = 1, g2 = function (a3, b3) { while (b3) { var t3 = a3 % b3; a3 = b3; b3 = t3; } return a3; };
+            cf.forEach(function (c) { var d = Number(math.fraction(c).d); Lf = Lf / g2(Lf, d) * d; }); cf = cf.map(function (c) { return Math.round(c * Lf); });
+            if (!sturmNoRoot(cf, loI, hiI)) { okP = false; return; } }
+          var sf = y > 0 ? 1 : -1; sgAll *= sf; parts.push("log(" + (sf < 0 ? "-" : "") + "(" + fsS + "))"); });
+        if (okP && sgAll > 0) return math.parse(logSplit(parts.join("+"), v, lo, hi));
+        return q; }
+      var P = q.args[0].toString(), r; if (P.length > 400) return q; try { r = math.rationalize(P, {}, true); } catch (e) { return q; }
+      if (!r || !r.coefficients || r.coefficients.length < 2 || r.denominator) return q;
       var co = r.coefficients.map(Number); if (!co.every(isFinite)) return q;
       // rational coefficients: P = Pint/L with integer Pint
       var Lc = 1, gc = function (a3, b3) { while (b3) { var t3 = a3 % b3; a3 = b3; b3 = t3; } return a3; };
       for (var kc = 0; kc < co.length; kc++) { var fc = math.fraction(co[kc]), dc = Number(fc.d); if (dc > 1e6) return q; Lc = Lc / gc(Lc, dc) * dc; }
       co = co.map(function (c) { return Math.round(c * Lc); });
+      if (!co.every(function (c) { return Math.abs(c) < 1e12; })) return q;
       if (co.length === 2 && co[0] === 0) return q;
       var n = co.length - 1, roots = [], cur = co.slice();
-      var ev = function (cs, x) { var y = 0; for (var k = cs.length - 1; k >= 0; k--) y = y * x + cs[k]; return y; };
-      var cands = []; var a0 = Math.abs(cur[0]), an = Math.abs(cur[n]); if (!a0) return q;
-      for (var p1 = 1; p1 <= a0; p1++) if (a0 % p1 === 0) for (var q1 = 1; q1 <= an; q1++) if (an % q1 === 0) { cands.push(p1 / q1); cands.push(-p1 / q1); }
-      cands.forEach(function (x) { while (cur.length > 1 && Math.abs(ev(cur, x)) < 1e-12) { roots.push(x); var nb = [], acc = 0; for (var k = cur.length - 1; k >= 1; k--) { acc = acc * x + cur[k]; nb.unshift(acc); } cur = nb; } });
-      if (roots.length !== n || roots.some(function (x) { return x > lo && x < hi; })) return q;
-      var lead = co[n], terms = [], sg = 1;
+      // rational roots, found and divided out exactly
+      var isRoot = function (cs, x) { var f = math.fraction(x), y = PQ.q(0), X = PQ.q(BigInt(f.s * f.n), BigInt(f.d)); for (var k = cs.length - 1; k >= 0; k--) y = PQ.add(PQ.mul(y, X), PQ.q(BigInt(cs[k]))); return PQ.isz(y); };
+      var divOut = function (cs, x) { var f = math.fraction(x), X = PQ.q(BigInt(f.s * f.n), BigInt(f.d)), nb = [], acc = PQ.q(0); for (var k = cs.length - 1; k >= 1; k--) { acc = PQ.add(PQ.mul(acc, X), PQ.q(BigInt(cs[k]))); nb.unshift(acc); } return nb; };
+      var cands = []; while (cur.length > 1 && cur[0] === 0) { roots.push(0); cur.shift(); }
+      var a0 = Math.abs(cur[0]), an = Math.abs(cur[cur.length - 1]);
+      var divs = function (m) { var o = []; for (var d = 1; d * d <= m; d++) if (m % d === 0) { o.push(d); if (d * d !== m) o.push(m / d); } return o; };
+      if (a0 < 1e10 && an < 1e10) { var dA = divs(a0), dN = divs(an); if (dA.length * dN.length < 20000) dA.forEach(function (p1) { dN.forEach(function (q1) { cands.push(p1 / q1); cands.push(-p1 / q1); }); }); }
+      var guardR = 0;
+      for (var ci = 0; ci < cands.length; ci++) { var x = cands[ci]; while (cur.length > 1 && guardR++ < 64 && isRoot(cur, x)) { roots.push(x); var nb = divOut(cur, x);
+          // back to integers (the quotient by a monic linear factor with rational root may be rational)
+          var Lq = 1; nb.forEach(function (c) { var dq = Number(c.d); Lq = Lq / gc(Lq, dq) * dq; }); cur = nb.map(function (c) { return Number(c.n) * (Lq / Number(c.d)); }); Lc *= Lq; if (cands.length > 40000) break; } }
+      if (roots.some(function (x) { return x > lo && x < hi; })) return q;
+      // what is left (no rational root): no real root strictly inside the interval (Sturm), and positive or negative throughout it
+      var terms = [], sg = 1;
+      if (cur.length > 1) { if (!sturmNoRoot(cur, loI, hiI)) return q;
+        var mid = 0.5, ym = 0; for (var k = cur.length - 1; k >= 0; k--) ym = ym * mid + cur[k]; var sR = ym > 0 ? 1 : -1;
+        var Rs = cur.map(function (c, k) { return "(" + sR * c + ")" + (k ? "*" + v + "^" + k : ""); }).join("+"); terms.push("log(" + Rs + ")"); sg *= sR; }
+      else sg *= cur[0] > 0 ? 1 : -1;
+      var lead = cur.length > 1 ? 1 : Math.abs(cur[0]);
       roots.forEach(function (x) { var xs = String(math.fraction(x).toFraction()); if (x >= hi) { terms.push("log((" + xs + ")-" + v + ")"); sg = -sg; } else terms.push("log(" + v + "-(" + xs + "))"); });
+      if (!terms.length) return q;
       var c0 = lead * sg / Lc; if (!(c0 > 0)) return q; var c0S = String(math.fraction(c0).toFraction());
       return math.parse((c0 === 1 ? "" : "log(" + c0S + ")+") + terms.join("+"));
     }).toString(); } catch (e) { return str; }
@@ -37491,7 +37536,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         var cur = c.slice(), n = c.length - 1, found = 0, ev = function (cs, x) { var y = 0; for (var k = cs.length - 1; k >= 0; k--) y = y * x + cs[k]; return y; };
         while (cur.length > 1 && cur[0] === 0) { crit.push(0); cur.shift(); found++; }
         var a0 = Math.abs(cur[0]), an = Math.abs(cur[cur.length - 1]), cands = [];
-        for (var p1 = 1; p1 <= a0 && p1 < 2000; p1++) if (a0 % p1 === 0) for (var q1 = 1; q1 <= an && q1 < 2000; q1++) if (an % q1 === 0) { cands.push(p1 / q1); cands.push(-p1 / q1); }
+        var divs2 = function (m) { var o = []; for (var d = 1; d * d <= m && d < 1e5; d++) if (m % d === 0) { o.push(d); if (d * d !== m) o.push(m / d); } return o; };
+        var dA2 = divs2(a0), dN2 = divs2(an); if (dA2.length * dN2.length < 20000) dA2.forEach(function (p1) { dN2.forEach(function (q1) { cands.push(p1 / q1); cands.push(-p1 / q1); }); });
         cands.forEach(function (x) { while (cur.length > 1 && Math.abs(ev(cur, x)) < 1e-12) { crit.push(x); found++; var nb = [], acc = 0; for (var k = cur.length - 1; k >= 1; k--) { acc = acc * x + cur[k]; nb.unshift(acc); } cur = nb; } });
         if (found !== n) irr.push(cur.slice()); }); };
     var conds = [];
@@ -37507,7 +37553,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var dP = []; for (var k1 = 1; k1 < P.length; k1++) dP.push(PQ.mul(P[k1], PQ.q(k1))); dP = PQ.trim(dP);
       var G = PQ.gcd(P, dP); if (PQ.deg(G) > 0) P = PQ.divmod(P, G).q;   // square-free
       var seq = [P, PQ.trim(P.slice(1).map(function (c, k2) { return PQ.mul(c, PQ.q(k2 + 1)); }))];
-      while (PQ.deg(seq[seq.length - 1]) > 0) { var rm = PQ.divmod(seq[seq.length - 2], seq[seq.length - 1]).r; if (!rm.length) break; seq.push(rm.map(function (c) { return PQ.q(-c.n, c.d); })); }
+      for (var gd2 = 0; gd2 < 60 && PQ.deg(seq[seq.length - 1]) > 0; gd2++) { var rm = PQ.trim(PQ.divmod(seq[seq.length - 2], seq[seq.length - 1]).r); if (!rm.length) break; seq.push(rm.map(function (c) { return PQ.q(-c.n, c.d); })); }
       var evq = function (poly, x) { var y = PQ.q(0); for (var k3 = poly.length - 1; k3 >= 0; k3--) y = PQ.add(PQ.mul(y, x), poly[k3]); return y; };
       var sg = function (a0) { return a0.n > 0n ? 1 : a0.n < 0n ? -1 : 0; };
       var V = function (x) { var sgs = seq.map(function (pl) { return sg(evq(pl, x)); }).filter(function (z0) { return z0; }), c = 0; for (var k4 = 1; k4 < sgs.length; k4++) if (sgs[k4] !== sgs[k4 - 1]) c++; return c; };
