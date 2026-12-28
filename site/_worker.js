@@ -1,8 +1,12 @@
 // The website's small server part: video streaming and the /buy link.
+const SHOP = '';      // the Payhip product link
+const SUPPORT = '';   // a separate tip link; empty means use the shop
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === '/buy') return Response.redirect(env.BUY_URL || new URL('/', request.url).href, 302);
+    if (path === '/buy') return Response.redirect(SHOP || new URL('/', request.url).href, 302);
+    if (path === '/support') return Response.redirect(SUPPORT || SHOP || new URL('/', request.url).href, 302);
     if (path.endsWith('.mp4')) return video(request, env);
     return env.ASSETS.fetch(request);
   }
