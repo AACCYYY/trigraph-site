@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 20.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 20.8</span>
     </div>
   </header>
 
@@ -37150,6 +37150,135 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     } catch (e) { return null; }
   }
   // the reasons behind a step's mark, in words: what the prover used, and the conditions
+  // ---- the definition of every special function TriGraph has, so check() can prove a statement from it ----
+  // k: "int" ∫_lo^hi f dv, "sum" Σ_{v=lo}^{hi} f, "expr" an explicit formula; c a constant factor; dom the conditions under
+  // which this is the definition (written in the parameters); sel: for jacobitheta, which of the four (the first argument)
+  var SPECDEF = {
+    Gamma: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "Infinity", f: "t^(x-1)*exp(-t)", dom: ["x>0"], nm: "Euler's integral Γ(x) = ∫₀^∞ t^(x−1) e^(−t) dt (the definition of Γ for x > 0)" }],
+    zeta: [{ p: ["s"], k: "sum", v: "n", lo: "1", hi: "Infinity", f: "n^(-s)", dom: ["s>1"], nm: "the Dirichlet series ζ(s) = Σₙ₌₁^∞ n^(−s) (the definition of ζ for s > 1)" }],
+    erf: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "x", f: "exp(-t^2)", c: "2/sqrt(pi)", dom: [], nm: "erf(x) = (2/√π)∫₀ˣ e^(−t²) dt" }],
+    merfc: [{ p: ["x"], k: "int", v: "t", lo: "x", hi: "Infinity", f: "exp(-t^2)", c: "2/sqrt(pi)", dom: [], nm: "erfc(x) = (2/√π)∫ₓ^∞ e^(−t²) dt" }],
+    erfi: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "x", f: "exp(t^2)", c: "2/sqrt(pi)", dom: [], nm: "erfi(x) = (2/√π)∫₀ˣ e^(t²) dt" }],
+    mbeta: [{ p: ["a", "b"], k: "int", v: "t", lo: "0", hi: "1", f: "t^(a-1)*(1-t)^(b-1)", dom: ["a>0", "b>0"], nm: "Euler's Beta integral B(a, b) = ∫₀¹ t^(a−1)(1 − t)^(b−1) dt (a, b > 0)" }],
+    mdigamma: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "Infinity", f: "exp(-t)/t-exp(-x*t)/(1-exp(-t))", dom: ["x>0"], nm: "Gauss's integral ψ(x) = ∫₀^∞ (e^(−t)/t − e^(−xt)/(1 − e^(−t))) dt (x > 0)" }],
+    besselj: [{ p: ["n", "x"], k: "sum", v: "k", lo: "0", hi: "Infinity", f: "(-1)^k/(factorial(k)*gamma(k+n+1))*(x/2)^(2*k+n)", dom: ["x>0"], nm: "the series J_ν(x) = Σₖ (−1)ᵏ (x/2)^(2k+ν)/(k! Γ(k+ν+1))" },
+              { p: ["n", "x"], k: "int", v: "t", lo: "0", hi: "pi", f: "cos(n*t-x*sin(t))", c: "1/pi", dom: ["n==round(n)"], nm: "Bessel's integral Jₙ(x) = (1/π)∫₀^π cos(nt − x sin t) dt (integer n)" }],
+    besseli: [{ p: ["n", "x"], k: "sum", v: "k", lo: "0", hi: "Infinity", f: "1/(factorial(k)*gamma(k+n+1))*(x/2)^(2*k+n)", dom: ["x>0"], nm: "the series I_ν(x) = Σₖ (x/2)^(2k+ν)/(k! Γ(k+ν+1))" }],
+    besselk: [{ p: ["n", "x"], k: "int", v: "t", lo: "0", hi: "Infinity", f: "exp(-x*cosh(t))*cosh(n*t)", dom: ["x>0"], nm: "K_ν(x) = ∫₀^∞ e^(−x cosh t) cosh(νt) dt (x > 0)" }],
+    bessely: [{ p: ["n", "x"], k: "expr", f: "(besselj(n,x)*cos(n*pi)-besselj(-n,x))/sin(n*pi)", dom: ["x>0", "n!=round(n)"], nm: "Y_ν(x) = (J_ν(x) cos νπ − J₋ν(x))/sin νπ (non-integer ν)" }],
+    mairyai: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "Infinity", f: "cos(t^3/3+x*t)", c: "1/pi", dom: [], nm: "Airy's integral Ai(x) = (1/π)∫₀^∞ cos(t³/3 + xt) dt" }],
+    mairybi: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "Infinity", f: "exp(-t^3/3+x*t)+sin(t^3/3+x*t)", c: "1/pi", dom: [], nm: "Bi(x) = (1/π)∫₀^∞ (e^(−t³/3 + xt) + sin(t³/3 + xt)) dt" }],
+    mellipticK: [{ p: ["m"], k: "int", v: "t", lo: "0", hi: "pi/2", f: "1/sqrt(1-m*sin(t)^2)", dom: ["m<1"], nm: "K(m) = ∫₀^(π/2) dθ/√(1 − m sin²θ) (m < 1)" }],
+    mellipticE: [{ p: ["m"], k: "int", v: "t", lo: "0", hi: "pi/2", f: "sqrt(1-m*sin(t)^2)", dom: ["m<=1"], nm: "E(m) = ∫₀^(π/2) √(1 − m sin²θ) dθ (m ≤ 1)" }],
+    msinc: [{ p: ["x"], k: "expr", f: "sin(x)/x", dom: ["x!=0"], nm: "sinc x = sin(x)/x (x ≠ 0)" }],
+    mchebyshev: [{ p: ["n", "x"], k: "expr", f: "cos(n*acos(x))", dom: ["x>=-1", "x<=1"], nm: "Tₙ(x) = cos(n arccos x) (|x| ≤ 1)" }],
+    mlegendre: [{ p: ["n", "x"], k: "sum", v: "k", lo: "0", hi: "n", f: "combinations(n,k)*combinations(n+k,k)*((x-1)/2)^k", dom: ["n==round(n)", "n>=0"], nm: "Pₙ(x) = Σₖ₌₀ⁿ C(n,k) C(n+k,k) ((x − 1)/2)ᵏ" }],
+    mhermite: [{ p: ["n", "x"], k: "sum", v: "k", lo: "0", hi: "floor(n/2)", f: "(-1)^k*factorial(n)/(factorial(k)*factorial(n-2*k))*(2*x)^(n-2*k)", dom: ["n==round(n)", "n>=0"], nm: "Hₙ(x) = Σₖ (−1)ᵏ n!/(k!(n − 2k)!) (2x)^(n−2k)" }],
+    mjacobitheta: [
+      { sel: 1, p: ["j", "z", "q"], k: "expr", f: "2*nsum1", sum: { v: "k", lo: "0", hi: "Infinity", f: "(-1)^k*q^((k+1/2)^2)*sin((2*k+1)*z)" }, dom: ["q>0", "q<1"], nm: "θ₁(z, q) = 2Σₖ₌₀^∞ (−1)ᵏ q^((k+½)²) sin((2k+1)z)" },
+      { sel: 2, p: ["j", "z", "q"], k: "expr", f: "2*nsum1", sum: { v: "k", lo: "0", hi: "Infinity", f: "q^((k+1/2)^2)*cos((2*k+1)*z)" }, dom: ["q>0", "q<1"], nm: "θ₂(z, q) = 2Σₖ₌₀^∞ q^((k+½)²) cos((2k+1)z)" },
+      { sel: 3, p: ["j", "z", "q"], k: "expr", f: "1+2*nsum1", sum: { v: "k", lo: "1", hi: "Infinity", f: "q^(k^2)*cos(2*k*z)" }, dom: ["q>-1", "q<1"], nm: "θ₃(z, q) = 1 + 2Σₖ₌₁^∞ q^(k²) cos 2kz" },
+      { sel: 4, p: ["j", "z", "q"], k: "expr", f: "1+2*nsum1", sum: { v: "k", lo: "1", hi: "Infinity", f: "(-1)^k*q^(k^2)*cos(2*k*z)" }, dom: ["q>-1", "q<1"], nm: "θ₄(z, q) = 1 + 2Σₖ₌₁^∞ (−1)ᵏ q^(k²) cos 2kz" }],
+    // defined implicitly or as an inverse: the definition is stated (help, notes); check() proves from the defining property
+    mlambertw: [{ p: ["x"], k: "none", nm: "W(x) is the solution w ≥ −1 of w·e^w = x (x ≥ −1/e)" }],
+    merfinv: [{ p: ["x"], k: "none", nm: "erfinv(y) is the x with erf(x) = y (−1 < y < 1)" }],
+    mheaviside: [{ p: ["x"], k: "none", nm: "H(x) = 0 for x < 0, 1 for x > 0, ½ at 0" }],
+    mairyaip: [{ p: ["x"], k: "none", nm: "Ai′(x) = d/dx Ai(x)" }], mairybip: [{ p: ["x"], k: "none", nm: "Bi′(x) = d/dx Bi(x)" }],
+    msiegeltheta: [{ p: ["t"], k: "none", nm: "θ(t) = arg Γ(1/4 + it/2) − (t/2) ln π (continuous branch, θ(0) = 0)" }],
+    mhardyz: [{ p: ["t"], k: "none", nm: "Z(t) = e^(iθ(t)) ζ(1/2 + it)" }],
+    primepi: [{ p: ["x"], k: "sum", v: "k", lo: "2", hi: "floor(x)", f: "isprime(k)", dom: [], nm: "π(x) = Σ_{2 ≤ k ≤ x} [k prime]" }],
+    totient: [{ p: ["n"], k: "none", nm: "φ(n) = #{1 ≤ k ≤ n : gcd(k, n) = 1}" }]
+  };
+  // rewrite every call of a defined function in a check() side by its definition (each choice of form), as new sides
+  function specRewrite(side) {
+    var root; try { root = math.parse(side.s); } catch (e) { return []; }
+    var calls = [];
+    root.traverse(function (q) {
+      if (q.type !== "FunctionNode" || !q.fn) return;
+      var nm = q.fn.name, args = q.args;
+      if (nm === "ap" && args[0] && args[0].type === "SymbolNode" && SPECDEF[args[0].name] && SPECDEF[args[0].name][0].k !== "none") { calls.push({ node: q, nm: args[0].name, args: args.slice(1) }); return; }
+      if (SPECDEF[nm] && SPECDEF[nm][0].k !== "none") calls.push({ node: q, nm: nm, args: args });
+    });
+    if (!calls.length || calls.length > 3) return [];
+    var combos = [[]];
+    calls.forEach(function (c) { var n2 = []; combos.forEach(function (cb) { SPECDEF[c.nm].forEach(function (f, j) { n2.push(cb.concat([j])); }); }); combos = n2; });
+    var out = [];
+    combos.slice(0, 8).forEach(function (cb) {
+      var bank = (side.bank || []).slice(), conds = [], names = [], ok = true;
+      var repl = new Map();
+      calls.forEach(function (c, ci) {
+        var d = SPECDEF[c.nm][cb[ci]]; if (!ok) return;
+        if (d.p.length !== c.args.length) { ok = false; return; }
+        var astr = c.args.map(function (a) { return a.toString(); });
+        if (d.sel) { var sv = NaN; try { sv = Number(math.evaluate(astr[0])); } catch (e) { } if (sv !== d.sel) { ok = false; return; } }
+        var mp = {}; d.p.forEach(function (pn, k) { mp[pn] = "(" + astr[k] + ")"; });
+        var inst = function (str) { return DE.sub(str, mp); };
+        // the dummy variable: one that occurs in no argument
+        var used = {}; c.args.forEach(function (a) { a.traverse(function (z) { if (z.type === "SymbolNode") used[z.name] = 1; }); });
+        var mkSum = function (k, v0, lo, hi, f) { var v = v0; ["u", "w", "s", "r", "tau"].forEach(function (alt) { if (used[v]) v = alt; }); if (used[v]) return null;
+          var mv = {}; mv[v0] = v; var fi = DE.sub(inst(f), mv); bank.push(fi);
+          return (k === "int" ? "nint(" : "nsum(") + (bank.length - 1) + ",\"" + v + "\",(" + inst(lo) + "),(" + inst(hi) + "))"; };
+        var rs;
+        if (d.k === "int" || d.k === "sum") { var core = mkSum(d.k, d.v, d.lo, d.hi, d.f); if (!core) { ok = false; return; } rs = d.c ? "(" + d.c + ")*" + core : core; }
+        else if (d.sum) { var core2 = mkSum("sum", d.sum.v, d.sum.lo, d.sum.hi, d.sum.f); if (!core2) { ok = false; return; } rs = d.f.replace("nsum1", core2); }
+        else rs = inst(d.f);
+        repl.set(c.node, "(" + rs + ")");
+        (d.dom || []).forEach(function (cd) { var ci2 = inst(cd); if (conds.indexOf(ci2) < 0) conds.push(ci2); });
+        names.push(d.nm);
+      });
+      if (!ok) return;
+      var ns = root.transform(function (q) { return repl.has(q) ? math.parse(repl.get(q)) : q; }).toString();
+      out.push({ s: ns, bank: bank, conds: conds, names: names });
+    });
+    return out;
+  }
+  // a check() step proved from the definitions: each integral / sum on one side is matched with one on the other
+  // (same bounds, integrands equal after renaming the dummy variable, both proved by the kernel), the matched pairs are
+  // replaced by one symbol, and the rest is proved by the kernel
+  function defProve(L, R, kdefs) {
+    var hasNS = function (sd) { return /n(int|sum)\(/.test(sd.s); };
+    var cand = [];
+    var rl = specRewrite(L), rr = specRewrite(R);
+    if (!rl.length && !rr.length) return null;
+    var Ls = rl.length ? rl : [{ s: L.s, bank: L.bank || [], conds: [], names: [] }], Rs = rr.length ? rr : [{ s: R.s, bank: R.bank || [], conds: [], names: [] }];
+    var opt0 = { upToC: false, decTol: null, defs: kdefs, pts: [{}], okPt: [false], noQuick: false };
+    // aᵇ with a symbolic exponent is by definition exp(b·ln a) (principal branch): written so, the kernel compares exponents
+    // ln a is then an opaque atom (one symbol per base, the same on both sides): what is proved for every value of it holds
+    var lnAt = {}, lnN = 0;
+    var expForm = function (str) { try { return math.parse(str).transform(function (q) { if (q.type === "OperatorNode" && q.fn === "pow") { var b0 = q.args[0], hasS = false; q.args[1].traverse(function (z) { if (z.type === "SymbolNode" && !/^(pi|e)$/.test(z.name)) hasS = true; });
+      var bs = b0.toString().replace(/[()\s]/g, ""); if (hasS && bs !== "e") { if (!lnAt[bs]) lnAt[bs] = "Lnq" + (lnN++) + "__"; return math.parse("exp((" + q.args[1].toString() + ")*" + lnAt[bs] + ")"); } } return q; }).toString(); } catch (e) { return str; } };
+    var pv = function (a, b) { try { if (proveStep({ s: a, bank: [] }, { s: b, bank: [] }, opt0).status === "proved") return true; } catch (e) { }
+      try { var a2 = expForm(a), b2 = expForm(b); if (a2 !== a || b2 !== b) return proveStep({ s: a2, bank: [] }, { s: b2, bank: [] }, opt0).status === "proved"; } catch (e2) { } return false; };
+    var eqK = function (a, b) { if (a.replace(/\s/g, "") === b.replace(/\s/g, "")) return true; return pv(a, b); };
+    for (var i = 0; i < Ls.length; i++) for (var j = 0; j < Rs.length; j++) {
+      var A = Ls[i], B = Rs[j];
+      var atoms = [];
+      var collect = function (sd, tag) { try { math.parse(sd.s).traverse(function (q) { if (q.type === "FunctionNode" && q.fn && /^n(int|sum)$/.test(q.fn.name) && q.args.length === 4 && q.args[0].type === "ConstantNode") {
+        atoms.push({ tag: tag, node: q, str: q.toString(), k: q.fn.name, v: q.args[1].value, lo: q.args[2].toString(), hi: q.args[3].toString(), f: sd.bank[q.args[0].value] }); } }); } catch (e) { } };
+      collect(A, "L"); collect(B, "R");
+      if (atoms.some(function (a) { return typeof a.f !== "string" || /n(int|sum)\(/.test(a.f); })) continue;
+      // equivalence classes of atoms
+      var cls = [], okAll = true;
+      atoms.forEach(function (a) {
+        var hit = null;
+        cls.some(function (c) { var b = c[0]; if (b.k !== a.k || !eqK(a.lo, b.lo) || !eqK(a.hi, b.hi)) return false;
+          var mv1 = {}, mv2 = {}; mv1[a.v] = "dmyv__"; mv2[b.v] = "dmyv__";
+          if (eqK(DE.sub(a.f, mv1), DE.sub(b.f, mv2))) { hit = c; return true; } return false; });
+        if (hit) hit.push(a); else cls.push([a]); });
+      // every integral / sum must have its twin on the other side (so its convergence is the definition's)
+      if (!cls.every(function (c) { return c.some(function (a) { return a.tag === "L"; }) && c.some(function (a) { return a.tag === "R"; }); })) continue;
+      var sym = function (sd, tag) { return math.parse(sd.s).transform(function (q) { if (q.type === "FunctionNode" && q.fn && /^n(int|sum)$/.test(q.fn.name)) { var ci = -1, st = q.toString(); cls.forEach(function (c, k) { if (c.some(function (a) { return a.str === st && a.tag === tag; })) ci = k; }); if (ci >= 0) return new math.SymbolNode("Zq" + ci + "__"); } return q; }).toString(); };
+      var sa = sym(A, "L"), sb = sym(B, "R"), pf = null;
+      // the conditions: a constant one must hold (else that form isn't the definition here), and is then dropped
+      var cAll = A.conds.concat(B.conds.filter(function (c) { return A.conds.indexOf(c) < 0; })), cBad = false;
+      cAll = cAll.filter(function (c) { var hasV = false; try { math.parse(c).traverse(function (z) { if (z.type === "SymbolNode" && !/^(pi|e|round|floor)$/.test(z.name)) hasV = true; }); } catch (e) { return true; }
+        if (hasV) return true; var v0 = false; try { v0 = !!math.evaluate(c); } catch (e) { } if (!v0) cBad = true; return false; });
+      if (cBad) continue;
+      if (pv(sa, sb)) return { conds: cAll, names: A.names.concat(B.names), atoms: cls.length };
+      if (false) return { conds: A.conds.concat(B.conds.filter(function (c) { return A.conds.indexOf(c) < 0; })), names: A.names.concat(B.names), atoms: cls.length };
+    }
+    return null;
+  }
   function stepWhy(pf, caveat) {
     var W = [];
     if (pf.status === "proved" && pf.K) {
@@ -37229,7 +37358,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       o.c = math.compile(o.s);
       o.lat = lat;
       o.show = parts.orig ? parts.orig[parts.indexOf(lat)] : lat;
-      o.indef = /\\int(?!_)/.test(lat) || /(^|[^a-zA-Z\\])C([^a-zA-Z]|$)/.test(lat);
+      o.indef = /\\int(?!\s*(\\limits\s*)?_)/.test(lat) || /(^|[^a-zA-Z\\])C([^a-zA-Z]|$)/.test(lat);
       return o;
     });
     // letters to vary: everything used except functions, built-in constants and other rows' definitions that aren't sliders
@@ -37345,6 +37474,17 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var pf = ind ? ind.pf : proveStep({ s: sides[i].s, bank: sides[i].bank }, { s: sides[i + 1].s, bank: sides[i + 1].bank },
         { upToC: upToC, decTol: decTol, defs: kdefs, pts: bad ? [pts[bad.k]].concat(pts) : pts,
           okPt: (bad ? [true] : []).concat(pts.map(function (p0, k3) { return fin(A[k3]) && fin(B[k3]); })) });
+      // not proved as written: from the definitions of the special functions in it (Γ as Euler's integral, ζ as its series, …),
+      // valid where those definitions are; tested only there
+      var dp = null;
+      if (!ind && pf.status !== "proved" && !upToC && decTol === null) { try { dp = defProve(sides[i], sides[i + 1], kdefs); } catch (eDP) { dp = null; } }
+      if (dp) {
+        pf = { status: "proved", dp: dp }; bad = null; both = 0;
+        var inDom = function (p) { return dp.conds.every(function (c) { try { return !!math.evaluate(c, Object.assign({}, sc0, p)); } catch (e) { return false; } }); };
+        var dpts = []; pts.forEach(function (p, k9) { if (inDom(p)) dpts.push(k9); });
+        for (var tr = 0; tr < 400 && dpts.length < 8; tr++) { var pn = {}; free.forEach(function (v) { pn[v] = v === "C" ? 0 : intVars[v] ? 1 + (tr % 9) : (tr % 2 ? 1 : -1) * (0.05 + 6 * rnd()); }); if (inDom(pn)) { pts.push(pn); dpts.push(pts.length - 1); } }
+        dpts.forEach(function (k9) { var la = val(sides[i], pts[k9]), lb = val(sides[i + 1], pts[k9]); if (!fin(la) || !fin(lb)) return; both++; if (!sameV(la, lb, 1e-6)) bad = bad || { k: k9, a: la, b: lb }; });
+      }
       // proved, but the two sides were never both defined at a test value: possibly a vacuous identity (ln(−x) = ln x)
       // no sample point had both sides defined: try every sign pattern of the variables before giving up (√(xy) = √(−x)·√(−y)
       // needs x, y < 0 together)
@@ -37356,7 +37496,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           if (fin(la) && fin(lb) && !sideUndefAt(sides[i].s, pq) && !sideUndefAt(sides[i + 1].s, pq)) { both = 1; if (!sameV(la, lb, 1e-8)) bad = { k: 0, a: la, b: lb }; }
         }
       }
-      if (!ind && pf.status === "proved" && !both && free.filter(function (v) { return v !== "C"; }).length) { pf = { status: "numeric", why: "the two sides were never both defined at a test value, so the identity may hold only vacuously", K: pf.K }; }
+      if (!ind && !dp && pf.status === "proved" && !both && free.filter(function (v) { return v !== "C"; }).length) { pf = { status: "numeric", why: "the two sides were never both defined at a test value, so the identity may hold only vacuously", K: pf.K }; }
       if (ind) { bad = ind.bad ? { k: 0, a: NaN, b: NaN } : null; both = Math.max(both, 1); }
       var caveat = "", seenN = {}, vlist0 = free.filter(function (v) { return v !== "C"; });
       if (pf.status === "proved" && pf.K) {
@@ -37402,7 +37542,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       // probed at the sample points and at every sign pattern of the variables (±0.73, ±1.37, …), so a domain lost only
       // where several variables are negative together (ln(xy) → ln x + ln y) is found too
       var domPt = null;
-      if (pf.status === "proved" && !upToC && !ind && vlist.length) {
+      if (pf.status === "proved" && !upToC && !ind && !dp && vlist.length) {
         var probe = pts.slice();
         if (vlist.length <= 4) for (var msk = 0; msk < (1 << vlist.length); msk++) { var pp = {}; free.forEach(function (v, j) { pp[v] = pts[0][v]; }); vlist.forEach(function (v, j) { pp[v] = ((msk >> j) & 1 ? -1 : 1) * (0.73 + 0.64 * j); }); probe.push(pp); }
         for (var k5 = 0; k5 < probe.length && !domPt; k5++) {
@@ -37411,11 +37551,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         }
       }
       // not found by sampling: searched for exactly — a lost interval by interval arithmetic, a lost point by Sturm's theorem
-      if (!domPt && pf.status === "proved" && !upToC && !ind && vlist.length) { try { domPt = domainLoss(sides[i].s, sides[i + 1].s, vlist, sc0, pts[0], kdefs); } catch (eDL) { domPt = null; } }
+      if (!domPt && pf.status === "proved" && !upToC && !ind && !dp && vlist.length) { try { domPt = domainLoss(sides[i].s, sides[i + 1].s, vlist, sc0, pts[0], kdefs); } catch (eDL) { domPt = null; } }
       var dropDom = !!domPt;
       // the plain verdict: "true when x ≠ 0", "true for all real x"
       var tw = null;
-      if (pf.status === "proved" && !upToC && !ind && vlist.length && !pf.rounded) { try { tw = trueWhen(sides[i].s, sides[i + 1].s, vlist, sc0, pts[0], kdefs); } catch (eTW) { tw = null; } }
+      if (pf.status === "proved" && !upToC && !ind && !dp && vlist.length && !pf.rounded) { try { tw = trueWhen(sides[i].s, sides[i + 1].s, vlist, sc0, pts[0], kdefs); } catch (eTW) { tw = null; } }
       if (dropDom && tw && !tw.length) tw = null;   // a lost point but no condition written out: the long form below
       var wholeN = (caveat.match(/for whole numbers[^·]*/) || [""])[0].trim();
       var how;
@@ -37429,9 +37569,25 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       else if (!both) how = "couldn't be evaluated (undefined at every test value)";
       else how = "unverified: not proved (" + (pf.why || "outside what the prover handles") + ")" + (free.length ? "; the two sides only agree at " + both + " test values" + (upToC ? " up to a constant" : "") : "; the values agree numerically") + (oneSided ? " · one side is undefined at " + oneSided + " of them" : "");
       if (ind) how = String(ind.how).replace(/^proved \(sums in closed form, each by induction\) for /, "true for ").replace(/^proved by induction for /, "true for ");
+      var dpWhy = null;
+      if (dp) {
+        var cTx = dp.conds.map(function (c) {
+          // linear in one variable: solved for it (x + 1 > 0 → x > −1)
+          try { var m0 = /^(.*?)(>=|<=|!=|==|>|<)(.*)$/.exec(c.replace(/\s/g, "")); if (m0 && !/round/.test(c)) { var g = math.compile("(" + m0[1] + ")-(" + m0[3] + ")"), vs = [];
+            math.parse(c.replace(/(>=|<=|!=|==|>|<)/, "-")).traverse(function (z) { if (z.type === "SymbolNode" && !/^(pi|e)$/.test(z.name) && vs.indexOf(z.name) < 0) vs.push(z.name); });
+            if (vs.length === 1) { var ev = function (t) { var sc = {}; sc[vs[0]] = t; return Number(g.evaluate(sc)); }, b0 = ev(0), a0 = ev(1) - b0;
+              if (a0 !== 0 && Math.abs(ev(2.5) - (b0 + 2.5 * a0)) < 1e-12 * (1 + Math.abs(b0) + Math.abs(a0))) { var op = m0[2]; if (a0 < 0) op = { ">": "<", "<": ">", ">=": "<=", "<=": ">=" }[op] || op;
+                var rt = -b0 / a0, rs = (DE.ratStr(rt) || fmtNum(rt, 10)).replace(/^\((.*)\)$/, "$1").replace(/^-\((.*)\)$/, "-$1"); return vs[0] + " " + ({ ">=": "≥", "<=": "≤", "!=": "≠", "==": "=" }[op] || op) + " " + String(rs).replace(/^-/, "−"); } } } } catch (eL) { }
+          return c.replace(/\s/g, "").replace(/^\(+/, "").replace(/\)+(?=[<>=!])/, "").replace(/(>=|<=|!=|==|>|<)\(+/, "$1").replace(/\)+$/, "").replace(/>=/g, " ≥ ").replace(/<=/g, " ≤ ").replace(/!=/g, " ≠ ").replace(/([^≥≤≠ ])([<>])/g, "$1 $2 ").replace(/\*/g, "·");
+        }).map(function (c) { return c.replace(/\(([^()]*)\)/g, "$1").replace(/>=/g, " ≥ ").replace(/<=/g, " ≤ ").replace(/!=/g, " ≠ ").replace(/==round\(([^()]*)\)/, " ∈ ℤ").replace(/([^ ≥≤≠])([<>])/g, "$1 $2 ").replace(/\*/g, "·"); });
+        how = bad ? how : "true" + (cTx.length ? " for " + cTx.join(", ") : "") + " · by definition";
+        dpWhy = ["From the definition" + (dp.names.length > 1 ? "s" : "") + ": " + dp.names.join("; ") + ".",
+          "Each integral or sum on one side was matched with one on the other: the same bounds, and integrands that the kernel reduces to the same expression after renaming the variable of integration; what is left was reduced to 0 exactly.",
+          cTx.length ? "Valid where the definition" + (dp.names.length > 1 ? "s hold" : " holds") + " (" + cTx.join(", ") + "); outside that the integral or series diverges, so the statement says nothing there. Tested numerically only there." : "Tested numerically as well."];
+      }
       // a single check(a = b) that holds under a condition is a true statement with that condition: ✓, not ⚠
       var oneCheck = sides.length === 2 && dropDom && tw && tw.length;
-      steps.push({ cond: tw, i: i, ok: ok, how: how, st: dropDom && !oneCheck ? "domain" : pf.status, why: ind ? ind.why : stepWhy(pf, caveat) });
+      steps.push({ cond: tw, i: i, ok: ok, how: how, st: dropDom && !oneCheck ? "domain" : pf.status, why: ind ? ind.why : dpWhy || stepWhy(pf, caveat) });
     }
     var lk = "L" + (Math.random() * 1e9 | 0);
     var nPro = steps.filter(function (st) { return st.st === "proved"; }).length;
@@ -43690,6 +43846,17 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       { t: "Quadratic formula", d: "x = (\u2212b \u00B1 \u221A(b\u00B2\u22124ac)) / 2a \u2014 add sliders a, b, c; \u00B1 shows both roots", w: "\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a}" }
     ]}
   ];
+  // every special function's entry states its definition (the one check() proves from)
+  (function () {
+    var key = { "\u03B6": "zeta", "\u0393": "Gamma", erf: "erf", erfc: "merfc", erfi: "erfi", Beta: "mbeta", digamma: "mdigamma", lambertw: "mlambertw", sinc: "msinc", heaviside: "mheaviside",
+      besselj: "besselj", bessely: "bessely", besseli: "besseli", besselk: "besselk", Ai: "mairyai", Bi: "mairybi", airyaiprime: "mairyaip", airybiprime: "mairybip", erfinv: "merfinv",
+      legendre: "mlegendre", chebyshev: "mchebyshev", hermite: "mhermite", ellipticK: "mellipticK", ellipticE: "mellipticE", siegeltheta: "msiegeltheta", jacobitheta: "mjacobitheta",
+      hardyz: "mhardyz", primepi: "primepi", totient: "totient" };
+    var extra = { dirac: "δ is the distribution with ∫ δ(x) f(x) dx = f(0) for continuous f" };
+    LIB.forEach(function (cg) { (cg.items || []).forEach(function (it) {
+      var d = SPECDEF[key[it.t]], tx = d ? d.map(function (f) { return f.nm; }).join("; ") : extra[it.t];
+      if (tx && it.d.indexOf("Definition:") < 0) it.d += " \u2014 Definition: " + tx; }); });
+  })();
 
   function buildLib() {
     var body = document.getElementById("libBody");
