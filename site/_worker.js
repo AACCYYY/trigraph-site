@@ -1,5 +1,5 @@
 // The website's small server part: video streaming and the /buy link.
-const SHOP = '';      // the Payhip product link
+const SHOP = 'https://payhip.com/b/qXlny';      // the Payhip product link
 const SUPPORT = '';   // a separate tip link; empty means use the shop
 
 export default {
