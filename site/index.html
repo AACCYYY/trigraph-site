@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Sill: your day, in your MacBook’s notch</title>
+<meta name="description" content="Sill turns the notch on your MacBook into a place to see what’s due, start working and keep your files handy. Coming soon for Mac.">
+<meta property="og:title" content="Sill: your day, in your notch"><meta property="og:description" content="Deadlines, music, a focus timer and a file shelf, all in your MacBook’s notch. Coming soon."><meta property="og:type" content="website"><meta property="og:url" content="https://getsill.pages.dev/"><meta property="og:image" content="https://getsill.pages.dev/share.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap">
+<style>
+@font-face{font-family:Unbounded;src:url(unbounded.woff2);font-weight:200 900;font-display:swap}
+:root{color-scheme:light;--ink:#14131f;--sky:linear-gradient(165deg,#a8c3ee,#d5bcd6 52%,#f3b99d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0d0f14;color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Unbounded,Inter,sans-serif;font-weight:560;letter-spacing:-.035em;line-height:1.1;margin:0;text-wrap:balance}
+h2{font-size:clamp(26px,4vw,40px)}p{margin:0}
+.in{max-width:1120px;margin:auto;padding-inline:max(5vw,18px)}
+.btn{display:inline-flex;align-items:center;min-height:54px;padding:12px 28px;border-radius:40px;background:#000;color:#fff;font:500 16px/1.2 Unbounded,Inter,sans-serif;letter-spacing:-.02em;text-decoration:none;transition:transform .25s cubic-bezier(.2,.9,.3,1)}
+.btn:hover{transform:scale(1.03)}.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}.btn:not([href]){opacity:.72;transform:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.hero{background:var(--sky);overflow:hidden}
+.notch{position:relative;width:200px;height:40px;margin:auto;background:#000;color:#fff;border-radius:0 0 16px 16px;display:flex;align-items:center;justify-content:center;gap:9px;font:560 15px Unbounded,sans-serif}
+.notch::before,.notch::after{content:"";position:absolute;top:0;width:9px;height:9px}
+.notch::before{left:-9px;background:radial-gradient(circle at 0 100%,transparent 9px,#000 9.5px)}
+.notch::after{right:-9px;background:radial-gradient(circle at 100% 100%,transparent 9px,#000 9.5px)}
+.notch img{width:22px;height:22px}
+.hero .in{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(28px,6vw,80px);align-items:center;padding-block:clamp(30px,5vw,60px) clamp(40px,6vw,76px)}
+h1{font-size:clamp(34px,5.4vw,52px)}
+.lead{font-size:19px;margin:20px 0 28px;max-width:33em}
+.small{font-size:14.5px;margin-top:14px}
+figure{margin:0;justify-self:center;width:min(100%,340px)}
+video{display:block;width:100%;aspect-ratio:9/16;border-radius:30px;background:#0d0f14;box-shadow:0 26px 60px rgba(40,24,60,.38)}
+figcaption{font-size:13.5px;text-align:center;margin-top:12px}
+@media(max-width:640px){.hero .in{grid-template-columns:minmax(0,1fr)}figure{width:min(82%,320px)}}
+</style>
+<header class="hero"><div class="notch"><img src="icon.png" alt="">Sill</div>
+<div class="in"><div>
+<h1>Your day, in your notch.</h1>
+<p class="lead">Sill turns the notch on your MacBook into a place to see what’s due, start working and keep your files handy.</p>
+<a class="btn" href="https://tally.so/r/RWRKQ4" target="_blank" rel="noopener">Tell me when it’s out</a>
+<p class="small">Coming soon for Mac. $8 once, with a free trial.</p>
+</div>
+<figure><video id="film" src="sill.mp4" poster="poster.jpg" muted autoplay loop playsinline controls preload="metadata" aria-label="A 24 second animation of Sill in use"></video><figcaption>Turn the sound on. Animation based on the real app.</figcaption></figure>
+</div></header>
+
+<style>
+.does{color:#f3f1f7;padding-block:clamp(44px,7vw,88px)}
+.rows{display:grid;margin-top:clamp(24px,4vw,44px);gap:clamp(30px,4.5vw,48px)}
+.row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(18px,4vw,56px);align-items:center}
+.row h3{font:560 21px/1.25 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 8px}.row p{color:#c4c1cf}
+.scr{height:128px;border-radius:20px;background:var(--sky);overflow:hidden;display:flex;justify-content:center;align-items:flex-start}
+.hud{background:#000;color:#fff;border-radius:0 0 17px 17px;width:min(90%,390px);height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-size:14px;font-weight:600;line-height:1.25}
+.hud div{text-align:right}.hud small{display:block;font-size:13px;font-weight:500;color:#aaa7b5}.hud svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.art{width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,#e8a06a,#a8435f 60%,#4b2458)}
+.num{font-variant-numeric:tabular-nums;font-size:18px}
+@media(max-width:640px){.row{grid-template-columns:minmax(0,1fr)}.scr{height:108px}}
+</style>
+<main><section class="does"><div class="in"><h2>Four things, always one glance away</h2>
+<div class="rows">
+<div class="row"><div class="scr"><div class="hud"><svg viewBox="0 0 24 24" style="color:#c08af0"><path d="M22 10 12 5 2 10l10 5 10-5zM6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg><div>History essay<small>Due in 30 min.</small></div></div></div><div><h3>What’s due</h3><p>Deadlines from your Mac’s Calendar pop up before they’re due, so you don’t have to go looking.</p></div></div>
+<div class="row"><div class="scr"><div class="hud"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><div class="num">24:57</div></div></div><div><h3>A focus timer</h3><p>Start a session from the notch. The time left stays there while you work, and out of your way.</p></div></div>
+<div class="row"><div class="scr"><div class="hud"><span class="art"></span><div>Slow Morning<small>Juno Hale</small></div></div></div><div><h3>Your music</h3><p>See what’s playing in Spotify or Apple Music, then pause or skip without switching windows.</p></div></div>
+<div class="row"><div class="scr"><div class="hud"><svg viewBox="0 0 24 24"><path d="M14 2H6v20h12V6zM14 2v4h4M9 12h6M9 16h6"/></svg><div>Notes.pdf<small>Kept for later</small></div></div></div><div><h3>A shelf for files</h3><p>Drop a file on the notch, go wherever you need to be, then drag it back out.</p></div></div>
+</div><p class="small" style="color:#a5a2b1;margin-top:30px">Names and times shown are examples.</p></div></section>
+
+<style>
+.end{background:var(--sky);padding-block:clamp(44px,7vw,84px)}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px clamp(20px,4vw,52px);margin:0 0 clamp(40px,6vw,70px)}
+dt{font:560 18px/1.3 Unbounded,sans-serif;letter-spacing:-.03em;margin-bottom:6px}dd{margin:0}
+@media(max-width:640px){dl{grid-template-columns:minmax(0,1fr)}}
+.end h2{margin-bottom:22px}footer{color:#a5a2b1;font-size:14px;padding-block:24px}
+</style>
+<section class="end"><div class="in">
+<dl><div><dt>$8, paid once</dt><dd>That’s the planned price. No subscription, and you can try it free first.</dd></div>
+<div><dt>For MacBooks with a notch</dt><dd>When you’re not using it, Sill looks exactly like the notch you already have.</dd></div>
+<div><dt>Your calendar stays put</dt><dd>Sill reads your deadlines on your Mac. They aren’t uploaded anywhere.</dd></div></dl>
+<h2>Want it when it’s ready?</h2>
+<a class="btn" href="https://tally.so/r/RWRKQ4" target="_blank" rel="noopener">Tell me when it’s out</a>
+<p class="small">One email when Sill launches. That’s all.</p>
+</div></section></main>
+<footer><div class="in">Sill is an independent app, not made or endorsed by Apple or Spotify.</div></footer>
+<script>
+{
+  const v = document.getElementById('film');
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) { v.autoplay = false; v.pause(); }
+}
+</script></body></html>
