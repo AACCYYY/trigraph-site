@@ -1,0 +1,17 @@
+// Safari and iOS only play video from servers that answer byte-range requests.
+export default {
+  async fetch(request, env) {
+    const res = await env.ASSETS.fetch(new Request(request.url, { method: 'GET' }));
+    if (!res.ok) return res;
+    const h = new Headers({ 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=3600' });
+    if (res.headers.get('etag')) h.set('etag', res.headers.get('etag'));
+    const buf = await res.arrayBuffer(), size = buf.byteLength, head = request.method === 'HEAD';
+    const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '');
+    if (!m || (!m[1] && !m[2])) { h.set('content-length', size); return new Response(head ? null : buf, { headers: h }); }
+    const start = m[1] ? +m[1] : Math.max(0, size - +m[2]);
+    const end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+    if (start >= size || start > end) { h.set('content-range', `bytes */${size}`); return new Response(null, { status: 416, headers: h }); }
+    h.set('content-range', `bytes ${start}-${end}/${size}`); h.set('content-length', end - start + 1);
+    return new Response(head ? null : buf.slice(start, end + 1), { status: 206, headers: h });
+  }
+};
