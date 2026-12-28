@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.8</span>
     </div>
   </header>
 
@@ -17157,7 +17157,7 @@ function texCompact(tex) {
       if (PK.deg(f.n) < 1 && PK.deg(f.d) < 1) return null;
       return { kind: kind, u: u, f: f };
     }
-    return { integrate: integrate, toString: toString, parseF: parseF, PK: PK, PQ: PQ, hermiteQ: hermiteQ, mkD: mkD, r1s: r1s };
+    return { PF: PF, integrate: integrate, toString: toString, parseF: parseF, PK: PK, PQ: PQ, hermiteQ: hermiteQ, mkD: mkD, r1s: r1s };
   })();
   // ---- special-function antiderivatives once Risch has said "not elementary" ----
   // (i) t = ln x: f = Σ aᵢ(x)·tⁱ (i ≥ 0, aᵢ with rational poles), or Σ cₖxᵏ·t^(−m) — termwise by parts, with
@@ -17329,6 +17329,251 @@ function texCompact(tex) {
         return specialExp(kind, u, f, x);
       } catch (e) { return null; }
     };
+  })();
+
+  var SMTW = (function () {
+    var C = typeof SMC !== "undefined" ? SMC : require("./core.js");
+    var K = typeof SMK !== "undefined" ? SMK : require("./kov.js");
+    var RI = typeof SMRI !== "undefined" ? SMRI : require("./risch.js");
+    var Q = C.Q, q0 = C.q0, q1 = C.q1, R0 = C.R0, R1 = C.R1;
+    var PFgen = RI.PF;
+    // ---- level 0: ℚ(x) ----
+    var F0 = { lvl: 0, zero: R0, one: R1, z: C.r1z, add: C.r1add, sub: C.r1sub, neg: C.r1neg, mul: C.r1mul, div: C.r1div,
+      int: function (i) { return C.r1q(Q(BigInt(i))); }, D: K.deriv, cval: function (e) { return C.r1const(e); },
+      str: function (e, x) { return RI.r1s(e, x); }, eq: C.r1eq };
+    // ---- K(t) over a field F: elements {n, d} (polynomials over F, d monic) ----
+    function ext(F, kind, eta, Tstr) {   // log: Dt = η; exp: Dt = η·t
+      var P = PFgen(F), self = { lvl: F.lvl + 1, base: F, P: P, kind: kind, eta: eta, T: Tstr };
+      var norm = function (n, d) { n = P.t(n); d = P.t(d); if (!d.length) throw new Error("div0"); if (!n.length) return { n: [], d: [F.one] };
+        var g = P.gcd(n, d); if (P.deg(g) > 0) { n = P.dm(n, g).q; d = P.dm(d, g).q; } var l = P.lc(d), il = F.div(F.one, l); return { n: P.scale(n, il), d: P.scale(d, il) }; };
+      self.mk = norm;
+      self.zero = { n: [], d: [F.one] }; self.one = { n: [F.one], d: [F.one] };
+      self.z = function (e) { return !P.t(e.n).length; };
+      self.add = function (a, b) { return norm(P.add(P.mul(a.n, b.d), P.mul(b.n, a.d)), P.mul(a.d, b.d)); };
+      self.sub = function (a, b) { return norm(P.sub(P.mul(a.n, b.d), P.mul(b.n, a.d)), P.mul(a.d, b.d)); };
+      self.neg = function (a) { return { n: P.neg(a.n), d: a.d }; };
+      self.mul = function (a, b) { return norm(P.mul(a.n, b.n), P.mul(a.d, b.d)); };
+      self.div = function (a, b) { if (self.z(b)) throw new Error("div0"); return norm(P.mul(a.n, b.d), P.mul(a.d, b.n)); };
+      self.int = function (i) { return { n: i ? [F.int(i)] : [], d: [F.one] }; };
+      self.lift = function (a) { return F.z(a) ? self.zero : { n: [a], d: [F.one] }; };
+      self.gen = { n: [F.zero, F.one], d: [F.one] };
+      // D on F[t]
+      self.Dp = function (p) { var out = [];
+        for (var i = 0; i < p.length; i++) { out[i] = F.add(out[i] || F.zero, F.D(p[i]));
+          if (i > 0) { var term = F.mul(p[i], F.mul(eta, F.int(i))); if (kind === "log") out[i - 1] = F.add(out[i - 1] || F.zero, term); else out[i] = F.add(out[i], term); } }
+        for (var k = 0; k < out.length; k++) if (!out[k]) out[k] = F.zero; return P.t(out); };
+      self.D = function (e) { return norm(P.sub(P.mul(self.Dp(e.n), e.d), P.mul(e.n, self.Dp(e.d))), P.mul(e.d, e.d)); };
+      self.cval = function (e) { if (P.deg(e.n) > 0 || P.deg(e.d) > 0) return null; if (!P.t(e.n).length) return q0; return F.cval(F.div(e.n[0], e.d[0])); };
+      var ps = function (p, x) { var s = []; for (var i = p.length - 1; i >= 0; i--) { if (F.z(p[i])) continue; s.push("(" + F.str(p[i], x) + ")" + (i ? "*(" + Tstr + ")" + (i > 1 ? "^" + i : "") : "")); } return s.length ? s.join("+") : "0"; };
+      self.pstr = ps;
+      self.str = function (e, x) { return "(" + ps(e.n, x) + ")/(" + ps(e.d, x) + ")"; };
+      self.eq = function (a, b) { return self.z(self.sub(a, b)); };
+      return self;
+    }
+    // lift an element of level i to level j > i
+    function liftTo(tower, e, i, j) { for (var k = i; k < j; k++) e = tower[k + 1].lift(e); return e; }
+
+    // ---- generic Hermite reduction over K(t) = Fd.P (base F = Fd.base) with derivation Dp: A/Dn = D(Σg) + h ----
+    function hermite(Fd, A, Dn) {
+      var F = Fd.base, P = Fd.P, D = Fd.Dp, Vs = P.sqf(Dn), lcD = P.lc(Dn); A = P.scale(A, F.div(F.one, lcD));
+      var gs = [], hs = [], rest = A, restD = P.monic(Dn);
+      for (var i = 0; i < Vs.length; i++) { if (P.deg(Vs[i]) < 1) continue;
+        var Pi = [F.one]; for (var k = 0; k <= i; k++) Pi = P.mul(Pi, Vs[i]);
+        var other = P.dm(restD, Pi).q, xg = P.xgcd(other, Pi), Ai = P.dm(P.mul(rest, xg.s), Pi).r, Bn = P.dm(P.sub(rest, P.mul(Ai, other)), Pi).q;
+        var V = Vs[i], j = i + 1, num = Ai, DV = D(V), xv = P.xgcd(DV, V);
+        if (P.deg(xv.g) > 0) return null;   // V not normal (a special polynomial): not handled here
+        while (j > 1) { var B = P.dm(P.scale(P.mul(num, xv.s), F.div(F.int(-1), F.int(j - 1))), V).r;
+          var Cc = P.dm(P.add(num, P.scale(P.mul(B, DV), F.int(j - 1))), V).q;
+          var Vp = [F.one]; for (var k2 = 0; k2 < j - 1; k2++) Vp = P.mul(Vp, V); gs.push(Fd.mk(B, Vp)); num = P.sub(Cc, D(B)); j--; }
+        if (P.t(num).length) hs.push({ n: num, d: V }); rest = Bn; restD = other; }
+      return { g: gs, h: hs };
+    }
+    // ---- level 0: ∫ a dx, a ∈ ℚ(x): b + Σ c·ln v (rational residues) + an "irrational-residue" remainder ----
+    function integ0(a) {
+      var hq = RI.hermiteQ(a), out = { b: hq.r, logs: [], rest: C.R0, elem: true };
+      if (C.r1z(hq.h)) return out;
+      var Bn = C.p1t(hq.h.n), E = C.p1t(hq.h.d), dE = RI.PQ.dt(E), N = C.p1deg(E), zs = [], vs = [];
+      for (var j = 0; j <= N; j++) { var z = Q(BigInt(j)); zs.push(z); vs.push(RI.PQ.res(E, RI.PQ.sub(Bn, RI.PQ.scale(dE, z)))); }
+      var S = []; for (var j2 = 0; j2 <= N; j2++) { var basis = [q1], den = q1; for (var l = 0; l <= N; l++) if (l !== j2) { basis = RI.PQ.mul(basis, [C.qneg(zs[l]), q1]); den = C.qmul(den, C.qsub(zs[j2], zs[l])); }
+        S = RI.PQ.add(S, RI.PQ.scale(basis, C.qdiv(vs[j2], den))); }
+      var rr = C.p1ratRoots(C.p1t(S)), rem = hq.h, seen = {};
+      rr.roots.forEach(function (c) { var k = C.qstr(c); if (seen[k] || C.qz(c)) return; seen[k] = 1; var v = RI.PQ.gcd(E, RI.PQ.sub(Bn, RI.PQ.scale(dE, c))); if (C.p1deg(v) < 1) return;
+        out.logs.push({ c: c, v: C.r1(v, [q1]) }); rem = C.r1sub(rem, C.r1mul(C.r1q(c), C.r1(RI.PQ.dt(v), v))); });
+      out.rest = rem;   // simple poles with irrational residues (arctan / algebraic logs): integrated at the end
+      return out;
+    }
+    // ---- level n ≥ 1 ----
+    // result: { elem: true, b: element of level n, logs: [{c, v (level n), lv: n}], rests: [R1] } | { elem: false, why } | null
+    function integ(tower, n, f) {
+      if (n === 0) { var r0 = integ0(f); return { elem: true, b: r0.b, logs: r0.logs.map(function (L) { return { c: L.c, v: L.v, lv: 0 }; }), rests: C.r1z(r0.rest) ? [] : [r0.rest], irr0: !C.r1z(r0.rest) }; }
+      var Fd = tower[n], F = Fd.base, P = Fd.P;
+      if (Fd.kind === "exp") {   // bottom exponential: the one-monomial algorithm
+        var rs = RI.integrate("exp", Fd.u, f); if (!rs) return null; if (!rs.elem) return { elem: false, why: rs.why };
+        if (rs.logs.some(function (L) { return L.quad; })) return null;
+        var b = Fd.zero; rs.g.forEach(function (g) { b = Fd.add(b, Fd.mk(g.n, g.d)); });
+        rs.poly.forEach(function (p) { var tk = p.k >= 0 ? (function () { var q = []; for (var i = 0; i < p.k; i++) q.push(F.zero); q.push(F.one); return Fd.mk(q, [F.one]); })() : (function () { var q = []; for (var i = 0; i < -p.k; i++) q.push(F.zero); q.push(F.one); return Fd.mk([F.one], q); })(); b = Fd.add(b, Fd.mul(Fd.lift(p.b), tk)); });
+        var out = { elem: true, b: b, logs: rs.logs.map(function (L) { return { c: L.c, v: Fd.mk(L.v, [F.one]), lv: n }; }), rests: [] };
+        if (!C.r1z(rs.rest)) { var r0b = integ(tower, 0, rs.rest); out.b = Fd.add(out.b, Fd.lift(r0b.b)); r0b.logs.forEach(function (L) { out.logs.push(L); }); out.rests = r0b.rests; out.irr0 = r0b.irr0; }
+        return out;
+      }
+      // logarithmic monomial t = ln u, Dt = η ∈ F
+      var Nn = P.t(f.n), Dn = P.t(f.d), qr = P.dm(Nn, Dn), poly = qr.q, R = qr.r;
+      var res = { elem: true, b: Fd.zero, logs: [], rests: [] };
+      if (P.t(R).length && P.deg(Dn) > 0) {
+        var H = hermite(Fd, R, Dn); if (!H) return null;
+        H.g.forEach(function (g) { res.b = Fd.add(res.b, g); });
+        if (H.h.length) {
+          var hn = [], hd = [F.one]; H.h.forEach(function (q) { hn = P.add(P.mul(hn, q.d), P.mul(q.n, hd)); hd = P.mul(hd, q.d); });
+          var l = P.lc(hd), a = P.scale(hn, F.div(F.one, l)), d = P.monic(hd), Dd = Fd.Dp(d), N = P.deg(d);
+          // Rothstein–Trager: R(z) = res_t(d, a − z·Dd) ∈ F[z], by evaluation and interpolation; constant monic coefficients ⟺ elementary
+          var zs = [], vs = []; for (var j = 0; j <= N; j++) { zs.push(Q(BigInt(j))); vs.push(P.res(d, P.sub(a, P.scale(Dd, F.int(j))))); }
+          var PZ = PFgen(F), Rz = [];
+          for (var j2 = 0; j2 <= N; j2++) { var basis = [q1], den = q1; for (var l2 = 0; l2 <= N; l2++) if (l2 !== j2) { basis = RI.PQ.mul(basis, [C.qneg(zs[l2]), q1]); den = C.qmul(den, C.qsub(zs[j2], zs[l2])); }
+            var term = basis.map(function (c) { return F.mul(vs[j2], F.div(F.int(1), F.int(1))); }).map(function (v0, k0) { return F.mul(vs[j2], fq(F, C.qdiv(basis[k0], den))); }); Rz = PZ.add(Rz, term); }
+          Rz = PZ.t(Rz); if (!Rz.length) return null;
+          var lz = PZ.lc(Rz), Sz = Rz.map(function (c) { return F.cval(F.div(c, lz)); });
+          if (Sz.some(function (c) { return c === null; })) return { elem: false, why: "at the level of " + Fd.T + ", after Hermite reduction the Rothstein–Trager resultant has roots that are not constants (Rothstein–Trager theorem)" };
+          var rr = C.p1ratRoots(C.p1t(Sz)); if (C.p1deg(rr.rest) > 0) return null;   // irrational residues at a level ≥ 1: not written here
+          var sumD = Fd.zero, seen = {};
+          rr.roots.forEach(function (c) { var k = C.qstr(c); if (seen[k] || C.qz(c)) return; seen[k] = 1;
+            var v = P.gcd(d, P.sub(a, P.scale(Dd, fq(F, c)))); if (P.deg(v) < 1) return; var ve = Fd.mk(v, [F.one]);
+            res.logs.push({ c: c, v: ve, lv: n }); sumD = Fd.add(sumD, Fd.mul(Fd.lift(fq(F, c)), Fd.div(Fd.D(ve), ve))); });
+          var diff = Fd.sub(Fd.mk(a, d), sumD);   // a polynomial in t (0 in the primitive case, by the theorem)
+          if (P.deg(diff.d) > 0) return null; poly = P.add(poly, P.scale(diff.n, F.div(F.one, diff.d[0])));
+        } }
+      // polynomial part, top-down: ∫ a_m tᵐ needs ∫ a_m = b + c·ln u (b one level down, c constant): limited integration
+      var Pp = P.t(poly), guard = 0, eta = Fd.eta;
+      while (P.deg(Pp) >= 1 && guard++ < 30) {
+        var M = P.deg(Pp), am = Pp[M], ra = integ(tower, n - 1, am);
+        if (!ra) return null;
+        if (!ra.elem) return { elem: false, why: ra.why };
+        if (ra.rests.length || ra.irr0) return { elem: false, why: "∫ of the coefficient of (" + Fd.T + ")^" + M + " needs an arctangent or an algebraic logarithm, not just c·" + Fd.T + " (limited integration fails)" };
+        // the logs of ∫a_m: each must be a combination of the tower's logs below this level (→ b) or of this one (→ c·t);
+        // a log of anything else is a new logarithm with a non-constant coefficient: not elementary (Liouville)
+        var cc = q0, bm = ra.b, failL = false;
+        ra.logs.forEach(function (L) { if (failL) return;
+          if (L.lv === 0 && tower.basis) {   // v ∈ ℚ(x): over the gcd-free basis (a constant factor gives a constant log, dropped)
+            var nn = C.p1t(L.v.n), dd = C.p1t(L.v.d), es = tower.basis.map(function (bb) { var e = 0; [[nn, 1], [dd, -1]].forEach(function (pr) { var cur = pr[0]; while (C.p1deg(cur) >= C.p1deg(bb.p)) { var dm = C.p1dm(cur, bb.p); if (C.p1t(dm.r).length) break; cur = dm.q; e += pr[1]; } if (pr[1] > 0) nn = cur; else dd = cur; }); return e; });
+            if (C.p1deg(nn) > 0 || C.p1deg(dd) > 0) { failL = true; return; }
+            tower.basis.forEach(function (bb, k) { var e = es[k]; if (!e) return; var cf = C.qmul(L.c, Q(BigInt(e)));
+              if (bb.lv < n) bm = F.add(bm, F.mul(fq(F, cf), liftTo(tower, tower[bb.lv].gen, bb.lv, n - 1)));
+              else if (bb.lv === n) cc = C.qadd(cc, cf); else failL = true; });
+            return; }
+          var vL = liftTo(tower, L.v, L.lv, n - 1), e2 = F.cval(F.div(F.div(F.D(vL), vL), eta)); if (e2 === null) { failL = true; return; } cc = C.qadd(cc, C.qmul(L.c, e2)); });
+        if (failL) return { elem: false, why: "∫ of the coefficient of (" + Fd.T + ")^" + M + " has a logarithm other than " + Fd.T + " and the logs below it (limited integration fails), so by Liouville's theorem ∫f is not elementary" };
+        var ct = C.qdiv(cc, Q(BigInt(M + 1)));
+        var Tm = []; for (var z = 0; z <= M + 1; z++) Tm.push(F.zero); Tm[M + 1] = fq(F, ct); Tm[M] = F.add(Tm[M], bm);
+        res.b = Fd.add(res.b, Fd.mk(Tm, [F.one]));
+        Pp = P.sub(Pp, Fd.Dp(P.t(Tm))); }
+      if (P.deg(Pp) >= 1) return null;
+      if (Pp.length && !F.z(Pp[0])) { var r00 = integ(tower, n - 1, Pp[0]); if (!r00) return null; if (!r00.elem) return { elem: false, why: r00.why };
+        res.b = Fd.add(res.b, Fd.lift(r00.b)); r00.logs.forEach(function (L) { res.logs.push(L); }); res.rests = res.rests.concat(r00.rests); }
+      return res;
+    }
+    function fq(F, c) { if (F.lvl === 0) return C.r1q(c); return F.lift(fq(F.base, c)); }
+
+    // a readable polynomial / rational function (for the names of the monomials)
+    function pp(P, x) { var o = []; for (var i = P.length - 1; i >= 0; i--) { var c = P[i]; if (C.qz(c)) continue; var cs = C.qstr(c), neg = cs[0] === "-", ac = neg ? cs.slice(1) : cs, mono = i ? x + (i > 1 ? "^" + i : "") : "";
+        var t = mono ? (ac === "1" ? mono : (ac.indexOf("/") >= 0 ? "(" + ac + ")" : ac) + "*" + mono) : ac; o.push((neg ? "-" : (o.length ? "+" : "")) + t); } return o.length ? o.join("") : "0"; }
+    function pr(R, x) { var n = C.p1t(R.n), d = C.p1t(R.d), l = C.p1lc(d); n = C.p1scale(n, C.qinv(l)); d = C.p1scale(d, C.qinv(l)); return C.p1deg(d) === 0 ? pp(n, x) : "(" + pp(n, x) + ")/(" + pp(d, x) + ")"; }
+    // ---- parsing an integrand into a tower ----
+    function build(str, x) {
+      var M = typeof math !== "undefined" ? math : require("mathjs");
+      var root; try { root = M.parse(str); } catch (e) { return null; }
+      var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
+      var hasX = function (n) { var h = false; n.traverse(function (z) { if (z.type === "SymbolNode" && z.name === x) h = true; }); return h; };
+      root = root.transform(function (q) { if (q.type === "FunctionNode" && q.fn && (q.fn.name === "apw" || q.fn.name === "ap") && q.args.length >= 2) { var h0 = strip(q.args[0]);
+          if (h0.type === "SymbolNode" && h0.name === x) return q.fn.name === "apw" && q.args.length === 3 ? new M.OperatorNode("*", "multiply", [h0, new M.OperatorNode("^", "pow", [new M.ParenthesisNode(q.args[1]), q.args[2]])]) : q.args.length === 2 ? new M.OperatorNode("*", "multiply", [h0, q.args[1]]) : q; } return q; });
+      root = root.transform(function (q) { if (q.type === "OperatorNode" && q.fn === "pow") { var b0 = strip(q.args[0]); if (b0.type === "SymbolNode" && b0.name === "e") return new M.FunctionNode("exp", [q.args[1]]); }
+        if (q.type === "FunctionNode" && q.fn && q.fn.name === "log" && q.args.length === 1) { var a0 = strip(q.args[0]); if (a0.type === "FunctionNode" && a0.fn && a0.fn.name === "abs") return new M.FunctionNode("log", [a0.args[0]]); }
+        return q; });
+      // rational functions of x (no monomials) → R1
+      var rat = function (n) { n = strip(n);
+        if (n.type === "ConstantNode") { var v = Number(n.value); if (!isFinite(v)) return null; try { return C.r1q(C.qOfNum(v)); } catch (e) { return null; } }
+        if (n.type === "SymbolNode") return n.name === x ? C.RN : null;
+        if (n.type === "OperatorNode") { var A = rat(n.args[0]), B = n.args.length > 1 ? rat(n.args[1]) : null; if (!A || (n.args.length > 1 && !B)) return null;
+          switch (n.fn) { case "add": return C.r1add(A, B); case "subtract": return C.r1sub(A, B); case "multiply": return C.r1mul(A, B); case "divide": return C.r1z(B) ? null : C.r1div(A, B);
+            case "unaryMinus": return C.r1neg(A); case "unaryPlus": return A;
+            case "pow": { var e = strip(n.args[1]), k = e.type === "ConstantNode" ? Number(e.value) : e.type === "OperatorNode" && e.fn === "unaryMinus" && strip(e.args[0]).type === "ConstantNode" ? -Number(strip(e.args[0]).value) : NaN;
+              if (!Number.isInteger(k) || Math.abs(k) > 40) return null; var r = C.R1; for (var i = 0; i < Math.abs(k); i++) r = C.r1mul(r, A); return k >= 0 ? r : C.r1inv(r); } } }
+        return null; };
+      var logs = [], exps = [], nested = [];
+      root.traverse(function (q) { if (q.type === "FunctionNode" && q.fn && q.args.length === 1 && hasX(q.args[0])) {
+        if (q.fn.name === "log") { var a0 = strip(q.args[0]); if (a0.type === "FunctionNode" && a0.fn && a0.fn.name === "log") nested.push(q); else logs.push(q); }
+        else if (q.fn.name === "exp") exps.push(q); } });
+      if (!logs.length && !nested.length) return null;   // no logarithm: the one-monomial algorithm covers it
+      // exps: one u₀ (rational multiples)
+      var u0 = null, expK = new Map();
+      if (exps.length) { var ea = exps.map(function (q) { return rat(q.args[0]); }); if (ea.some(function (a) { return !a; })) return null; u0 = ea[0];
+        var ks = ea.map(function (a) { return C.r1const(C.r1div(a, u0)); }); if (ks.some(function (k) { return !k; })) return null;
+        var L = 1n; ks.forEach(function (k) { var g = C.gB(L, k[1]); L = L / g * k[1]; }); u0 = C.r1mul(u0, C.r1q(Q(1n, L))); exps.forEach(function (q, i) { expK.set(q, Number(ks[i][0] * (L / ks[i][1]))); }); }
+      // logs of rational functions: a gcd-free basis of the factors (squarefree, primitive), each its own monomial
+      var la = logs.map(function (q) { return rat(q.args[0]); }); if (la.some(function (a) { return !a || C.r1z(a); })) return null;
+      var basis = [];   // monic polynomials, pairwise coprime
+      var addB = function (p) { p = C.p1monic(C.p1t(p)); if (C.p1deg(p) < 1) return; var todo = [p];
+        while (todo.length) { var c = todo.pop(); if (C.p1deg(c) < 1) continue; var hit = false;
+          for (var i = 0; i < basis.length; i++) { var g = C.p1gcd(basis[i], c); if (C.p1deg(g) > 0) { var b0 = basis[i]; basis.splice(i, 1); todo.push(g, C.p1dm(b0, g).q, C.p1dm(c, g).q); hit = true; break; } }
+          if (!hit) basis.push(c); } };
+      la.forEach(function (a) { addB(a.n); addB(a.d); });
+      basis = basis.filter(function (b) { return C.p1deg(b) > 0; });
+      if (!basis.length) return null;
+      var expo = function (p, b) { var e = 0, cur = C.p1t(p); while (C.p1deg(cur) >= C.p1deg(b)) { var dm = C.p1dm(cur, b); if (C.p1t(dm.r).length) break; cur = dm.q; e++; } return { e: e, rest: cur }; };
+      var logRep = la.map(function (a) { var es = [], nn = a.n, dd = a.d; basis.forEach(function (b) { var x1 = expo(nn, b), x2 = expo(dd, b); es.push(x1.e - x2.e); nn = x1.rest; dd = x2.rest; });
+        var cst = C.qdiv(C.p1lc(C.p1t(nn)), C.p1lc(C.p1t(dd))); if (C.p1deg(nn) > 0 || C.p1deg(dd) > 0) return null; if (!C.qeq(cst, q1) && !C.qeq(cst, C.qneg(q1))) return null; return es; });
+      if (logRep.some(function (r) { return !r; })) return null;
+      // nested: ln(ln v) with the inner ln one basis log
+      var nestedU = null;
+      if (nested.length) { var inner = nested.map(function (q) { var a1 = strip(q.args[0]), r = rat(a1.args[0]); return r; }); if (inner.some(function (r) { return !r; })) return null;
+        var reps = inner.map(function (r) { var es = [], nn = r.n, dd = r.d; basis.forEach(function (b) { var x1 = expo(nn, b), x2 = expo(dd, b); es.push(x1.e - x2.e); nn = x1.rest; dd = x2.rest; }); return C.p1deg(nn) > 0 || C.p1deg(dd) > 0 ? null : es; });
+        if (reps.some(function (r) { return !r; }) || !reps.every(function (r) { return r.join() === reps[0].join(); })) return null;
+        var nz = reps[0].filter(function (e) { return e; }); if (nz.length !== 1 || nz[0] !== 1) return null; nestedU = reps[0].indexOf(1); }
+      // the tower
+      var tower = [F0], strOfLevel = [];
+      var M2 = typeof math !== "undefined" ? math : require("mathjs");
+      if (u0) { var eT = "exp(" + pr(u0, x) + ")", Fe = ext(F0, "exp", K.deriv(u0), eT); Fe.u = u0; tower.push(Fe); }
+      var logLevel = [];
+      basis.forEach(function (b) { var Fp = tower[tower.length - 1], ub = C.r1(b, [q1]), eta0 = C.r1div(K.deriv(ub), ub), eta = liftTo(tower, eta0, 0, tower.length - 1);
+        var Fl = ext(Fp, "log", eta, "log(" + pr(ub, x) + ")"); Fl.u = ub; tower.push(Fl); logLevel.push(tower.length - 1); });
+      tower.basis = basis.map(function (b, i) { return { p: b, lv: logLevel[i] }; });
+      if (nestedU !== null) { var lvI = logLevel[nestedU], top = tower.length - 1, uN = liftTo(tower, tower[lvI].gen, lvI, top);
+        var etaN = tower[top].div(tower[top].D(uN), uN), Fn = ext(tower[top], "log", etaN, "log(" + tower[lvI].T + ")"); tower.push(Fn); }
+      var TOP = tower.length - 1;
+      // convert the expression to an element of the top field
+      var genAt = function (lv) { return liftTo(tower, tower[lv].gen, lv, TOP); };
+      var Ftop = tower[TOP];
+      var conv = function (n) { n = strip(n);
+        if (n.type === "FunctionNode" && n.fn && n.args.length === 1) {
+          if (expK.has(n)) { var k = expK.get(n), lv = 1, g = genAt(lv), r = Ftop.one; for (var i = 0; i < Math.abs(k); i++) r = Ftop.mul(r, g); return k >= 0 ? r : Ftop.div(Ftop.one, r); }
+          var li = logs.indexOf(n); if (li >= 0) { var s = Ftop.zero; logRep[li].forEach(function (e, bi) { if (e) s = Ftop.add(s, Ftop.mul(liftTo(tower, F0.int(e), 0, TOP), genAt(logLevel[bi]))); }); return s; }
+          if (nested.indexOf(n) >= 0) return genAt(TOP);
+          return null; }
+        if (n.type === "ConstantNode" || n.type === "SymbolNode") { var r0 = rat(n); return r0 ? liftTo(tower, r0, 0, TOP) : null; }
+        if (n.type === "OperatorNode") { var A = conv(n.args[0]), B = n.args.length > 1 ? conv(n.args[1]) : null; if (!A || (n.args.length > 1 && !B)) return null;
+          switch (n.fn) { case "add": return Ftop.add(A, B); case "subtract": return Ftop.sub(A, B); case "multiply": return Ftop.mul(A, B); case "divide": return Ftop.z(B) ? null : Ftop.div(A, B);
+            case "unaryMinus": return Ftop.neg(A); case "unaryPlus": return A;
+            case "pow": { var e = strip(n.args[1]), k2 = e.type === "ConstantNode" ? Number(e.value) : e.type === "OperatorNode" && e.fn === "unaryMinus" && strip(e.args[0]).type === "ConstantNode" ? -Number(strip(e.args[0]).value) : NaN;
+              if (!Number.isInteger(k2) || Math.abs(k2) > 30) return null; var r2 = Ftop.one; for (var i2 = 0; i2 < Math.abs(k2); i2++) r2 = Ftop.mul(r2, A); return k2 >= 0 ? r2 : Ftop.div(Ftop.one, r2); } } }
+        return null; };
+      var f; try { f = conv(root); } catch (e) { f = null; } if (!f) return null;
+      return { tower: tower, f: f, top: TOP };
+    }
+    function integrateStr(str, x) {
+      var B = build(str, x); if (!B) return null;
+      if (B.top < 2) return null;   // one monomial: the one-level algorithm
+      var r; try { r = integ(B.tower, B.top, B.f); } catch (e) { return null; }
+      if (!r) return null; if (!r.elem) return r;
+      var T = B.tower[B.top], parts = ["(" + T.str(r.b, x) + ")"];
+      r.logs.forEach(function (L) { var Fl = B.tower[L.lv]; parts.push("(" + C.qstr(L.c) + ")*log(abs(" + Fl.str(L.v, x) + "))"); });
+      return { elem: true, F: parts.join("+"), rests: r.rests.map(function (R) { return RI.r1s(R, x); }) };
+    }
+    // by parts on the top logarithm t: f = a·t + b with ∫a elementary ⇒ ∫f = A·t + ∫(b − A·t′), the rest one level lower
+    function byParts(str, x) {
+      var B = build(str, x); if (!B || B.top < 1) return null; var T = B.tower[B.top]; if (T.kind !== "log") return null;
+      var f = B.f, P = T.P, F = T.base; if (P.deg(f.d) > 0 || P.deg(f.n) !== 1) return null;
+      var dI = F.div(F.one, f.d[0]), a = F.mul(f.n[1], dI), b = F.mul(f.n[0] || F.zero, dI);
+      return { a: F.str(a, x), b: F.str(b, x), T: T.T, eta: F.str(T.eta, x) };
+    }
+    return { integrateStr: integrateStr, build: build, integ: integ, byParts: byParts };
   })();
 
 
@@ -42025,25 +42270,48 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           var rz = null;
           if (!ast && body && !(lv && (lv.elem || lv.nonelem))) {
             try { var pR = SMRI.parseF(body, mI[2]); if (pR) rz = SMRI.integrate(pR.kind, pR.u, pR.f); } catch (eRz) { rz = null; }
+            // several monomials (one exponential below logarithms): Risch's algorithm over the tower
+            if (!pR && !rz) { try { var twR = SMTW.integrateStr(body, mI[2]); if (twR) rz = twR.elem ? { elem: true, tower: twR } : { elem: false, why: twR.why, tower: true }; } catch (eTw) { rz = null; } }
             if (rz && rz.elem) {
-              try { var sR = SMRI.toString(rz, mI[2]), Ftot = sR.F;
+              try { var sR = rz.tower ? { F: rz.tower.F, rest: null } : SMRI.toString(rz, mI[2]), Ftot = sR.F;
                 if (sR.rest) { var Fr = casAntideriv(sR.rest, mI[2]); if (!Fr) throw new Error("rest"); Ftot = "(" + Ftot + ")+(" + Fr + ")"; }
+                if (rz.tower) rz.tower.rests.forEach(function (rs0) { var Fr2 = casAntideriv(rs0, mI[2]); if (!Fr2) throw new Error("rest"); Ftot = "(" + Ftot + ")+(" + Fr2 + ")"; });
                 var KR = makeProofKernel(math, {}), sFR = { s: floorFree(Ftot), bank: [] }, sBR = { s: body, bank: [] }, envR = { defs: {} };
                 KR.prepare([sFR, sBR], envR);
                 var provedR = false; try { provedR = KR.isZero(KR.fSub(KR.deriv(KR.buildSide(sFR, envR), mI[2]), KR.buildSide(sBR, envR))); } catch (eKR) { provedR = false; }
                 var FnR = math.parse(Ftot).transform(function (q) { if (q.type === "FunctionNode" && q.fn && (q.fn.name === "log" || q.fn.name === "ln") && q.args.length === 1) { var u0 = q.args[0]; while (u0.type === "ParenthesisNode") u0 = u0.content; if (u0.type === "FunctionNode" && u0.fn && u0.fn.name === "abs") return new math.FunctionNode("log", [u0.args[0]]); } return q; }).toString();
                 var FsR = FnR; try { FsR = math.simplify(FnR).toString(); casSimp(casParse(FsR)); } catch (eSR) { FsR = FnR; }
-                ast = casSimp(casParse(FsR)); ctx.kernelChecked = provedR; ctx.risch = true;
+                ast = casSimp(casParse(FsR)); ctx.kernelChecked = provedR; ctx.risch = true; ctx.rischTower = !!rz.tower;
               } catch (eRs) { ast = null; }
             }
           }
           // not elementary (Risch or Liouville): the closed form in Li, Ei, erf/erfi when one of the fallbacks writes it
           var pR2 = null; if (!ast && body && ((rz && !rz.elem) || (lv && lv.nonelem && lv.kind !== "risch"))) { try { pR2 = SMRI.parseF(body, mI[2]); } catch (eP2) { pR2 = null; } }
-          if (pR2) {
-            var whyS = rz && !rz.elem ? "Risch's algorithm: " + (/limited integration/.test(rz.why) ? "limited integration fails" : /Rothstein/.test(rz.why) ? "the Rothstein–Trager residues are not constant" : "the Risch equation has no rational solution") : "Liouville's theorem";
+          // over a tower: by parts on the top logarithm, ∫(a·t + b) = A·t + ∫(b − A·t′) with A = ∫a elementary, the rest one monomial lower
+          var twBP = null;
+          if (!pR2 && !ast && body && rz && !rz.elem && rz.tower) { try {
+            var bp = SMTW.byParts(body, mI[2]);
+            if (bp) { var elemI = function (s0) { var t0 = null; try { t0 = SMTW.integrateStr(s0, mI[2]); } catch (e0) { t0 = null; }
+                  if (t0 && t0.elem) { var F0 = t0.F; t0.rests.forEach(function (r0) { var Fr0 = casAntideriv(r0, mI[2]); if (!Fr0) throw new Error("rest"); F0 += "+(" + Fr0 + ")"; }); return F0; }
+                  if (t0) return null;
+                  var p0 = SMRI.parseF(s0, mI[2]); if (p0) { var i0 = SMRI.integrate(p0.kind, p0.u, p0.f); if (!i0 || !i0.elem) return null; var s1 = SMRI.toString(i0, mI[2]), F1 = s1.F; if (s1.rest) { var Fr1 = casAntideriv(s1.rest, mI[2]); if (!Fr1) return null; F1 += "+(" + Fr1 + ")"; } return F1; }
+                  return casAntideriv(s0, mI[2]); };
+              var Aa = elemI(math.simplify(bp.a).toString());
+              if (Aa) { var remS = math.simplify("(" + bp.b + ")-(" + Aa + ")*(" + bp.eta + ")").toString(), pR3 = SMRI.parseF(remS, mI[2]);
+                if (pR3) { var Fr3 = SMRI.special(pR3.kind, pR3.u, pR3.f, mI[2]); if (Fr3) twBP = "(" + Aa + ")*(" + bp.T + ")+(" + Fr3 + ")"; } } }
+          } catch (eBP) { twBP = null; } }
+          if (pR2 || twBP) {
+            var whyS = rz && !rz.elem ? "Risch's algorithm" + (rz.tower ? " over the tower" : "") + ": " + (/limited integration/.test(rz.why) ? "limited integration fails" : /Rothstein/.test(rz.why) ? "the Rothstein–Trager residues are not constant" : "the Risch equation has no rational solution") : "Liouville's theorem";
             {
-              try { var Fsp = SMRI.special(pR2.kind, pR2.u, pR2.f, mI[2]);
+              try { var Fsp = pR2 ? SMRI.special(pR2.kind, pR2.u, pR2.f, mI[2]) : twBP;
                 if (Fsp) { Fsp = Fsp.replace(/INTRAT\(([^()]*(?:\([^()]*(?:\([^()]*\))*[^()]*\))*[^()]*)\)/g, function (m0, r0) { var Fr0 = casAntideriv(r0, mI[2]); if (!Fr0) throw new Error("rat"); return "(" + Fr0 + ")"; });
+                  // ln|u| → ln u where f itself has ln u (f is real only where u > 0, so the two agree on f's domain)
+                  try { var lk = function (q) { return q.toString().replace(/[\s()]/g, ""); }, bodyLogs = {};
+                    var bodyArgs = []; math.parse(body).traverse(function (q) { if (q.type === "FunctionNode" && q.fn && (q.fn.name === "log" || q.fn.name === "ln") && q.args.length === 1) { bodyLogs[lk(q.args[0])] = true; bodyArgs.push(q.args[0]); } });
+                    // the same argument written differently (1 − x/(−1) for x + 1): equal at seven points
+                    var sameAs = function (w) { var hit = null; bodyArgs.some(function (u3) { try { var cw = w.compile(), cu = u3.compile(), ok = true; [0.37, 0.61, 0.93, 1.41, 2.17, 3.3, 5.9].forEach(function (x3) { var sc3 = {}; sc3[mI[2]] = x3; var a3 = cw.evaluate(sc3), b3 = cu.evaluate(sc3); if (!(typeof a3 === "number" && typeof b3 === "number" && Math.abs(a3 - b3) <= 1e-12 * (1 + Math.abs(b3)))) ok = false; }); if (ok) { hit = u3; return true; } } catch (e3) { } return false; }); return hit; };
+                    Fsp = math.parse(Fsp).transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "log" && q.args.length === 1) { var u2 = q.args[0]; while (u2.type === "ParenthesisNode") u2 = u2.content;
+                      if (u2.type === "FunctionNode" && u2.fn && u2.fn.name === "abs") { if (bodyLogs[lk(u2.args[0])]) return new math.FunctionNode("log", [u2.args[0]]); var sa = sameAs(u2.args[0]); if (sa) return new math.FunctionNode("log", [sa]); } } return q; }).toString(); } catch (eAb) { }
                   // F′ = f: numerically at sample points, and exactly by the kernel when it can (special-function values opaque)
                   var scS = makeScope(mode), cF = math.compile(Fsp), cB = math.compile(body), agS = 0, bdS = 0;
                   [0.31, 0.57, 0.83, 1.29, 1.71, 2.43, 3.7].forEach(function (x0) { var h = 1e-5 * (1 + x0), ev = function (xx) { var o = Object.assign({}, scS); o[mI[2]] = xx; var r = cF.evaluate(o); return typeof r === "number" ? r : r && typeof r.re === "number" ? r.re : NaN; };
@@ -42064,6 +42332,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                     try { var pn = math.parse(Fsp).transform(function (q) { if (q.type === "FunctionNode" && q.fn && /^(exp|sqrt|log)$/.test(q.fn.name)) { var hv = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === mI[2]) hv = true; }); if (!hv) { prot.push(q.toString()); return new math.SymbolNode("Kq" + (prot.length - 1) + "__"); } } return q; });
                       FspS = math.simplify(pn).toString(); prot.forEach(function (ps0, k0) { FspS = FspS.split("Kq" + k0 + "__").join("(" + ps0 + ")"); }); } catch (eMS) { FspS = Fsp; }
                     [FspS, Fsp].some(function (cand) { try { var l0 = DE.lat(DE.simp(cand)); if (l0 && !/undefined|NaN/.test(l0)) { latS = l0; return true; } } catch (e) { } try { var l1 = DE.lat(cand); if (l1 && !/undefined|NaN/.test(l1)) { latS = l1; return true; } } catch (e2) { } return false; });
+                    // e^{u} for exp(u); li x for Ei(ln x) (equal for x > 0)
+                    if (latS) latS = latS.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; }).replace(/\\operatorname\{Ei\}\\left\(\s*\\ln\\left\(([^\\]*?)\\right\)\s*\\right\)/g, function (m0, u0) { return "\\operatorname{li}\\left(" + u0 + "\\right)"; });
                     if (latS) latS = latS.replace(/\+\s*-/g, "-").replace(/-\s*-/g, "+").replace(/(^|[+\-(=]\s*)1 (?=\\)/g, "$1");
                     if (latS) { row.odeLatex = "=" + latS + "+C"; row.odeText = null; row.odeNumFallback = false;
                       row.odeNote = "not elementary (" + whyS + ") — in closed form with " + (/mpolylog/.test(Fsp) ? "polylogarithms Liₛ (by parts down to ∫lnⁿx/(x − β) = Σ ±n!/(n−j)!·ln^{n−j}x·Li_{j+1}(x/β))" : /mei/.test(Fsp) ? "the exponential integral Ei (by parts down to ∫xᵏ/ln x = Ei((k+1)ln x) or ∫e^{cx}/(x − β) = e^{cβ}Ei(c(x − β)))" : "erf/erfi (completing the square)") + (provS ? " · F′ = f proved" : " · F′ = f checked at " + agS + " points");
@@ -42088,7 +42358,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                       (provT ? " · F′ = f proved" : " · F′ = f checked at " + agT + " points"); return; } } } } catch (eTg) { }
           }
           if (!ast && body && !(lv && (lv.elem || lv.nonelem))) {
-            if (rz && !rz.elem) lv = { nonelem: true, F: {}, kind: "risch", why: (function () { var uS = SMRI.r1s(pR.u, mI[2]); try { uS = DE.simp(uS); } catch (e) { } var uP = uS.replace(/\*/g, "·");
+            if (rz && !rz.elem && rz.tower) lv = { nonelem: true, F: {}, kind: "risch", why: "no elementary antiderivative — proved by Risch's algorithm over the tower of its logarithms and exponential: " + rz.why };
+            else if (rz && !rz.elem) lv = { nonelem: true, F: {}, kind: "risch", why: (function () { var uS = SMRI.r1s(pR.u, mI[2]); try { uS = DE.simp(uS); } catch (e) { } var uP = uS.replace(/\*/g, "·");
               return "no elementary antiderivative — proved by the Risch algorithm with u = " + uP + ": " + rz.why.replace(/ln u\b/g, "ln(" + uP + ")").replace(/e\^\((\d+·)?u\)/g, function (m0, k) { return "e^(" + (k || "") + uP + ")"; }).replace(/u′/g, "(" + uP + ")′"); })() };
           }
           if (lv && lv.elem && lv.F) { try { ast = casSimp(casParse(math.simplify(lv.F).toString())); ctx.viaLiouville = true; } catch (eLF) { ast = null; } }
@@ -42215,7 +42486,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       // and it doesn't turn to noise past a singularity, where ∫₀ˣ f diverges
       if (agree >= 2) { var F0 = NaN; try { F0 = Fv(0); } catch (eF0) { F0 = NaN; } row.exactAnti = { ast: ast, v: mB[2], base: isFinite(F0) ? F0 : 0 }; }
       row.odeLatex = "=" + lat + "+C";
-      row.odeNote = (note ? note : "exact") + " antiderivative" + (ctx.viaLiouville ? " (from Liouville's equation R′ + g′R = f)" : "") + (ctx.risch ? " (Risch's algorithm: Hermite reduction, Rothstein–Trager residues, the polynomial part)" : "") + (ctx.kernelChecked ? " \u00B7 F′ = f proved" : "") + (agree ? " \u00B7 checked \u2713" : "");
+      row.odeNote = (note ? note : "exact") + " antiderivative" + (ctx.viaLiouville ? " (from Liouville's equation R′ + g′R = f)" : "") + (ctx.risch ? " (Risch's algorithm" + (ctx.rischTower ? " over the tower of its logarithms and exponential" : "") + ": Hermite reduction, Rothstein–Trager residues, the polynomial part by limited integration)" : "") + (ctx.kernelChecked ? " \u00B7 F′ = f proved" : "") + (agree ? " \u00B7 checked \u2713" : "");
       return;
     }
     [0.37, 1.13, -0.71, 2.29, -1.61].forEach(function (x0) {
