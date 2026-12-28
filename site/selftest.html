@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.4</span>
     </div>
   </header>
 
@@ -17584,6 +17584,15 @@ function texCompact(tex) {
         else o.push((o.length ? "+" : "") + "\\left(" + (C.qz(re) ? "" : (re[0] < 0n ? "-" : "") + qt(re)) + (im[0] < 0n ? "-" : (C.qz(re) ? "" : "+")) + (qt(im) === "1" ? "" : qt(im)) + "i\\right)" + mon); }
       return o.join("") || "0"; }
     function rsEval(id, xv) { var E = RS[id]; if (!E) return NaN; var M = typeof math !== "undefined" ? math : require("mathjs");
+      if (E.kind === "atan") {   // arg(A + iB) continued along x: arctan(B/A) without its jumps
+        if (!E.cA) { E.cA = M.compile(E.As); E.cB = M.compile(E.Bs); E.cache = []; }
+        var ang = function (xx) { var sc = {}; sc[E.x] = xx; var a1 = E.cA.evaluate(sc), b1 = E.cB.evaluate(sc); return typeof a1 === "number" && typeof b1 === "number" && isFinite(a1) && isFinite(b1) && (a1 || b1) ? Math.atan2(b1, a1) : null; };
+        var bst = null; E.cache.forEach(function (c) { if (!bst || Math.abs(c.x - xv) < Math.abs(bst.x - xv)) bst = c; });
+        var val = null; if (bst && bst.x === xv) val = bst.v;
+        else if (bst) { var dx = xv - bst.x, N = Math.min(4000, Math.max(8, Math.ceil(Math.abs(dx) / (0.004 * (1 + Math.abs(xv)))))), pv = bst.v, ok = true;
+          for (var st = 1; st <= N; st++) { var g = ang(bst.x + dx * st / N); if (g === null) { ok = false; break; } var d = g - pv; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); pv += d; } if (ok) val = pv; }
+        if (val === null) { val = ang(xv); if (val === null) return NaN; }
+        if (E.cache.length < 4000) E.cache.push({ x: xv, v: val }); return val; }
       if (!E.roots) { var n = E.R.length - 1, cf = E.R.map(function (c) { return Array.isArray(c[0]) ? M.complex(C.qnum(c[0]), C.qnum(c[1])) : C.qnum(c); }), rs = []; for (var i = 0; i < n; i++) { var ang = 2 * Math.PI * i / n + 0.4; rs.push(M.complex(0.9 * Math.cos(ang), 0.9 * Math.sin(ang))); }
         var ev = function (z) { var r = M.complex(0, 0); for (var k = n; k >= 0; k--) r = M.add(M.multiply(r, z), cf[k]); return r; };
         for (var it = 0; it < 800; it++) { var mx = 0; for (var i2 = 0; i2 < n; i2++) { var den = M.complex(1, 0); for (var j = 0; j < n; j++) if (j !== i2) den = M.multiply(den, M.subtract(rs[i2], rs[j]));
@@ -18053,14 +18062,15 @@ function texCompact(tex) {
               var FlQ = tw2[L.lv], pos = L.Dl[0] > 0n, m = pos ? L.Dl : C.qneg(L.Dl), sq = "sqrt(" + C.qstr(m) + ")", Ae = FlQ.mk(L.A, [FlQ.base.one]), Be = FlQ.mk(L.B, [FlQ.base.one]), ra = reIm(L.lv, Ae), rb = reIm(L.lv, Be);
               [1, -1].forEach(function (sg) { var S = sg > 0 ? "+" : "-", re = pos ? ra[0] + S + sq + "*" + rb[0] : ra[0] + (sg > 0 ? "-" : "+") + sq + "*" + rb[1], im = pos ? ra[1] + S + sq + "*" + rb[1] : ra[1] + S + sq + "*" + rb[0];
                 var c0s = "(" + C.qstr(L.c0) + (pos ? S + sq + "/2" : "") + ")";
-                pr2.push(c0s + "*(1/2)*log((" + re + ")^2+(" + im + ")^2)");
-                if (!pos) pr2.push("(" + (sg > 0 ? "-" : "") + sq + "/2)*atan((" + im + ")/(" + re + "))"); });
+                if (pos || !C.qz(L.c0)) pr2.push(c0s + "*(1/2)*log((" + re + ")^2+(" + im + ")^2)");
+                if (!pos) { var idQ = RS.length; RS.push({ kind: "atan", Bs: im, As: re, x: x }); pr2.push("(" + (sg > 0 ? "-" : "") + sq + "/2)*rsl(" + idQ + "," + x + ")"); } });
               continue; } var Fl = tw2[L.lv], c = L.c, sv = sigma(tw2, L.lv, L.v), nrm = Fl.mul(L.v, sv);
             if (C.qz(c[1])) { pr2.push("(" + C.qstr(C.qdiv(c[0], Q(2n))) + ")*log(abs(" + realStr(tw2, L.lv, nrm, x) + "))"); continue; }
             // Re(c·ln v) = Re c·ln|v| − Im c·arg v, each log on its own (the conjugate residue's log is a different v in general)
             var Ar = Fl.mul(Fl.add(L.v, sv), fq(Fl, Q(1n, 2n))), Br = Fl.mul(Fl.sub(L.v, sv), fc(Fl, [q0, Q(-1n, 2n)]));
             if (!C.qz(c[0])) pr2.push("(" + C.qstr(C.qdiv(c[0], Q(2n))) + ")*log(abs(" + realStr(tw2, L.lv, nrm, x) + "))");
-            pr2.push("(" + C.qstr(C.qneg(c[1])) + ")*atan((" + realStr(tw2, L.lv, Br, x) + ")/(" + realStr(tw2, L.lv, Ar, x) + "))"); }
+            var idA = RS.length; RS.push({ kind: "atan", Bs: realStr(tw2, L.lv, Br, x), As: realStr(tw2, L.lv, Ar, x), x: x });
+            pr2.push("(" + C.qstr(C.qneg(c[1])) + ")*rsl(" + idA + "," + x + ")"); }
           return { elem: true, cert: true, F: pr2.join("+"), rests: [] }; } catch (eRe) { return null; } }
       r.logs.forEach(function (L) { var Fl = B.tower[L.lv];
         if (L.rootsum) { parts.push(rsTerm(L, Fl, x)); return; }
@@ -42889,7 +42899,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 var rsIds = [], FtS = FtR.replace(/rsl\((\d+),[^)]*\)/g, function (m0, id) { rsIds.push(+id); return "QrsZ" + String.fromCharCode(97 + rsIds.length - 1); });
                 var latR = null; try { latR = DE.lat(DE.simp(FtS)); } catch (eL1) { try { latR = DE.lat(FtS); } catch (eL2) { latR = null; } }
                 if (latR && !/undefined|NaN/.test(latR)) {
-                  rsIds.forEach(function (id, k0) { var E = SMTW.RS[id], Rl = [], n = E.Rtex ? -1 : E.R.length - 1; if (E.Rtex) Rl.push(E.Rtex);
+                  rsIds.forEach(function (id, k0) { var E = SMTW.RS[id];
+                    if (E.kind === "atan") { var la = "\\arctan"; try { la = "\\arctan\\left(" + DE.lat(DE.simp("(" + E.Bs + ")/(" + E.As + ")")) + "\\right)"; } catch (eAt) { }
+                      latR = latR.split("QrsZ" + String.fromCharCode(97 + k0)).join(la); return; }
+                    var Rl = [], n = E.Rtex ? -1 : E.R.length - 1; if (E.Rtex) Rl.push(E.Rtex);
                     for (var i = n; i >= 0; i--) { var c = E.R[i]; if (c[0] === 0n) continue; var cs = c[1] === 1n ? String(c[0] < 0n ? -c[0] : c[0]) : "\\frac{" + (c[0] < 0n ? -c[0] : c[0]) + "}{" + c[1] + "}", one = cs === "1" && i > 0;
                       Rl.push((c[0] < 0n ? "-" : (Rl.length ? "+" : "")) + (one ? "" : cs) + (i ? "\\alpha" + (i > 1 ? "^{" + i + "}" : "") : "")); }
                     var vl = "v"; try { vl = DE.lat(DE.simp(E.vStr)).replace(/\\?\balpha\b/g, "\\alpha"); } catch (eV) { try { vl = DE.lat(E.vStr).replace(/\\?\balpha\b/g, "\\alpha"); } catch (eV2) { } }
@@ -42897,7 +42910,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                   latR = latR.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; });
                   latR = latR.replace(/e\^\{([^{}]*)\}\^\{/g, "\\left(e^{$1}\\right)^{");
                   row.odeLatex = "=" + latR + "+C"; row.odeText = null; row.odeNumFallback = false;
-                  row.odeNote = "exact antiderivative (Risch's algorithm" + (rz.tower ? " over the tower of its logarithms and exponentials" : "") + "; the residues are the roots α of an irreducible polynomial of degree ≥ 3 over ℚ, so the logarithmic part is a sum over them (Rothstein–Trager); ln|·| for a complex α means Re(α·ln v), continued along x so it has no jumps) · " + (rz.tower.cert ? "F′ = f proved: an exact identity in the tower, with Σα·Dv/v computed as a trace over ℚ(α) (power sums of the roots); also checked at " + agR + " points" : "F′ = f checked at " + agR + " points");
+                  row.odeNote = "exact antiderivative (Risch's algorithm" + (rz.tower ? " over the tower of its logarithms, exponentials and trigonometric functions" : "") + (/\\sum/.test(latR) ? "; residues that are roots α of a polynomial irreducible over the constants give a sum over them (Rothstein–Trager), ln|·| for a complex α meaning Re(α·ln v)" : "") + "; arctangents and complex logarithms continued along x, so the antiderivative has no jumps) · " + (rz.tower.cert ? "F′ = f proved: an exact identity in the tower, with Σα·Dv/v computed as a trace over ℚ(α) (power sums of the roots); also checked at " + agR + " points" : "F′ = f checked at " + agR + " points");
                   return; } } } catch (eRS) { }
           }
           // not elementary (Risch or Liouville): the closed form in Li, Ei, erf/erfi when one of the fallbacks writes it
