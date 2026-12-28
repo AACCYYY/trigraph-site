@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.3</span>
     </div>
   </header>
 
@@ -37450,7 +37450,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         if (A === v + "^2" && upto.dup2) { changed = true; return math.parse("(2*mpolylog(2," + v + ")+2*mpolylog(2,-" + v + "))"); } } return q; }).toString(); }
     return str;
   }
-  function logSplit(str, v) {
+  function logSplit(str, v, lo, hi) {
+    if (lo === undefined) { lo = 0; hi = 1; }
     try { return math.parse(str).transform(function (q) {
       if (!(q.type === "FunctionNode" && q.fn && q.fn.name === "log" && q.args.length === 1)) return q;
       var P = q.args[0].toString(), r; try { r = math.rationalize(P, {}, true); } catch (e) { return q; }
@@ -37461,12 +37462,38 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var cands = []; var a0 = Math.abs(cur[0]), an = Math.abs(cur[n]); if (!a0) return q;
       for (var p1 = 1; p1 <= a0; p1++) if (a0 % p1 === 0) for (var q1 = 1; q1 <= an; q1++) if (an % q1 === 0) { cands.push(p1 / q1); cands.push(-p1 / q1); }
       cands.forEach(function (x) { while (cur.length > 1 && Math.abs(ev(cur, x)) < 1e-12) { roots.push(x); var nb = [], acc = 0; for (var k = cur.length - 1; k >= 1; k--) { acc = acc * x + cur[k]; nb.unshift(acc); } cur = nb; } });
-      if (roots.length !== n || roots.some(function (x) { return x > 0 && x < 1; })) return q;
+      if (roots.length !== n || roots.some(function (x) { return x > lo && x < hi; })) return q;
       var lead = co[n], terms = [], sg = 1;
-      roots.forEach(function (x) { var xs = String(math.fraction(x).toFraction()); if (x >= 1) { terms.push("log((" + xs + ")-" + v + ")"); sg = -sg; } else terms.push("log(" + v + "-(" + xs + "))"); });
+      roots.forEach(function (x) { var xs = String(math.fraction(x).toFraction()); if (x >= hi) { terms.push("log((" + xs + ")-" + v + ")"); sg = -sg; } else terms.push("log(" + v + "-(" + xs + "))"); });
       var c0 = lead * sg; if (!(c0 > 0)) return q;
       return math.parse((c0 === 1 ? "" : "log(" + c0 + ")+") + terms.join("+"));
     }).toString(); } catch (e) { return str; }
+  }
+  // the largest interval around (0, 1) on which every term is real-analytic: each Liₛ argument < 1 and each ln argument > 0.
+  // Its ends are among the rational roots of A − 1 (Li arguments), of B (ln arguments) and of their denominators; with no such
+  // point strictly inside, a check at v = 1/2 settles the whole interval. Any argument whose roots aren't all rational: (0, 1).
+  function pliInterval(exprs, v) {
+    var crit = [], ok = true;
+    var rr = function (str) {   // rational roots of the numerator and denominator of str
+      var R; try { R = math.rationalize(str, {}, true); } catch (e) { ok = false; return; }
+      [R.numerator, R.denominator].forEach(function (P) { if (!P || !ok) return; var c; try { c = math.rationalize(P.toString(), {}, true).coefficients; } catch (e) { c = null; }
+        if (!c) { var hv = false; P.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) hv = true; }); if (hv) ok = false; return; }
+        c = c.map(Number); if (c.length < 2) return; if (!c.every(function (x) { return x === Math.round(x); })) { ok = false; return; }
+        var cur = c.slice(), n = c.length - 1, found = 0, ev = function (cs, x) { var y = 0; for (var k = cs.length - 1; k >= 0; k--) y = y * x + cs[k]; return y; };
+        while (cur.length > 1 && cur[0] === 0) { crit.push(0); cur.shift(); found++; }
+        var a0 = Math.abs(cur[0]), an = Math.abs(cur[cur.length - 1]), cands = [];
+        for (var p1 = 1; p1 <= a0 && p1 < 2000; p1++) if (a0 % p1 === 0) for (var q1 = 1; q1 <= an && q1 < 2000; q1++) if (an % q1 === 0) { cands.push(p1 / q1); cands.push(-p1 / q1); }
+        cands.forEach(function (x) { while (cur.length > 1 && Math.abs(ev(cur, x)) < 1e-12) { crit.push(x); found++; var nb = [], acc = 0; for (var k = cur.length - 1; k >= 1; k--) { acc = acc * x + cur[k]; nb.unshift(acc); } cur = nb; } });
+        if (found !== n) ok = false; }); };
+    var conds = [];
+    exprs.forEach(function (str) { try { math.parse(str).traverse(function (q) {
+      if (q.type === "FunctionNode" && q.fn && q.fn.name === "mpolylog" && q.args.length === 2) { var A = q.args[1].toString(); rr("(" + A + ")-1"); conds.push({ s: A, lt1: true }); }
+      if (q.type === "FunctionNode" && q.fn && q.fn.name === "log" && q.args.length === 1) { var B = q.args[0].toString(); rr(B); conds.push({ s: B, pos: true }); } }); } catch (e) { ok = false; } });
+    if (!ok || crit.some(function (x) { return x > 0 && x < 1; })) return { lo: 0, hi: 1 };
+    var lo = -Infinity, hi = Infinity; crit.forEach(function (x) { if (x <= 0 && x > lo) lo = x; if (x >= 1 && x < hi) hi = x; });
+    var sc = {}; sc[v] = 0.5;
+    var good = conds.every(function (c) { var y = NaN; try { y = Number(math.evaluate(c.s, sc)); } catch (e) { } return c.lt1 ? y < 1 : y > 0; });
+    return good ? { lo: lo, hi: hi } : { lo: 0, hi: 1 };
   }
   function pliProve(lhs, rhs, v, upto, kdefs) {
     var why = [];
@@ -37479,8 +37506,12 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var Dz = math.parse(D).transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "mpolylog" && q.args.length === 2 && Number(math.evaluate(q.args[0].toString())) === 2) {
         var A0 = q.args[1].toString(); for (var c = 0; c < lAt.length; c++) if (argEq(lAt[c].a, A0)) return new math.SymbolNode(lAt[c].sym);
         var sym = "Lq2" + lAt.length + "__"; lAt.push({ a: A0, sym: sym }); return new math.SymbolNode(sym); } return q; }).toString();
-    // ln of a polynomial with rational roots, none in (0, 1): the sum of the logs of its factors, each positive on 0 < v < 1
-    Dz = logSplit(Dz, v);
+    // the interval: from the terms of left and right and of the derivative
+    var IV = pliInterval([lhs, rhs, D], v);
+    // ln of a polynomial with rational roots, none in the interval: the sum of the logs of its factors, each positive there
+    var Dz0 = Dz; Dz = logSplit(Dz0, v, IV.lo, IV.hi);
+    var pfx = null; try { pfx = proveStep({ s: Dz, bank: [] }, { s: "0", bank: [] }, opt0); } catch (e) { pfx = null; }
+    if (!pfx || pfx.status !== "proved") { IV = { lo: 0, hi: 1 }; Dz = logSplit(Dz0, v, 0, 1); }
     if (/mpolylog/.test(Dz)) return null;
     var pf = null; try { pf = proveStep({ s: Dz, bank: [] }, { s: "0", bank: [] }, opt0); } catch (e) { pf = null; }
     if (!pf || pf.status !== "proved") return null;
@@ -37500,7 +37531,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     try { pc = cT.length ? proveStep({ s: "0" + cT.join(""), bank: [] }, { s: "0", bank: [] }, opt0) : { status: "proved" }; } catch (e) { pc = null; }
     try { pl = vT.length ? proveStep({ s: "nlim(0,\"" + v + "\",(1),-1)", bank: ["0" + vT.join("")] }, { s: "0", bank: [] }, opt0) : { status: "proved" }; } catch (e) { pl = null; }
     if (!pc || pc.status !== "proved" || !pl || pl.status !== "proved") return null;
-    why.push("left − right → 0 as " + v + " → 1⁻ (Liₛ(1) = ζ(s), Liₛ(0) = 0, the rest a limit the kernel proves), so left − right ≡ 0 on 0 < " + v + " < 1");
+    var ivS = function (x) { return x === -Infinity ? "−∞" : x === Infinity ? "∞" : String(math.fraction(x).toFraction()).replace("-", "−"); };
+    why.push("left − right → 0 as " + v + " → 1⁻ (Liₛ(1) = ζ(s), Liₛ(−1) = −(1 − 2^(1−s))ζ(s), Liₛ(0) = 0, the rest a limit the kernel proves), so left − right is 0 on " + ivS(IV.lo) + " < " + v + " < " + ivS(IV.hi) +
+      ((IV.lo < 0 || IV.hi > 1) ? " (every term is real-analytic there: each Li argument < 1 and each ln argument > 0, with no root of them inside; at " + v + " = 0 the 1/u in Liₛ′(u) = Liₛ₋₁(u)/u is removable)" : ""));
+    why.lo = IV.lo; why.hi = IV.hi;
     return why;
   }
   function pliRule(id, kdefs) {
@@ -37561,7 +37595,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var vs = []; try { math.parse(L.s + "+" + R.s).traverse(function (z) { if (z.type === "SymbolNode" && !/^(pi|e|i|gamma)$/.test(z.name) && typeof math[z.name] !== "function" && vs.indexOf(z.name) < 0) vs.push(z.name); }); } catch (e) { return null; }
       if (vs.length === 1) { var upto = {}; ["refl2", "landen2", "dup2"].forEach(function (id) { if (pliRule(id, kdefs)) upto[id] = true; });
         var w = null; try { w = pliProve(L.s, R.s, vs[0], upto, kdefs); } catch (e) { w = null; }
-        if (w) return { conds: ["(" + vs[0] + ")>0", "(" + vs[0] + ")<1"], names: ["the identity proved by differentiation: " + w.join("; ")], atoms: 0, byDef: false, byDiff: true }; }
+        if (w) return { conds: [].concat(isFinite(w.lo) ? ["(" + vs[0] + ")>" + w.lo] : [], isFinite(w.hi) ? ["(" + vs[0] + ")<" + w.hi] : []), names: ["the identity proved by differentiation: " + w.join("; ")], atoms: 0, byDef: false, byDiff: true }; }
     }
     return null;
   }
