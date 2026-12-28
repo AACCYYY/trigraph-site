@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.6</span>
     </div>
   </header>
 
@@ -18180,6 +18180,32 @@ function texCompact(tex) {
   var SMHE = (function () {
     var C = typeof SMC !== "undefined" ? SMC : require("./core.js");
     var Q = C.Q, q0 = C.q0, q1 = C.q1;
+    var RI = typeof SMRI !== "undefined" ? SMRI : require("./risch.js");
+    var FQ = { zero: q0, one: q1, z: C.qz, add: C.qadd, sub: C.qsub, neg: C.qneg, mul: C.qmul, div: C.qdiv, int: function (i) { return Q(BigInt(i)); } };
+    function Fp(pr) { var md = function (a) { a %= pr; return a < 0 ? a + pr : a; }, inv = function (a) { var t = 0, nt = 1, r = pr, nr = md(a); while (nr) { var q = Math.floor(r / nr), tmp = t - q * nt; t = nt; nt = tmp; tmp = r - q * nr; r = nr; nr = tmp; } return md(t); };
+      return { p: pr, zero: 0, one: 1, z: function (a) { return a === 0; }, add: function (a, b) { return md(a + b); }, sub: function (a, b) { return md(a - b); }, neg: function (a) { return md(-a); },
+        mul: function (a, b) { return Number((BigInt(a) * BigInt(b)) % BigInt(pr)); }, div: function (a, b) { if (!b) throw new Error("div0"); return Number((BigInt(a) * BigInt(inv(b))) % BigInt(pr)); }, int: function (i) { return md(i); } }; }
+    // the continued fraction of √D (D monic, degree 2d) as quadratic irrationals (Pₖ + √D)/Qₖ: pₖ² − D·qₖ² = ±Qₖ₊₁, so a constant Qₖ₊₁
+    // is a Pell solution; the first one has deg p = m·d, m the order of ∞₊ − ∞₋
+    function cfPell(F, D, maxDeg) {
+      var P = RI.PF(F), n = D.length - 1, d = n / 2, s = [F.one];   // √D = x^d·Σ sⱼ x^{−j}: the polynomial part b₀
+      for (var k = 1; k <= d; k++) { var acc = n - k >= 0 ? D[n - k] : F.zero; for (var i = 1; i < k; i++) acc = F.sub(acc, F.mul(s[i], s[k - i])); s.push(F.div(acc, F.int(2))); }
+      var b0 = []; for (var j = 0; j <= d; j++) b0[d - j] = s[j]; b0 = P.t(b0);
+      var Pk = [], Qk = [F.one], p1 = [F.one], p2 = [], q1v = [], q2 = [F.one], guard = 0;
+      while (guard++ < 100000) {
+        var a = P.dm(P.add(Pk, b0), Qk).q, pk = P.add(P.mul(a, p1), p2), qk = P.add(P.mul(a, q1v), q2);
+        if (P.deg(pk) > maxDeg) return { none: true };
+        var Pn = P.sub(P.mul(a, Qk), Pk), dv = P.dm(P.sub(D, P.mul(Pn, Pn)), Qk); if (P.t(dv.r).length) return { und: true };
+        var Qn = P.t(dv.q); if (!Qn.length) return { und: true };
+        if (P.deg(Qn) === 0) return { p: pk, q: qk, deg: P.deg(pk) };
+        Pk = Pn; Qk = Qn; p2 = p1; p1 = pk; q2 = q1v; q1v = qk; }
+      return { und: true };
+    }
+    // a prime of good reduction: P₁ keeps its degree and stays squarefree mod p
+    function goodPrime(P1) { var pr = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
+      for (var i = 0; i < pr.length; i++) { var F = Fp(pr[i]), ok = true, Dp = P1.map(function (c) { var dd = Number(c[1] % BigInt(pr[i])); if (!dd) { ok = false; return 0; } return F.div(Number(((c[0] % BigInt(pr[i])) + BigInt(pr[i])) % BigInt(pr[i])), dd); });
+        if (!ok || !Dp[Dp.length - 1]) continue; var P = RI.PF(F), g = P.gcd(Dp, P.dt(Dp)); if (P.deg(g) > 0) continue; return { F: F, D: Dp }; }
+      return null; }
     var pdt = function (p) { var o = []; for (var i = 1; i < p.length; i++) o.push(C.qmul(p[i], Q(BigInt(i)))); return C.p1t(o); };
     var mono = function (c, k) { var o = []; for (var i = 0; i < k; i++) o.push(q0); o.push(c); return o; };
     // W = S′P + S·P′/2 + A, deg A ≤ n − 2
@@ -18262,20 +18288,42 @@ function texCompact(tex) {
     }
     function integrate(str, x) {
       var pz = parse(str, x); if (!pz) return null;
-      var P = C.p1t(pz.P), n = C.p1deg(P); if (n < 3) return null;
-      if (C.p1deg(C.p1gcd(P, pdt(P))) > 0) return null;   // not squarefree
-      var Wr = C.r1mul(pz.B, { n: P, d: [q1] }); if (C.p1deg(C.p1t(Wr.d)) > 0) return null;   // poles at finite points: not handled here
+      var Porig = C.p1t(pz.P), Pos = pstr(Porig, x), P = Porig, B = pz.B, sq = "sqrt(" + Pos + ")";
+      // P = s²·P₀ with P₀ squarefree: √P = s·√P₀ (√P₀ written back as √P/s, an exact identity of functions)
+      if (C.p1deg(C.p1gcd(P, pdt(P))) > 0) { var lcP = C.p1lc(P), fac = RI.PQ.sqf(C.p1scale(P, C.qinv(lcP))), sP = [q1], P0 = [lcP];
+        fac.forEach(function (V, i) { var m = i + 1; for (var t = 0; t < Math.floor(m / 2); t++) sP = C.p1mul(sP, V); if (m % 2) P0 = C.p1mul(P0, V); });
+        P = C.p1t(P0); B = C.r1mul(B, { n: sP, d: [q1] }); sq = "(sqrt(" + Pos + ")/(" + pstr(sP, x) + "))"; }
+      var n = C.p1deg(P); if (n < 3) return null;
+      var Wr = C.r1mul(B, { n: P, d: [q1] });
+      // Hermite reduction at finite poles: at a branch point (a factor of P) any pole is removed, elsewhere poles of order ≥ 2
+      var Pr = { n: P, d: [q1] }, dPr = { n: pdt(P), d: [q1] }, r1d = function (R) { return C.r1div({ n: C.p1sub(C.p1mul(pdt(R.n), R.d), C.p1mul(R.n, pdt(R.d))), d: [q1] }, { n: C.p1mul(R.d, R.d), d: [q1] }); };
+      var dS = function (S) { return C.r1add(C.r1mul(r1d(S), Pr), C.r1mul(S, C.r1mul(dPr, C.r1q(Q(1n, 2n))))); };
+      var Stot = C.R0, gd = 0;
+      while (gd++ < 200) { var Dn = C.p1t(Wr.d); if (C.p1deg(Dn) < 1) break; var Dm = C.p1monic(Dn), Nn = C.p1scale(C.p1t(Wr.n), C.qinv(C.p1lc(Dn))), fs = RI.PQ.sqf(Dm), tgt = null;
+        fs.forEach(function (V, i) { if (tgt || C.p1deg(V) < 1) return; var U = C.p1gcd(V, P); if (C.p1deg(U) > 0) tgt = { F: C.p1monic(U), k: i + 1, br: true }; else if (i >= 1) tgt = { F: V, k: i + 1, br: false }; });
+        if (!tgt) break;
+        var Fk = [q1]; for (var t2 = 0; t2 < tgt.k; t2++) Fk = C.p1mul(Fk, tgt.F); var Bq = C.p1dm(Dm, Fk); if (C.p1t(Bq.r).length) return null; Bq = Bq.q;
+        var mult = tgt.br ? C.p1scale(C.p1mul(C.p1mul(pdt(tgt.F), C.p1dm(P, tgt.F).q), Bq), C.qsub(Q(1n, 2n), Q(BigInt(tgt.k)))) : C.p1scale(C.p1mul(C.p1mul(pdt(tgt.F), P), Bq), Q(BigInt(1 - tgt.k)));
+        var xg = RI.PQ.xgcd(C.p1dm(mult, tgt.F).r, tgt.F); if (C.p1deg(xg.g) > 0) return null;
+        var Cc = C.p1dm(C.p1mul(Nn, xg.s), tgt.F).r, den = [q1]; for (var t3 = 0; t3 < (tgt.br ? tgt.k : tgt.k - 1); t3++) den = C.p1mul(den, tgt.F);
+        var S0 = { n: C.p1t(Cc), d: den }; if (C.r1z(S0)) return null; S0 = C.r1(S0.n, S0.d);
+        Stot = C.r1add(Stot, S0); Wr = C.r1sub(Wr, dS(S0)); }
+      if (C.p1deg(C.p1t(Wr.d)) > 0) { var qrW = C.p1dm(C.p1t(Wr.n), C.p1t(Wr.d)); if (C.p1t(qrW.r).length) return null;   // simple poles off the branch points: third kind at finite points, not decided here
+        Wr = { n: qrW.q, d: [q1] }; }
       var W = C.p1scale(C.p1t(Wr.n), C.qinv(C.p1t(Wr.d)[0]));
-      var red = reduce(W, P), Ps = pstr(P, x), sq = "sqrt(" + Ps + ")", g = Math.floor((n - 1) / 2);
-      var Fs = C.p1t(red.S).length ? "(" + pstr(red.S, x) + ")*" + sq : "0", ratPart = C.r1z(pz.R) ? null : "(" + pstr(C.p1t(pz.R.n), x) + ")/(" + pstr(C.p1t(pz.R.d), x) + ")";
+      var red = reduce(W, P), Ps = pstr(P, x), g = Math.floor((n - 1) / 2);
+      var Ssum = C.r1add(Stot, { n: C.p1t(red.S), d: [q1] }); red.S = [];
+      var Fs = !C.r1z(Ssum) ? "((" + pstr(C.p1t(Ssum.n), x) + ")/(" + pstr(C.p1t(Ssum.d), x) + "))*" + sq : "0", ratPart = C.r1z(pz.R) ? null : "(" + pstr(C.p1t(pz.R.n), x) + ")/(" + pstr(C.p1t(pz.R.d), x) + ")";
       if (!red.A.length) return { elem: true, F: Fs, ratPart: ratPart };
       var curve = "the curve y² = " + Ps.replace(/\*/g, "") + " (genus " + g + ")";
       if (n % 2) return { elem: false, why: "after removing the exact part d(S·√P), the rest A(x)/√P dx (deg A ≤ " + (n - 2) + ") has no residues on " + curve + "; a nonzero such differential is not exact, so by Liouville's theorem (residues of the logarithmic part must vanish) ∫f is not elementary", ratPart: ratPart };
       var lc = C.p1lc(P), P1 = C.p1scale(P, C.qinv(lc)), r = resInf(red.A, P1);
       if (C.qz(r)) return { elem: false, why: "after removing the exact part, the rest A(x)/√P dx has no residues (also none at the two points at infinity) on " + curve + " and is not exact, so by Liouville's theorem ∫f is not elementary", ratPart: ratPart };
-      var degMax = 12 * (n / 2), pl = pell(P1, degMax);
-      if (pl.und) return null;
-      if (pl.none) return n === 4 ? { elem: false, why: "the rest A(x)/√P dx has residues ±" + C.qstr(r) + " at the two points at infinity of " + curve + "; it is elementary only if ∞₊ − ∞₋ has finite order, i.e. the Pell equation p² − P₁q² = const has a polynomial solution, and the continued fraction of √P₁ gives none of order ≤ 12 — the bound from Mazur's theorem for an elliptic curve over ℚ — so ∫f is not elementary", ratPart: ratPart } : null;
+      // the order m of ∞₊ − ∞₋ modulo a good prime (reduction is injective on torsion for p ≥ 3); over ℚ only order m is possible
+      var gp = goodPrime(P1); if (!gp) return null;
+      var mp = cfPell(gp.F, gp.D, 200000); if (!mp || mp.und || mp.none) return null;
+      var pl = cfPell(FQ, P1, mp.deg); if (pl.und) return null;
+      if (pl.none) return { elem: false, why: "the rest A(x)/√P dx has residues ±" + C.qstr(r) + " at the two points at infinity of " + curve + "; it is elementary only if ∞₊ − ∞₋ has finite order (a polynomial Pell equation p² − P₁q² = const). Modulo the prime " + gp.F.p + " (good reduction) its order is " + (mp.deg / (n / 2)) + ", and reduction is injective on torsion, so over ℚ the order could only be " + (mp.deg / (n / 2)) + " — and the continued fraction of √P₁ has no solution of that degree: the point has infinite order, so ∫f is not elementary", ratPart: ratPart };
       // A ≡ c·p′/q modulo exact forms?
       var dp = pdt(pl.p), dm = C.p1dm(dp, pl.q); if (C.p1t(dm.r).length) return null;
       var rb = reduce(dm.q, P);   // d ln(p + q√P₁) = √lc·(p′/q)/√P, and p′/q = S_b′P + S_b·P′/2 + B
@@ -18283,7 +18331,7 @@ function texCompact(tex) {
       if (!rb.A.length) return null;
       var c = C.qdiv(C.p1lc(red.A), C.p1lc(rb.A)); if (!C.p1eq(C.p1t(red.A), C.p1t(C.p1scale(rb.A, c)))) return { elem: false, why: "the rest A(x)/√P dx is a third-kind differential with residues at infinity plus a nonzero part without residues on " + curve + "; that part is not exact, so ∫f is not elementary", ratPart: ratPart };
       // ∫A/√P = c·[√lc·∫p′/(q√P₁)·(1/√lc)… ] : A = c·(lc·p′/q − exact) ⇒ ∫A/√P = c·√lc·ln(p + q√P₁) − c·S_b·√P
-      var sqLc = "sqrt(" + C.qstr(lc) + ")", sq1 = "sqrt(" + pstr(P1, x) + ")";
+      var sqLc = "sqrt(" + C.qstr(lc) + ")", sq1 = "(" + sq + "/" + sqLc + ")";
       var F = Fs + "+(" + C.qstr(c) + ")/" + sqLc + "*log(abs((" + pstr(pl.p, x) + ")+(" + pstr(pl.q, x) + ")*" + sq1 + "))" + (C.p1t(rb.S).length ? "-(" + C.qstr(c) + ")*(" + pstr(rb.S, x) + ")*" + sq : "");
       return { elem: true, F: F, ratPart: ratPart };
     }
@@ -56538,6 +56586,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["T_{13}\\left(x\\right)=\\int\\sin\\left(\\ln x\\right)dx","\\cos\\left(\\ln"],
 ["A_{1}\\left(x\\right)=\\int\\frac{x}{\\sqrt{x^{4}+1}}dx","\\ln\\left|x^{2} + \\sqrt{x^{4} + 1}"],
 ["A_{2}\\left(x\\right)=\\int\\frac{x}{\\sqrt{x^{4}+10x^{2}-96x-71}}dx","x^{8}"],
+["A_{3}\\left(x\\right)=\\int\\frac{x^{4}-1}{x^{2}\\sqrt{x^{4}+1}}dx","\\frac{\\sqrt{x^{4} + 1}}{x}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
 ["\\Lambda\\left(t\\right)=\\int_{0}^{\\infty}\\frac{x^{t-1}}{1+x}dx","\\sin\\left(\\pi t\\right)"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
