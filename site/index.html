@@ -15,6 +15,13 @@ h2{font-size:clamp(26px,4vw,40px)}p{margin:0}
 .in{max-width:1120px;margin:auto;padding-inline:max(5vw,18px)}
 .btn{display:inline-flex;align-items:center;min-height:54px;padding:12px 28px;border-radius:40px;background:#000;color:#fff;font:500 16px/1.2 Unbounded,Inter,sans-serif;letter-spacing:-.02em;text-decoration:none;transition:transform .25s cubic-bezier(.2,.9,.3,1)}
 .btn:hover{transform:scale(1.03)}.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}.btn:not([href]){opacity:.72;transform:none}
+.pick{margin:0}.pick fieldset{border:0;margin:0 0 16px;padding:0}.pick legend{font-weight:600;padding:0;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips label{position:relative;display:block;cursor:pointer}
+.chips input[type=radio]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.chips label:not(.oth) span,.oth{display:flex;align-items:center;justify-content:center;min-width:56px;height:46px;padding:0 14px;border-radius:14px;border:1.5px solid currentColor;font-weight:600;font-size:16px}
+.chips :checked+span{background:var(--on,#14131f);color:var(--off,#fff);border-color:var(--on,#14131f)}.chips :focus-visible+span,.oth:focus-within{outline:3px solid currentColor;outline-offset:2px}
+.oth{gap:2px;padding:0 12px}.oth input{width:58px;border:0;background:none;color:inherit;font:600 16px Inter,system-ui,sans-serif;padding:0;height:42px;outline:0}.oth input::placeholder{color:inherit;opacity:.72}
+.oth.on{background:var(--on,#14131f);color:var(--off,#fff);border-color:var(--on,#14131f)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
@@ -37,8 +44,8 @@ figcaption{font-size:13.5px;text-align:center;margin-top:12px}
 <div class="in"><div>
 <h1>Your day, in your notch.</h1>
 <p class="lead">Sill turns the notch on your MacBook into a place to see what’s due, start working and keep your files handy.</p>
-<a class="btn payhip-buy-button" href="/buy" data-theme="none" data-product="qXlny">Get Sill</a>
-<p class="small">Pay what you want, even nothing. For macOS 13 or later.<br><a class="txt" href="#support">Already use Sill? Support the creator</a></p>
+<form class="pick" data-word="Get Sill"><fieldset><legend>Pay what you want</legend><div class="chips"><label><input type="radio" name="hero" value="0" id="hero-0"><span>$0</span></label><label><input type="radio" name="hero" value="3" id="hero-3"><span>$3</span></label><label><input type="radio" name="hero" value="5" id="hero-5" checked><span>$5</span></label><label><input type="radio" name="hero" value="10" id="hero-10"><span>$10</span></label><label class="oth"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" id="hero-other" placeholder="Other" aria-label="Another amount in US dollars" maxlength="6" autocomplete="off"></label></div></fieldset><a class="btn" href="/buy">Get Sill</a></form>
+<p class="small">Every feature is included, even for $0. For macOS 13 or later.<br><a class="txt" href="#support">Already use Sill? Support the creator</a></p>
 </div>
 <figure><video id="film" src="sill.mp4" poster="poster.jpg" muted autoplay loop playsinline controls preload="metadata" aria-label="A 24 second animation of Sill in use"></video><figcaption>Turn the sound on. Animation based on the real app.</figcaption></figure>
 </div></header>
@@ -97,8 +104,8 @@ dt{font:560 18px/1.3 Unbounded,sans-serif;letter-spacing:-.03em;margin-bottom:6p
 <div><dt>For MacBooks with a notch</dt><dd>When you’re not using it, Sill looks exactly like the notch you already have. Needs macOS 13 or later.</dd></div>
 <div><dt>Your calendar stays put</dt><dd>Sill reads your deadlines on your Mac. They aren’t uploaded anywhere.</dd></div></dl>
 <h2>Put your notch to work</h2>
-<a class="btn payhip-buy-button" href="/buy" data-theme="none" data-product="qXlny">Get Sill</a>
-<p class="small">Pay what you want, even nothing. Every feature is included.</p>
+<form class="pick" data-word="Get Sill"><fieldset><legend>Pay what you want</legend><div class="chips"><label><input type="radio" name="end" value="0" id="end-0"><span>$0</span></label><label><input type="radio" name="end" value="3" id="end-3"><span>$3</span></label><label><input type="radio" name="end" value="5" id="end-5" checked><span>$5</span></label><label><input type="radio" name="end" value="10" id="end-10"><span>$10</span></label><label class="oth"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" id="end-other" placeholder="Other" aria-label="Another amount in US dollars" maxlength="6" autocomplete="off"></label></div></fieldset><a class="btn" href="/buy">Get Sill</a></form>
+<p class="small">You’ll pay or download on Payhip, the shop that handles payments for Sill.</p>
 </div></section>
 
 <style>
@@ -107,7 +114,7 @@ dt{font:560 18px/1.3 Unbounded,sans-serif;letter-spacing:-.03em;margin-bottom:6p
 .open li{counter-increment:n;padding-top:14px;border-top:2px solid #14131f}.open li::before{content:counter(n) ". ";font-weight:700}
 .sup{color:#f3f1f7;padding-block:clamp(44px,7vw,84px);scroll-margin-top:0}
 .sup .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:26px clamp(28px,6vw,80px);align-items:center}
-.sup p{color:#c4c1cf;max-width:36em;margin-top:14px}.sup .btn{background:#f3b99d;color:#14131f;gap:11px}.sup .btn:focus-visible{outline-color:#a8c3ee}.sup svg{width:21px;height:21px;flex:none}
+.sup p{color:#c4c1cf;max-width:36em;margin-top:14px}.sup .pick{--on:#f3f1f7;--off:#14131f}.sup .btn{background:#f3b99d;color:#14131f;gap:11px}.sup .btn:focus-visible{outline-color:#a8c3ee}.sup svg{width:21px;height:21px;flex:none}
 .in a.txt{color:inherit;text-underline-offset:3px;display:inline-block;padding-block:12px}
 @media(max-width:640px){.open ol,.sup .in{grid-template-columns:minmax(0,1fr)}.sup .btn{justify-self:start}}
 </style>
@@ -117,12 +124,39 @@ dt{font:560 18px/1.3 Unbounded,sans-serif;letter-spacing:-.03em;margin-bottom:6p
 
 <section class="sup" id="support"><div class="in"><div><h2>Support the person behind Sill</h2>
 <p>Sill is made by one person. If it helps you, you can send any amount, whenever you like. It pays for the time to keep improving Sill, and goes towards an Apple developer account so the first-time warning can disappear.</p></div>
-<a class="btn payhip-buy-button" href="/support" data-theme="none" data-product="qXlny"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21 3.6 12.8a5.6 5.6 0 0 1 0-8 5.6 5.6 0 0 1 7.9 0l.5.5.5-.5a5.6 5.6 0 0 1 7.9 0 5.6 5.6 0 0 1 0 8z"/></svg>Support the creator</a></div></section></main>
+<form class="pick" data-word="Support with"><fieldset><legend>Send any amount</legend><div class="chips"><label><input type="radio" name="tip" value="3" id="tip-3"><span>$3</span></label><label><input type="radio" name="tip" value="5" id="tip-5" checked><span>$5</span></label><label><input type="radio" name="tip" value="10" id="tip-10"><span>$10</span></label><label class="oth"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" id="tip-other" placeholder="Other" aria-label="Another amount in US dollars" maxlength="6" autocomplete="off"></label></div></fieldset><a class="btn" href="/support"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21 3.6 12.8a5.6 5.6 0 0 1 0-8 5.6 5.6 0 0 1 7.9 0l.5.5.5-.5a5.6 5.6 0 0 1 7.9 0 5.6 5.6 0 0 1 0 8z"/></svg><span class="t">Support the creator</span></a></form></div></section></main>
 <footer><div class="in">Sill is an independent app, not made or endorsed by Apple or Spotify.</div></footer>
 <script>
 {
+  // The chosen amount goes straight to Payhip's checkout, where the payment happens.
+  const KEY = 'qXlny';
+  const amount = f => {
+    const o = f.querySelector('.oth input'), t = o.value.trim().replace(',', '.');
+    if (t === '') return +f.querySelector('input[type=radio]:checked')?.value || 0;
+    const n = parseFloat(t);
+    if (!isFinite(n) || n <= 0) return 0;
+    return Math.min(500, Math.max(1, Math.round(n * 100) / 100)); // card payments need about $0.50 or more
+  };
+  const show = n => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
+  for (const f of document.querySelectorAll('.pick')) {
+    const a = f.querySelector('.btn'), o = f.querySelector('.oth input'), t = a.querySelector('.t') || a, tip = f.dataset.word !== 'Get Sill';
+    let last = f.querySelector('input[type=radio]:checked');
+    const draw = () => {
+      const n = amount(f);
+      t.textContent = tip ? (n ? `Support with ${show(n)}` : 'Support the creator') : n ? `Get Sill for ${show(n)}` : 'Get Sill free';
+      a.href = tip && !n ? '/support' : `https://payhip.com/buy?link[]=${KEY}&pwyw[${KEY}]=${n}`;
+    };
+    f.addEventListener('change', e => { if (e.target.type === 'radio') { last = e.target; o.value = ''; o.parentNode.classList.remove('on'); } draw(); });
+    o.addEventListener('input', () => {
+      o.value = o.value.replace(/[^0-9.,]/g, '');
+      const on = o.value !== ''; o.parentNode.classList.toggle('on', on);
+      f.querySelectorAll('input[type=radio]').forEach(x => x.checked = !on && x === last);
+      draw();
+    });
+    f.addEventListener('submit', e => { e.preventDefault(); location.href = a.href; });
+    draw();
+  }
   const v = document.getElementById('film');
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) { v.autoplay = false; v.pause(); }
 }
-</script><script src="https://payhip.com/payhip.js" async></script>
-</body></html>
+</script></body></html>
