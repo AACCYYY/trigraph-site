@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.1</span>
     </div>
   </header>
 
@@ -37311,8 +37311,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         if (zv === 0) return { f: "0", nm: "Liₛ(0) = 0" };
         if (zv === 1 && sv >= 2) return { f: "ap(zeta,(" + sv + "))", nm: "Liₛ(1) = ζ(s) (s > 1, the series at z = 1)" };
         if (zv === -1 && sv >= 1) return { f: "-(1-2^(1-" + sv + "))*ap(zeta,(" + sv + "))", nm: "Liₛ(−1) = −(1 − 2^(1−s)) ζ(s) (the alternating series)" };
-        if (zv === 0.5 && sv === 2) return { f: "pi^2/12-log(2)^2/2", nm: "Li₂(½) = π²/12 − ln²2/2 (Euler's reflection Li₂(z) + Li₂(1 − z) = π²/6 − ln z·ln(1 − z) at z = ½) [cited]" };
-        if (zv === 0.5 && sv === 3) return { f: "7/8*ap(zeta,(3))-pi^2*log(2)/12+log(2)^3/6", nm: "Li₃(½) = 7ζ(3)/8 − π² ln 2/12 + ln³2/6 (Landen's identity at z = ½) [cited]" };
+        if (zv === 0.5 && sv === 2) { var r2 = pliRule("refl2"); return { f: "pi^2/12-log(2)^2/2", nm: "Li₂(½) = π²/12 − ln²2/2: " + (r2 ? r2.nm + " at z = ½, itself proved here (" + r2.why.join("; ") + ")" : "Euler's reflection at z = ½ [cited]") }; }
+        if (zv === 0.5 && sv === 3) { var r3 = pliRule("landen3"); return { f: "7/8*ap(zeta,(3))-pi^2*log(2)/12+log(2)^3/6", nm: "Li₃(½) = 7ζ(3)/8 − π² ln 2/12 + ln³2/6: " + (r3 ? r3.nm + " at z = ½ with Li₃(−1) = −¾ζ(3), itself proved here (" + r3.why.join("; ") + ")" : "Landen's identity at z = ½ [cited]") }; }
         return null; } },
       { p: ["s", "z"], k: "sum", v: "k", lo: "1", hi: "Infinity", f: "z^k/k^s", dom: ["z>-1", "z<1"], nm: "Liₛ(z) = Σₖ₌₁^∞ zᵏ/kˢ (|z| < 1; continued analytically, real for z ≤ 1)" }],
     // defined implicitly or as an inverse: the definition is stated (help, notes); check() proves from the defining property
@@ -37321,8 +37321,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     mheaviside: [{ p: ["x"], k: "expr", f: "(1+sign(x))/2", dom: [], nm: "H(x) = (1 + sign x)/2: 0 for x < 0, 1 for x > 0, ½ at 0" }],
     mairyaip: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "Infinity", f: "t*sin(t^3/3+x*t)", c: "-1/pi", dom: [], nm: "Ai′(x) = d/dx Ai(x) = −(1/π)∫₀^∞ t sin(t³/3 + xt) dt (an Abel-summed integral)" }],
     mairybip: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "Infinity", f: "t*(exp(-t^3/3+x*t)+cos(t^3/3+x*t))", c: "1/pi", dom: [], nm: "Bi′(x) = d/dx Bi(x) = (1/π)∫₀^∞ t(e^(−t³/3 + xt) + cos(t³/3 + xt)) dt (an Abel-summed integral)" }],
-    msiegeltheta: [{ p: ["t"], k: "none", nm: "θ(t) = arg Γ(1/4 + it/2) − (t/2) ln π (continuous branch, θ(0) = 0)" }],
-    mhardyz: [{ p: ["t"], k: "none", nm: "Z(t) = e^(iθ(t)) ζ(1/2 + it)" }],
+    msiegeltheta: [{ p: ["t"], k: "expr", f: "-gamma*t/2-atan(2*t)-t/2*log(pi)+nsum1", sum: { v: "k", lo: "1", hi: "Infinity", f: "t/(2*k)-atan((t/2)/(k+1/4))" }, dom: [], nm: "θ(t) = Im ln Γ(1/4 + it/2) − (t/2) ln π (continuous branch, θ(0) = 0); by Weierstrass's product for Γ, θ(t) = −γt/2 − arctan 2t − (t/2) ln π + Σₖ₌₁^∞ (t/(2k) − arctan((t/2)/(k + 1/4)))" }],
+    mhardyz: [{ p: ["t"], k: "expr", f: "re(exp(i*msiegeltheta(t))*ap(zeta,(1/2+i*t)))", dom: [], nm: "Z(t) = e^(iθ(t)) ζ(1/2 + it), which is real (so Z = Re of it)" }],
     primepi: [{ p: ["x"], k: "sum", v: "k", lo: "2", hi: "floor(x)", f: "isprime(k)", dom: [], nm: "π(x) = Σ_{2 ≤ k ≤ x} [k prime]" }],
     totient: [{ p: ["n"], k: "sum", v: "k", lo: "1", hi: "n", f: "iverson(gcd(k,n)==1)", dom: ["n==round(n)", "n>=1"], nm: "φ(n) = #{1 ≤ k ≤ n : gcd(k, n) = 1} = Σₖ₌₁ⁿ [gcd(k, n) = 1]" }]
   };
@@ -37370,6 +37370,117 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     });
     return out;
   }
+  // δ: ∫ₐᵇ f(x) δ(c(x − x₀)) dx = f(x₀)/|c| for a < x₀ < b (f continuous at x₀) — the definition of δ as a distribution
+  function deltaRewrite(o) {
+    var root; try { root = math.parse(o.s); } catch (e) { return null; }
+    var conds = [], hit = false, bad = false;
+    var strip = function (n) { while (n && n.type === "ParenthesisNode") n = n.content; return n; };
+    var out = root.transform(function (q) {
+      if (bad || q.type !== "FunctionNode" || !q.fn || q.fn.name !== "nint" || q.args.length !== 4 || q.args[0].type !== "ConstantNode") return q;
+      var f = o.bank[q.args[0].value], v = q.args[1].value; if (typeof f !== "string" || !/dirac/.test(f)) return q;
+      var dn = null, cnt = 0, F = math.parse(f).transform(function (z) { if (z.type === "FunctionNode" && z.fn && z.fn.name === "dirac" && z.args.length === 1) { cnt++; dn = z; return new math.ConstantNode(1); } return z; });
+      if (cnt !== 1) { bad = true; return q; }
+      // δ must be a factor: F with the δ replaced by 0 must vanish identically (checked at sample points)
+      var F0 = math.parse(f).transform(function (z) { return z.type === "FunctionNode" && z.fn && z.fn.name === "dirac" ? new math.ConstantNode(0) : z; }), fc0 = math.compile(F0.toString());
+      var okF = [0.31, 1.7, -2.3].every(function (xv) { var sc = { pi: Math.PI, e: Math.E }; sc[v] = xv; var r = NaN; try { r = Number(fc0.evaluate(sc)); } catch (e) { r = 0; } return !isFinite(r) || r === 0; });
+      if (!okF) { bad = true; return q; }
+      var arg = dn.args[0].toString(), cS; try { cS = math.derivative(arg, v).toString(); } catch (e) { bad = true; return q; }
+      var cv = NaN; try { cv = Number(math.evaluate(cS)); } catch (e) { } if (!isFinite(cv) || cv === 0) { bad = true; return q; }
+      var x0 = DE.simp("(" + v + ")-(" + arg + ")/(" + cv + ")"); if (new RegExp("\\b" + v + "\\b").test(x0)) { bad = true; return q; }
+      var lo = strip(q.args[2]).toString(), hi = strip(q.args[3]).toString(), num = function (t) { try { return Number(math.evaluate(t)); } catch (e) { return NaN; } };
+      var xv0 = num(x0), lv = num(lo), hv = num(hi); hit = true;
+      if (isFinite(xv0) && !isNaN(lv) && !isNaN(hv)) { if (xv0 < lv || xv0 > hv) return new math.ConstantNode(0); if (xv0 === lv || xv0 === hv) { bad = true; return q; } }
+      else { [lo + "<" + x0, x0 + "<" + hi].forEach(function (cd) { if (!/Infinity/.test(cd)) conds.push("(" + cd.replace("<", ")<(") + ")"); }); }
+      var mp = {}; mp[v] = "(" + x0 + ")";
+      return math.parse("(" + DE.sub(F.toString(), mp) + ")/" + Math.abs(cv)); });
+    return hit && !bad ? { s: out.toString(), conds: conds, names: ["δ is the distribution with ∫ₐᵇ f(x) δ(x − x₀) dx = f(x₀) for a < x₀ < b and f continuous at x₀, and δ(c·u) = δ(u)/|c|"] } : null;
+  }
+  // a long decimal that is γ, π, e, ln 2, ζ(3) or Catalan's G to all its digits: read as that constant (then "true to the decimals shown")
+  function constRead(str) {
+    var K = [["gamma", 0.5772156649015329], ["pi", Math.PI], ["e", Math.E], ["log(2)", Math.LN2], ["ap(zeta,(3))", 1.2020569031595942], ["catalan", 0.915965594177219]];
+    var hit = false;
+    try { var out = math.parse(str).transform(function (q) { if (q.type !== "ConstantNode" || typeof q.value !== "number" && typeof q.value !== "string") return q;
+      var ts = String(q.value); if (!/^\d*\.\d{9,}$/.test(ts)) return q; var v = Number(ts), dig = ts.split(".")[1].length;
+      for (var k = 0; k < K.length; k++) if (Math.abs(v - K[k][1]) <= 0.51 * Math.pow(10, -dig) + 1e-16) { hit = true; return math.parse("(" + K[k][0] + ")"); } return q; }).toString(); return hit ? out : str; } catch (e) { return str; }
+  }
+  // ---- polylogarithm identities proved by differentiation: F(z) = G(z) on an interval when F′ − G′ ≡ 0 (Liₛ′(u) = Liₛ₋₁(u)/u
+  // from the series, termwise inside its disc) and F − G → 0 at an end of the interval (values there exact, limits by the kernel)
+  function dLi(n, v) {
+    while (n.type === "ParenthesisNode") n = n.content;
+    var hasV = false, hasL = false; n.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) hasV = true; if (z.type === "FunctionNode" && z.fn && z.fn.name === "mpolylog") hasL = true; });
+    if (!hasV) return math.parse("0");
+    if (!hasL) return math.derivative(n, v);
+    var P = function (s0) { return math.parse(s0); }, S = function (q) { return "(" + q.toString() + ")"; };
+    if (n.type === "OperatorNode") {
+      var a = n.args;
+      if (n.fn === "add") return P(S(dLi(a[0], v)) + "+" + S(dLi(a[1], v)));
+      if (n.fn === "subtract") return P(S(dLi(a[0], v)) + "-" + S(dLi(a[1], v)));
+      if (n.fn === "unaryMinus") return P("-" + S(dLi(a[0], v)));
+      if (n.fn === "unaryPlus") return dLi(a[0], v);
+      if (n.fn === "multiply") return P(S(dLi(a[0], v)) + "*" + S(a[1]) + "+" + S(a[0]) + "*" + S(dLi(a[1], v)));
+      if (n.fn === "divide") return P("(" + S(dLi(a[0], v)) + "*" + S(a[1]) + "-" + S(a[0]) + "*" + S(dLi(a[1], v)) + ")/" + S(a[1]) + "^2");
+      if (n.fn === "pow") { var hv = false; a[1].traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) hv = true; }); if (hv) throw new Error("dLi pow"); return P(S(a[1]) + "*" + S(a[0]) + "^(" + S(a[1]) + "-1)*" + S(dLi(a[0], v))); }
+    }
+    if (n.type === "FunctionNode" && n.fn && n.fn.name === "mpolylog" && n.args.length === 2) {
+      var sv = Number(math.evaluate(n.args[0].toString())), A = S(n.args[1]);
+      if (!(sv === Math.round(sv) && sv >= 1)) throw new Error("dLi s");
+      var inner = sv - 1 >= 2 ? "mpolylog(" + (sv - 1) + "," + A + ")" : sv - 1 === 1 ? "(-log(1-" + A + "))" : "(" + A + "/(1-" + A + "))";
+      return P(inner + "/" + A + "*" + S(dLi(n.args[1], v)));
+    }
+    throw new Error("dLi unsupported");
+  }
+  var PLI_RULES = [
+    { id: "refl2", lhs: "mpolylog(2,z)+mpolylog(2,1-z)", rhs: "pi^2/6-log(z)*log(1-z)", nm: "Euler's reflection Li₂(z) + Li₂(1 − z) = π²/6 − ln z·ln(1 − z) (0 < z < 1)" },
+    { id: "landen2", lhs: "mpolylog(2,1-1/z)+mpolylog(2,1-z)", rhs: "-log(z)^2/2", nm: "Landen's identity Li₂(1 − 1/z) + Li₂(1 − z) = −½ ln²z (0 < z < 1)" },
+    { id: "landen3", lhs: "mpolylog(3,z)+mpolylog(3,1-z)+mpolylog(3,1-1/z)", rhs: "ap(zeta,(3))+log(z)^3/6+pi^2/6*log(z)-log(z)^2*log(1-z)/2", nm: "Landen's identity Li₃(z) + Li₃(1 − z) + Li₃(1 − 1/z) = ζ(3) + ln³z/6 + (π²/6) ln z − ½ ln²z·ln(1 − z) (0 < z < 1)" }];
+  var PLI_DONE = {};
+  // Li₂ of 1 − z or 1 − 1/z rewritten to Li₂(z) by the identities already proved (only those)
+  function pliReduce(str, v, upto) {
+    var canonA = function (q) { return q.toString().replace(/[\s()]/g, ""); };
+    var t1 = ("1-" + v), t2 = ("1-1/" + v), changed = true, guard = 0;
+    while (changed && guard++ < 6) { changed = false;
+      str = math.parse(str).transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "mpolylog" && q.args.length === 2 && Number(math.evaluate(q.args[0].toString())) === 2) {
+        var A = canonA(q.args[1]);
+        if (A === t1 && upto.refl2) { changed = true; return math.parse("(pi^2/6-log(" + v + ")*log(1-" + v + ")-mpolylog(2," + v + "))"); }
+        if (A === t2 && upto.landen2) { changed = true; return math.parse("(-log(" + v + ")^2/2-mpolylog(2,1-" + v + "))"); } } return q; }).toString(); }
+    return str;
+  }
+  function pliProve(lhs, rhs, v, upto, kdefs) {
+    var why = [];
+    var opt0 = { upToC: false, decTol: null, defs: kdefs || {}, pts: [{}], okPt: [false] };
+    // 1. the derivative of left − right is 0
+    var D; try { D = dLi(math.parse("(" + lhs + ")-(" + rhs + ")"), v).toString(); } catch (e) { return null; }
+    D = pliReduce(D, v, upto);
+    var Dz = math.parse(D).transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "mpolylog" && q.args.length === 2 && q.args[1].toString().replace(/[\s()]/g, "") === v && Number(math.evaluate(q.args[0].toString())) === 2) return new math.SymbolNode("Lq2" + v + "__"); return q; }).toString();
+    if (/mpolylog/.test(Dz)) return null;
+    var pf = null; try { pf = proveStep({ s: Dz, bank: [] }, { s: "0", bank: [] }, opt0); } catch (e) { pf = null; }
+    if (!pf || pf.status !== "proved") return null;
+    why.push("d/d" + v + " (left − right) reduces to 0 exactly, with Liₛ′(u) = Liₛ₋₁(u)/u (termwise from the series), Li₁(u) = −ln(1 − u)" + (upto.refl2 ? " and the identities proved before it" : ""));
+    // 2. left − right → 0 as v → 1⁻ (Liₛ(1) = ζ(s), Liₛ(0) = 0; the rest by the kernel's limit)
+    var E = math.parse("(" + lhs + ")-(" + rhs + ")").transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "mpolylog" && q.args.length === 2) {
+        var sv = Number(math.evaluate(q.args[0].toString())), sc = {}; sc[v] = 1; var A1 = NaN; try { A1 = Number(math.evaluate(q.args[1].toString(), sc)); } catch (e) { }
+        if (A1 === 0) return math.parse("0"); if (A1 === 1 && sv >= 2) return math.parse("ap(zeta,(" + sv + "))"); throw new Error("pli end"); } return q; }).toString();
+    // the terms free of the variable (an exact constant, proved 0 by the kernel) and the rest (its limit, by the kernel)
+    var cT = [], vT = [], flat = function (n, sg) { while (n.type === "ParenthesisNode") n = n.content;
+      if (n.type === "OperatorNode" && (n.fn === "add" || n.fn === "subtract") && n.args.length === 2) { flat(n.args[0], sg); flat(n.args[1], n.fn === "add" ? sg : -sg); return; }
+      if (n.type === "OperatorNode" && n.fn === "unaryMinus") { flat(n.args[0], -sg); return; }
+      var hv = false; n.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) hv = true; }); (hv ? vT : cT).push((sg < 0 ? "-" : "+") + "(" + n.toString() + ")"); };
+    flat(math.parse(E), 1);
+    var pc = null, pl = null;
+    try { pc = cT.length ? proveStep({ s: "0" + cT.join(""), bank: [] }, { s: "0", bank: [] }, opt0) : { status: "proved" }; } catch (e) { pc = null; }
+    try { pl = vT.length ? proveStep({ s: "nlim(0,\"" + v + "\",(1),-1)", bank: ["0" + vT.join("")] }, { s: "0", bank: [] }, opt0) : { status: "proved" }; } catch (e) { pl = null; }
+    if (!pc || pc.status !== "proved" || !pl || pl.status !== "proved") return null;
+    why.push("left − right → 0 as " + v + " → 1⁻ (Liₛ(1) = ζ(s), Liₛ(0) = 0, the rest a limit the kernel proves), so left − right ≡ 0 on 0 < " + v + " < 1");
+    return why;
+  }
+  function pliRule(id, kdefs) {
+    if (PLI_DONE[id] !== undefined) return PLI_DONE[id];
+    PLI_DONE[id] = null;
+    var upto = {}, ok = true;
+    for (var k = 0; k < PLI_RULES.length; k++) { var R = PLI_RULES[k]; if (R.id === id) { var w = null; try { w = pliProve(R.lhs, R.rhs, "z", upto, kdefs); } catch (e) { w = null; } PLI_DONE[id] = w ? { nm: R.nm, why: w } : null; return PLI_DONE[id]; }
+      var pr = pliRule(R.id, kdefs); if (pr) upto[R.id] = true; }
+    return null;
+  }
   // functions defined as inverses: their defining identities, used as rewrites (f(f⁻¹(u)) = u where f⁻¹ is defined)
   var INVDEF = [
     { outer: "erf", inner: "merfinv", dom: function (u) { return ["(" + u + ")>-1", "(" + u + ")<1"]; }, nm: "erfinv(y) is the x with erf(x) = y, so erf(erfinv(y)) = y (−1 < y < 1)" },
@@ -37414,12 +37525,32 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   // (same bounds, integrands equal after renaming the dummy variable, both proved by the kernel), the matched pairs are
   // replaced by one symbol, and the rest is proved by the kernel
   function defProve(L, R, kdefs) {
+    var r0 = defProve0(L, R, kdefs); if (r0) return r0;
+    // an identity between polylogarithms of a variable: by differentiation (after the identities above are proved)
+    if (/mpolylog/.test(L.s + R.s) && !(L.bank && L.bank.length) && !(R.bank && R.bank.length)) {
+      var vs = []; try { math.parse(L.s + "+" + R.s).traverse(function (z) { if (z.type === "SymbolNode" && !/^(pi|e|i|gamma)$/.test(z.name) && typeof math[z.name] !== "function" && vs.indexOf(z.name) < 0) vs.push(z.name); }); } catch (e) { return null; }
+      if (vs.length === 1) { var upto = {}; ["refl2", "landen2"].forEach(function (id) { if (pliRule(id, kdefs)) upto[id] = true; });
+        var w = null; try { w = pliProve(L.s, R.s, vs[0], upto, kdefs); } catch (e) { w = null; }
+        if (w) return { conds: ["(" + vs[0] + ")>0", "(" + vs[0] + ")<1"], names: ["the identity proved by differentiation: " + w.join("; ")], atoms: 0, byDef: false, byDiff: true }; }
+    }
+    return null;
+  }
+  function defProve0(L, R, kdefs) {
     var hasNS = function (sd) { return /n(int|sum)\(/.test(sd.s); };
     var cand = [];
+    // δ inside an integral, by its definition as a distribution; decimals of γ, π, e, ln 2, ζ(3), G read as those constants
+    var pre = function (sd) { var o = { s: sd.s, bank: (sd.bank || []).slice(), conds: [], names: [], rounded: false, delta: false };
+      var dS = deltaRewrite(o); if (dS) { o.s = dS.s; o.conds = dS.conds; o.names = dS.names; o.delta = true; }
+      var cS = constRead(o.s); if (cS !== o.s) { o.s = cS; o.rounded = true; }
+      return o; };
+    var pL = pre(L), pR = pre(R), anyPre = pL.delta || pR.delta || pL.rounded || pR.rounded;
+    if (anyPre) { L = { s: pL.s, bank: pL.bank }; R = { s: pR.s, bank: pR.bank }; }
     var rl = specRewrite(L), rr = specRewrite(R);
-    if (!rl.length && !rr.length && !/nint\(/.test(L.s + R.s) && !invRewrite(L) && !invRewrite(R)) return null;
+    if (!anyPre && !rl.length && !rr.length && !/nint\(/.test(L.s + R.s) && !invRewrite(L) && !invRewrite(R) && !/mpolylog/.test(L.s + R.s)) return null;
     var il = invRewrite(L), ir = invRewrite(R);
     var Ls = (il ? [il] : []).concat(rl, [{ s: L.s, bank: L.bank || [], conds: [], names: [] }]), Rs = (ir ? [ir] : []).concat(rr, [{ s: R.s, bank: R.bank || [], conds: [], names: [] }]);
+    if (anyPre) { var addPre = function (list, P) { list.forEach(function (c) { P.conds.forEach(function (cd) { if (c.conds.indexOf(cd) < 0) c.conds.push(cd); }); P.names.forEach(function (nm) { if (c.names.indexOf(nm) < 0) c.names.push(nm); }); }); };
+      addPre(Ls, pL); addPre(Rs, pR); }
     var opt0 = { upToC: false, decTol: null, defs: kdefs, pts: [{}], okPt: [false], noQuick: false };
     // aᵇ with a symbolic exponent is by definition exp(b·ln a) (principal branch): written so, the kernel compares exponents
     // ln a is then an opaque atom (one symbol per base, the same on both sides): what is proved for every value of it holds
@@ -37433,6 +37564,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       // special-function calls the kernel doesn't know: each distinct call an opaque symbol (the same call, the same value)
       try { var fAt = {}, fN = 0, opq = function (str) { return math.parse(str).transform(function (q) { if (q.type === "FunctionNode" && q.fn && (SPECDEF[q.fn.name] || q.fn.name === "iverson")) { var k = canon(q.toString()); if (!fAt[k]) fAt[k] = "Fnq" + (fN++) + "__"; return new math.SymbolNode(fAt[k]); } return q; }).toString(); };
         var a4 = opq(a), b4 = opq(b); if ((a4 !== a || b4 !== b) && proveStep({ s: a4, bank: [] }, { s: b4, bank: [] }, opt0).status === "proved") return true; } catch (e4) { }
+      // every function call opaque, keyed by its simplified arguments (atan(t/(2(k + 1/4))) and atan((t/2)/(k + 1/4)) are one value)
+      try { var gAt = {}, gN = 0, sk = function (n) { try { return math.simplify(unpar(n)).toString().replace(/\s/g, ""); } catch (e) { return canon(n.toString()); } };
+        var eNorm = function (n) { return n.transform(function (q) { var b0 = q.type === "OperatorNode" && q.fn === "pow" ? unpar(q.args[0]) : null; return b0 && b0.type === "SymbolNode" && b0.name === "e" ? new math.FunctionNode("exp", [eNorm(q.args[1])]) : q; }); };
+        var opq2 = function (str) { return eNorm(math.parse(str)).transform(function (q) { if (q.type === "FunctionNode" && q.fn && !/^(nint|nsum)$/.test(q.fn.name)) { var key = q.fn.name + "(" + q.args.map(sk).join(",") + ")"; if (!gAt[key]) gAt[key] = "Gnq" + (gN++) + "__"; return new math.SymbolNode(gAt[key]); } return q; }).toString(); };
+        var a5 = opq2(a), b5 = opq2(b); if ((a5 !== a || b5 !== b) && proveStep({ s: a5, bank: [] }, { s: b5, bank: [] }, opt0).status === "proved") return true; } catch (e5) { }
       // and with ln a kept (so ln(ab) = ln a + ln b and the like can be used)
       try { var a3 = expLn(a), b3 = expLn(b); if ((a3 !== a || b3 !== b) && proveStep({ s: a3, bank: [] }, { s: b3, bank: [] }, opt0).status === "proved") return true; } catch (e3) { }
       return false; };
@@ -37488,7 +37624,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (cBad) continue;
       // Γ as the kernel writes it
       var toAp = function (str) { try { return math.parse(str).transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "gamma" && q.args.length === 1) return math.parse("ap(Gamma,(" + q.args[0].toString() + "))"); return q; }).toString(); } catch (e) { return str; } };
-      if (canon(toAp(sa)) === canon(toAp(sb)) || pv(toAp(sa), toAp(sb))) return { conds: cAll, names: A.names.concat(B.names).concat(xNames), atoms: cls.length, byDef: A.names.length + B.names.length > 0 };
+      if (canon(toAp(sa)) === canon(toAp(sb)) || pv(toAp(sa), toAp(sb))) return { conds: cAll, names: A.names.concat(B.names).concat(xNames), atoms: cls.length, byDef: A.names.length + B.names.length > 0, rounded: pL.rounded || pR.rounded, noNum: pL.delta || pR.delta };
       if (false) return { conds: A.conds.concat(B.conds.filter(function (c) { return A.conds.indexOf(c) < 0; })), names: A.names.concat(B.names), atoms: cls.length };
     }
     return null;
@@ -37698,7 +37834,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         var dpts = []; pts.forEach(function (p, k9) { if (inDom(p)) dpts.push(k9); });
         var wantInt = dp.conds.some(function (c) { return /round/.test(c); });
         for (var tr = 0; tr < 400 && dpts.length < 8; tr++) { var pn = {}; free.forEach(function (v) { pn[v] = v === "C" ? 0 : (intVars[v] || (wantInt && tr % 2)) ? 1 + (tr % 13) : (tr % 4 < 2 ? 1 : -1) * (0.05 + 6 * rnd()); }); if (inDom(pn)) { pts.push(pn); dpts.push(pts.length - 1); } }
-        dpts.forEach(function (k9) { var la = val(sides[i], pts[k9]), lb = val(sides[i + 1], pts[k9]); if (!fin(la) || !fin(lb)) return; both++; if (!sameV(la, lb, 1e-6)) bad = bad || { k: k9, a: la, b: lb }; });
+        // δ has no pointwise values: nothing to test numerically then
+        if (!dp.noNum) dpts.forEach(function (k9) { var la = val(sides[i], pts[k9]), lb = val(sides[i + 1], pts[k9]); if (!fin(la) || !fin(lb)) return; both++; if (!sameV(la, lb, dp.rounded ? 1e-9 : 1e-6)) bad = bad || { k: k9, a: la, b: lb }; });
       }
       // proved, but the two sides were never both defined at a test value: possibly a vacuous identity (ln(−x) = ln x)
       // no sample point had both sides defined: try every sign pattern of the variables before giving up (√(xy) = √(−x)·√(−y)
@@ -37741,6 +37878,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           Math.abs(bad.a - bad.b) < 1e-4 * (1 + Math.abs(bad.b))) bad = null;
       // a numerical derivative near a pole carries ~1e-7 relative error: an exact proof outranks a near-miss there
       if (pf.status === "proved" && bad && /nderiv/.test(sides[i].s + sides[i + 1].s + JSON.stringify(sides[i].bank || []) + JSON.stringify(sides[i + 1].bank || [])) && typeof bad.a === "number" && typeof bad.b === "number" && Math.abs(bad.a - bad.b) < 1e-5 * (1 + Math.abs(bad.b))) bad = null;
+      // δ is drawn as a narrow spike: its numeric values approximate a distribution, so they can't refute an exact proof
+      if (pf.status === "proved" && bad && /dirac/.test(sides[i].s + sides[i + 1].s + JSON.stringify(sides[i].bank || []) + JSON.stringify(sides[i + 1].bank || []))) bad = null;
       if (pf.status === "proved" && bad) { pf.status = "numeric"; pf.why = "the algebra reduces to 0 but the values differ at a test point (a branch or domain issue)"; }
       if (pf.status === "refuted" && !bad) bad = { k: 0, a: NaN, b: NaN };
       var ok = !bad && (both > 0 || pf.status === "proved");
@@ -37796,7 +37935,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 var rt = -b0 / a0, rs = Math.abs(Math.abs(rt) - 1 / Math.E) < 1e-12 ? (rt < 0 ? "-" : "") + "1/e" : (DE.ratStr(rt) || fmtNum(rt, 10)).replace(/^\((.*)\)$/, "$1").replace(/^-\((.*)\)$/, "-$1"); return vs[0] + " " + ({ ">=": "≥", "<=": "≤", "!=": "≠", "==": "=" }[op] || op) + " " + String(rs).replace(/^-/, "−"); } } } } catch (eL) { }
           return c.replace(/\s/g, "").replace(/^\(+/, "").replace(/\)+(?=[<>=!])/, "").replace(/(>=|<=|!=|==|>|<)\(+/, "$1").replace(/\)+$/, "").replace(/>=/g, " ≥ ").replace(/<=/g, " ≤ ").replace(/!=/g, " ≠ ").replace(/([^≥≤≠ ])([<>])/g, "$1 $2 ").replace(/\*/g, "·");
         }).map(function (c) { return c.replace(/\(([^()]*)\)/g, "$1").replace(/>=/g, " ≥ ").replace(/<=/g, " ≤ ").replace(/!=/g, " ≠ ").replace(/==round\(([^()]*)\)/, " ∈ ℤ").replace(/([^ ≥≤≠])([<>])/g, "$1 $2 ").replace(/\*/g, "·"); });
-        how = bad ? how : "true" + (cTx.length ? " for " + cTx.join(", ") : "") + (dp.names.some(function (n) { return /\[cited\]/.test(n); }) ? " · by a known value (cited)" : dp.byDef ? " · by definition" : " · by exact evaluation");
+        how = bad ? how : "true" + (cTx.length ? " for " + cTx.join(", ") : "") + (dp.names.some(function (n) { return /\[cited\]/.test(n); }) ? " · by a known value (cited)" : dp.byDiff ? " · proved by differentiation" : dp.names.some(function (n) { return /itself proved here/.test(n); }) ? " · by a proved identity" : dp.byDef ? " · by definition" : " · by exact evaluation");
+        if (dp.rounded && !bad) how = how.replace(/^true/, "true to the decimals shown");
         dpWhy = [(dp.byDef ? "From the definition" + (dp.names.length > 1 ? "s" : "") + ": " : "From: ") + dp.names.join("; ") + ".",
           "Each integral or sum on one side was matched with one on the other: the same bounds, and integrands that the kernel reduces to the same expression after renaming the variable of integration; what is left was reduced to 0 exactly.",
           cTx.length ? "Valid where the definition" + (dp.names.length > 1 ? "s hold" : " holds") + " (" + cTx.join(", ") + "); outside that the integral or series diverges, so the statement says nothing there. Tested numerically only there." : "Tested numerically as well."];
