@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 20.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.0</span>
     </div>
   </header>
 
@@ -2699,6 +2699,13 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
       return "lfor(" + biC + "," + binds.map(function (b) { return "\"" + b.v + "\",(" + b.s + ")"; }).join(",") + ")";
     }
     this.i = save;
+    // [P]: one condition in brackets is Iverson's bracket — 1 when P holds, 0 when not
+    (function (self) { var d = 0, rel = false, cm = false;
+      for (var q2 = self.i; q2 < self.toks.length; q2++) { var tq2 = self.toks[q2];
+        if (tq2.t === "open" || tq2.t === "gopen") d++; else if (tq2.t === "close" || tq2.t === "gclose") { if (!d) break; d--; }
+        else if (!d && (tq2.t === "comma" || tq2.t === "ellipsis")) cm = true; else if (!d && tq2.t === "rel") rel = true; }
+      self._iver = rel && !cm; })(this);
+    if (this._iver) { this._iver = false; var cI = this.chainExpr(["]"]); this.expect("close", "]", "]"); return "iverson(" + cI + ")"; }
     var items = [], hadEll = false, ellAt = -1;
     for (;;) {
       if (this.peek().t === "ellipsis") {
@@ -11699,7 +11706,12 @@ function texCompact(tex) {
     function polygamma(n, x) { if (!(n >= 0) || n !== Math.round(n)) return NaN; if (!isFinite(x)) return NaN;
       if (x <= 0 && x === Math.round(x)) return NaN;
       if (n === 0) { var s0 = 0; if (x < 0) return NaN; while (x < 30) { s0 -= 1 / x; x++; } var r0 = Math.log(x) - 1 / (2 * x), xx = 1 / (x * x), p = xx; for (var k = 0; k < 10; k++) { r0 -= B2[k] / (2 * (k + 1)) * p; p *= xx; } return r0 + s0; }
-      if (x < 0) return NaN;
+      if (x < 0) {   // reflection: ψ⁽ⁿ⁾(1 − x) + (−1)^{n+1} ψ⁽ⁿ⁾(x) = (−1)ⁿ π dⁿ/dxⁿ cot(πx)
+        var c = 1 / Math.tan(Math.PI * x), P = [0, 1];   // cot as a polynomial in c; d/dx c = −π(1 + c²)
+        for (var d = 0; d < n; d++) { var Q = []; for (var j = 0; j < P.length + 1; j++) Q.push(0); for (var j2 = 1; j2 < P.length; j2++) { Q[j2 - 1] += -Math.PI * j2 * P[j2]; Q[j2 + 1] += -Math.PI * j2 * P[j2]; } P = Q; }
+        var dv = 0, cp = 1; for (var j3 = 0; j3 < P.length; j3++) { dv += P[j3] * cp; cp *= c; }
+        var rhs = (n % 2 ? -1 : 1) * Math.PI * dv, other = polygamma(n, 1 - x);
+        return (rhs - other) / (n % 2 ? 1 : -1); }
       var sgn = n % 2 ? 1 : -1, s = 0; while (x < 30) { s += 1 / Math.pow(x, n + 1); x++; }
       s *= sgn * fact(n);
       // (−1)^{n+1}[ (n−1)!/xⁿ + n!/(2x^{n+1}) + Σ B_{2k}(2k+n−1)!/((2k)! x^{2k+n}) ]
@@ -11727,7 +11739,17 @@ function texCompact(tex) {
         if (z === 1) return NaN; var n = -s, S = [[1]]; for (var i = 1; i <= n + 1; i++) { S.push([]); for (var j = 0; j <= i; j++) S[i][j] = (j === 0 ? (i === 0 ? 1 : 0) : (j <= i - 1 ? j * (S[i - 1][j] || 0) : 0) + (S[i - 1][j - 1] || 0)); }
         var u = z / (1 - z), r0 = 0, up = u; for (var k0 = 0; k0 <= n; k0++) { r0 += fact(k0) * S[n + 1][k0 + 1] * up; up *= u; } return r0; }
       if (z === 1) return s > 1 ? zeta(s) : NaN;
-      if (z > 1) return NaN;   // complex there
+      if (z > 1) {   // on the cut: the value from below the real axis (mpmath's / Mathematica's convention), integer s ≥ 2 by inversion
+        if (s !== Math.round(s) || s < 2) return NaN;
+        // Li_s(z) + (−1)^s Li_s(1/z) = −(2πi)^s/s! B_s(1/2 + ln(−z)/(2πi)), ln(−z) = ln z − iπ (z approached from below)
+        var Lr = Math.log(z), Li_ = -Math.PI, w2 = [0.5 + Li_ / (2 * Math.PI), -Lr / (2 * Math.PI)];   // ln(−z)/(2πi) = (Lr + i·Li_)/(2πi) = Li_/(2π) − i Lr/(2π)
+        var Bk2 = [1, -0.5]; for (var q2 = 2; q2 <= s; q2++) Bk2.push(q2 % 2 ? 0 : B2[q2 / 2 - 1]);
+        var pw = [[1, 0]]; for (var q3 = 1; q3 <= s; q3++) pw.push(cmul(pw[q3 - 1], w2));
+        var ac = [0, 0]; for (var q4 = 0; q4 <= s; q4++) { var cb2 = fact(s) / (fact(q4) * fact(s - q4)) * Bk2[q4]; ac = [ac[0] + cb2 * pw[s - q4][0], ac[1] + cb2 * pw[s - q4][1]]; }
+        var tp2 = [1, 0]; for (var q5 = 0; q5 < s; q5++) tp2 = cmul(tp2, [0, 2 * Math.PI]);
+        var rh = cmul(tp2, ac); rh = [-rh[0] / fact(s), -rh[1] / fact(s)];
+        var inv = polylog(s, 1 / z), sg = s % 2 ? -1 : 1;
+        return [rh[0] - sg * inv, -rh[1]]; }
       if (Math.abs(z) <= 0.5) { var sm = 0, zk = z; for (var k = 1; k < 2000; k++) { var t = zk / Math.pow(k, s); sm += t; if (Math.abs(t) < 1e-17 * Math.abs(sm)) break; zk *= z; } return sm; }
       if (z > 0.5) {   // Li_s(e^μ) = Γ(1−s)(−μ)^{s−1} + Σ ζ(s−k) μ^k/k!  (integer s: the harmonic-number form)
         var mu = Math.log(z), r = 0, mk = 1, isInt = s === Math.round(s) && s >= 1;
@@ -11754,7 +11776,7 @@ function texCompact(tex) {
   function h_mei(x) { return SF.Ei(realOf(x, "Ei")); }
   function h_mli(x) { return SF.li(realOf(x, "li")); }
   function h_mpolygamma(n, x) { var nv = realOf(n, "polygamma"), xv = realOf(x, "polygamma"); if (nv === 0) return h_mdigamma(xv); return SF.polygamma(nv, xv); }
-  function h_mpolylog(sv, z) { return SF.polylog(realOf(sv, "Li"), realOf(z, "Li")); }
+  function h_mpolylog(sv, z) { var r = SF.polylog(realOf(sv, "Li"), realOf(z, "Li")); return Array.isArray(r) ? math.complex(r[0], r[1]) : r; }
   function h_mdigamma(x) {
     var c = toC(x);
     if (!c) return NaN;
@@ -13721,6 +13743,7 @@ function texCompact(tex) {
                 merfc: h_erfc, merfinv: h_erfinv, erfi: h_erfi,
                 mairyai: h_airyai, mairybi: h_airybi, mairyaip: h_airyaip, mairybip: h_airybip, mlegendre: h_legendre, mchebyshev: h_chebyshev, mhermite: h_hermite,
                 mellipticK: h_ellipticK, mellipticE: h_ellipticE,
+                iverson: function (b) { return b === true || b === 1 ? 1 : b === false || b === 0 ? 0 : NaN; },
                 msi: h_msi, mci: h_mci, mei: h_mei, mli: h_mli, mpolygamma: h_mpolygamma, mpolylog: h_mpolylog,
                 msiegeltheta: h_riemannSiegelTheta, mjacobitheta: h_jacobiTheta, mhardyz: h_hardyZ,
                 ntaylor: h_ntaylor, nfourier: h_nfourier,
@@ -37276,11 +37299,23 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       { sel: 3, p: ["j", "z", "q"], k: "expr", f: "1+2*nsum1", sum: { v: "k", lo: "1", hi: "Infinity", f: "q^(k^2)*cos(2*k*z)" }, dom: ["q>-1", "q<1"], nm: "θ₃(z, q) = 1 + 2Σₖ₌₁^∞ q^(k²) cos 2kz" },
       { sel: 4, p: ["j", "z", "q"], k: "expr", f: "1+2*nsum1", sum: { v: "k", lo: "1", hi: "Infinity", f: "(-1)^k*q^(k^2)*cos(2*k*z)" }, dom: ["q>-1", "q<1"], nm: "θ₄(z, q) = 1 + 2Σₖ₌₁^∞ (−1)ᵏ q^(k²) cos 2kz" }],
     msi: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "x", f: "sin(t)/t", dom: [], nm: "Si(x) = ∫₀ˣ sin(t)/t dt" }],
-    mci: [{ p: ["x"], k: "expr", f: "0.5772156649015329+log(x)+nsum1", sum: null, dom: ["x>0"], nm: "Ci(x) = γ + ln x + ∫₀ˣ (cos t − 1)/t dt (x > 0)", intf: { v: "t", lo: "0", hi: "x", f: "(cos(t)-1)/t" } }],
-    mei: [{ p: ["x"], k: "expr", f: "0.5772156649015329+log(abs(x))+nsum1", sum: { v: "k", lo: "1", hi: "Infinity", f: "x^k/(k*factorial(k))" }, dom: ["x!=0"], nm: "Ei(x) = γ + ln|x| + Σₖ₌₁^∞ xᵏ/(k·k!) (x ≠ 0; equal to −PV∫₋ₓ^∞ e^(−t)/t dt)" }],
+    mci: [{ p: ["x"], k: "expr", f: "gamma+log(x)+nsum1", sum: null, dom: ["x>0"], nm: "Ci(x) = γ + ln x + ∫₀ˣ (cos t − 1)/t dt (x > 0)", intf: { v: "t", lo: "0", hi: "x", f: "(cos(t)-1)/t" } }],
+    mei: [{ p: ["x"], k: "expr", f: "gamma+log(abs(x))+nsum1", sum: { v: "k", lo: "1", hi: "Infinity", f: "x^k/(k*factorial(k))" }, dom: ["x!=0"], nm: "Ei(x) = γ + ln|x| + Σₖ₌₁^∞ xᵏ/(k·k!) (x ≠ 0; equal to −PV∫₋ₓ^∞ e^(−t)/t dt)" }],
     mli: [{ p: ["x"], k: "expr", f: "mei(log(x))", dom: ["x>0", "x!=1"], nm: "li(x) = Ei(ln x) = PV∫₀ˣ dt/ln t (x > 0, x ≠ 1)" }],
     mpolygamma: [{ p: ["n", "x"], k: "expr", f: "(-1)^(n+1)*factorial(n)*nsum1", sum: { v: "k", lo: "0", hi: "Infinity", f: "1/(x+k)^(n+1)" }, dom: ["n==round(n)", "n>=1", "x>0"], nm: "ψ⁽ⁿ⁾(x) = (−1)^(n+1) n! Σₖ₌₀^∞ 1/(x + k)^(n+1) (integer n ≥ 1, x > 0); ψ⁽⁰⁾ = ψ" }],
-    mpolylog: [{ p: ["s", "z"], k: "sum", v: "k", lo: "1", hi: "Infinity", f: "z^k/k^s", dom: ["z>-1", "z<1"], nm: "Liₛ(z) = Σₖ₌₁^∞ zᵏ/kˢ (|z| < 1; continued analytically, real for z ≤ 1)" }],
+    mpolylog: [{ p: ["s", "z"], k: "known", known: function (A) {
+        var sv = NaN, zv = NaN; try { sv = Number(math.evaluate(A[0])); zv = Number(math.evaluate(A[1])); } catch (e) { }
+        if (!isFinite(sv) || sv !== Math.round(sv)) return null;
+        if (sv === 1) return { f: "-log(1-(" + A[1] + "))", nm: "Li₁(z) = −ln(1 − z) (the series of −ln(1 − z))", dom: ["(" + A[1] + ")<1"] };
+        if (sv === 0) return { f: "(" + A[1] + ")/(1-(" + A[1] + "))", nm: "Li₀(z) = z/(1 − z) (the geometric series)", dom: ["(" + A[1] + ")!=1"] };
+        if (!isFinite(zv)) return null;
+        if (zv === 0) return { f: "0", nm: "Liₛ(0) = 0" };
+        if (zv === 1 && sv >= 2) return { f: "ap(zeta,(" + sv + "))", nm: "Liₛ(1) = ζ(s) (s > 1, the series at z = 1)" };
+        if (zv === -1 && sv >= 1) return { f: "-(1-2^(1-" + sv + "))*ap(zeta,(" + sv + "))", nm: "Liₛ(−1) = −(1 − 2^(1−s)) ζ(s) (the alternating series)" };
+        if (zv === 0.5 && sv === 2) return { f: "pi^2/12-log(2)^2/2", nm: "Li₂(½) = π²/12 − ln²2/2 (Euler's reflection Li₂(z) + Li₂(1 − z) = π²/6 − ln z·ln(1 − z) at z = ½) [cited]" };
+        if (zv === 0.5 && sv === 3) return { f: "7/8*ap(zeta,(3))-pi^2*log(2)/12+log(2)^3/6", nm: "Li₃(½) = 7ζ(3)/8 − π² ln 2/12 + ln³2/6 (Landen's identity at z = ½) [cited]" };
+        return null; } },
+      { p: ["s", "z"], k: "sum", v: "k", lo: "1", hi: "Infinity", f: "z^k/k^s", dom: ["z>-1", "z<1"], nm: "Liₛ(z) = Σₖ₌₁^∞ zᵏ/kˢ (|z| < 1; continued analytically, real for z ≤ 1)" }],
     // defined implicitly or as an inverse: the definition is stated (help, notes); check() proves from the defining property
     mlambertw: [{ p: ["x"], k: "sum", v: "k", lo: "1", hi: "Infinity", f: "(-k)^(k-1)/factorial(k)*x^k", dom: ["x>-0.36787944117144233", "x<0.36787944117144233"], nm: "W(x) is the solution w ≥ −1 of w·e^w = x (x ≥ −1/e); for |x| < 1/e, W(x) = Σₖ₌₁^∞ (−k)^(k−1) xᵏ/k! (Lagrange inversion)" }],
     merfinv: [{ p: ["x"], k: "none", nm: "erfinv(y) is the x with erf(x) = y (−1 < y < 1)" }],
@@ -37290,7 +37325,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     msiegeltheta: [{ p: ["t"], k: "none", nm: "θ(t) = arg Γ(1/4 + it/2) − (t/2) ln π (continuous branch, θ(0) = 0)" }],
     mhardyz: [{ p: ["t"], k: "none", nm: "Z(t) = e^(iθ(t)) ζ(1/2 + it)" }],
     primepi: [{ p: ["x"], k: "sum", v: "k", lo: "2", hi: "floor(x)", f: "isprime(k)", dom: [], nm: "π(x) = Σ_{2 ≤ k ≤ x} [k prime]" }],
-    totient: [{ p: ["n"], k: "sum", v: "k", lo: "1", hi: "n", f: "equal(gcd(k,n),1)", dom: ["n==round(n)", "n>=1"], nm: "φ(n) = #{1 ≤ k ≤ n : gcd(k, n) = 1} = Σₖ₌₁ⁿ [gcd(k, n) = 1]" }]
+    totient: [{ p: ["n"], k: "sum", v: "k", lo: "1", hi: "n", f: "iverson(gcd(k,n)==1)", dom: ["n==round(n)", "n>=1"], nm: "φ(n) = #{1 ≤ k ≤ n : gcd(k, n) = 1} = Σₖ₌₁ⁿ [gcd(k, n) = 1]" }]
   };
   // rewrite every call of a defined function in a check() side by its definition (each choice of form), as new sides
   function specRewrite(side) {
@@ -37314,6 +37349,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         if (d.p.length !== c.args.length) { ok = false; return; }
         var astr = c.args.map(function (a) { return a.toString(); });
         if (d.sel) { var sv = NaN; try { sv = Number(math.evaluate(astr[0])); } catch (e) { } if (sv !== d.sel) { ok = false; return; } }
+        if (d.k === "known") { var kv = d.known(astr); if (!kv) { ok = false; return; } repl.set(c.node, "(" + kv.f + ")"); (kv.dom || []).forEach(function (cd) { if (conds.indexOf(cd) < 0) conds.push(cd); }); names.push(kv.nm); return; }
         var mp = {}; d.p.forEach(function (pn, k) { mp[pn] = "(" + astr[k] + ")"; });
         var inst = function (str) { return DE.sub(str, mp); };
         // the dummy variable: one that occurs in no argument
@@ -37335,6 +37371,46 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     });
     return out;
   }
+  // functions defined as inverses: their defining identities, used as rewrites (f(f⁻¹(u)) = u where f⁻¹ is defined)
+  var INVDEF = [
+    { outer: "erf", inner: "merfinv", dom: function (u) { return ["(" + u + ")>-1", "(" + u + ")<1"]; }, nm: "erfinv(y) is the x with erf(x) = y, so erf(erfinv(y)) = y (−1 < y < 1)" },
+    { outer: "merfinv", inner: "erf", dom: function () { return []; }, nm: "erf is strictly increasing, so erfinv(erf(x)) = x" },
+    { outer: "mlambertw", innerProd: true, dom: function (u) { return ["(" + u + ")>=-1"]; }, nm: "W(x) is the solution w ≥ −1 of w·e^w = x, so W(u·e^u) = u for u ≥ −1" },
+    { outer: "exp", inner: "mlambertw", toX: true, dom: function (u) { return ["(" + u + ")!=0", "(" + u + ")>=-0.36787944117144233"]; }, nm: "W(x)·e^(W(x)) = x, so e^(W(x)) = x/W(x) (x ≠ 0, x ≥ −1/e)" }];
+  function invRewrite(side) {
+    var conds = [], names = [], hit = false, root;
+    try { root = math.parse(side.s); } catch (e) { return null; }
+    var strip = function (n) { while (n && n.type === "ParenthesisNode") n = n.content; return n; };
+    var canonS = function (n) { return n.toString().replace(/[\s()]/g, ""); };
+    var out = root.transform(function (q) {
+      // e^(u) is exp(u)
+      if (q.type === "OperatorNode" && q.fn === "pow" && strip(q.args[0]).type === "SymbolNode" && strip(q.args[0]).name === "e") q = new math.FunctionNode("exp", [q.args[1]]);
+      // [P] with P a comparison of constants: decided exactly when the two values differ clearly or are the same exact rational
+      if (q.type === "FunctionNode" && q.fn && q.fn.name === "iverson" && q.args.length === 1) { var cnd = strip(q.args[0]), hasV = false;
+        cnd.traverse(function (z) { if (z.type === "SymbolNode" && !/^(pi|e)$/.test(z.name) && typeof math[z.name] !== "function") hasV = true; });
+        if (!hasV && cnd.type === "OperatorNode" && cnd.args.length === 2) { var va = NaN, vb = NaN; try { va = Number(math.evaluate(cnd.args[0].toString())); vb = Number(math.evaluate(cnd.args[1].toString())); } catch (e) { }
+          if (isFinite(va) && isFinite(vb) && Math.abs(va - vb) > 1e-9 * (1 + Math.abs(va) + Math.abs(vb))) { hit = true; if (names.indexOf("Iverson's bracket: [P] = 1 if P holds, 0 if not") < 0) names.push("Iverson's bracket: [P] = 1 if P holds, 0 if not");
+            var tv = { larger: va > vb, smaller: va < vb, largerEq: va > vb, smallerEq: va < vb, equal: false, unequal: true }[cnd.fn];
+            if (tv !== undefined) return new math.ConstantNode(tv ? 1 : 0); } } }
+      // W(u)·e^(W(u)) = u, the defining equation (u ≥ −1/e)
+      if (q.type === "OperatorNode" && q.fn === "multiply" && q.args.length === 2) { var isW = function (n) { n = strip(n); return n.type === "FunctionNode" && n.fn && n.fn.name === "mlambertw" && n.args.length === 1 ? canonS(n.args[0]) : null; },
+          isEW = function (n) { n = strip(n); if (n.type === "FunctionNode" && n.fn && n.fn.name === "exp") return isW(n.args[0]); if (n.type === "OperatorNode" && n.fn === "pow" && strip(n.args[0]).type === "SymbolNode" && strip(n.args[0]).name === "e") return isW(n.args[1]); return null; };
+        var w1 = isW(q.args[0]), e1 = isEW(q.args[1]), w2 = isW(q.args[1]), e2 = isEW(q.args[0]), uu = w1 !== null && w1 === e1 ? strip(q.args[0]).args[0].toString() : w2 !== null && w2 === e2 ? strip(q.args[1]).args[0].toString() : null;
+        if (uu !== null) { hit = true; var nmW = "W(x) is the solution w ≥ −1 of w·e^w = x (x ≥ −1/e)"; if (names.indexOf(nmW) < 0) names.push(nmW); var cW = "(" + uu + ")>=-0.36787944117144233"; if (conds.indexOf(cW) < 0) conds.push(cW); return math.parse("(" + uu + ")"); } }
+      if (q.type !== "FunctionNode" || !q.fn || q.args.length !== 1) return q;
+      var a0 = strip(q.args[0]);
+      for (var k = 0; k < INVDEF.length; k++) { var R = INVDEF[k]; if (q.fn.name !== R.outer) continue;
+        if (R.inner && a0.type === "FunctionNode" && a0.fn && a0.fn.name === R.inner && a0.args.length === 1) {
+          var u = a0.args[0].toString(); hit = true; R.dom(u).forEach(function (c) { if (conds.indexOf(c) < 0) conds.push(c); }); if (names.indexOf(R.nm) < 0) names.push(R.nm);
+          return R.toX ? math.parse("(" + u + ")/mlambertw(" + u + ")") : math.parse("(" + u + ")"); }
+        if (R.innerProd && a0.type === "OperatorNode" && a0.fn === "multiply" && a0.args.length === 2) {   // W(u·e^u)
+          var A = strip(a0.args[0]), B = strip(a0.args[1]), eArg = function (n) { n = strip(n); if (n.type === "FunctionNode" && n.fn && n.fn.name === "exp") return n.args[0].toString().replace(/\s/g, ""); if (n.type === "OperatorNode" && n.fn === "pow" && strip(n.args[0]).toString() === "e") return n.args[1].toString().replace(/[\s()]/g, ""); return null; };
+          var uA = A.toString().replace(/[\s()]/g, ""), eB = eArg(B), uB = B.toString().replace(/[\s()]/g, ""), eA = eArg(A);
+          var u2 = eB !== null && eB.replace(/[()]/g, "") === uA ? A.toString() : eA !== null && eA.replace(/[()]/g, "") === uB ? B.toString() : null;
+          if (u2) { hit = true; R.dom(u2).forEach(function (c) { if (conds.indexOf(c) < 0) conds.push(c); }); if (names.indexOf(R.nm) < 0) names.push(R.nm); return math.parse("(" + u2 + ")"); } } }
+      return q; });
+    return hit ? { s: out.toString(), bank: side.bank || [], conds: conds, names: names } : null;
+  }
   // a check() step proved from the definitions: each integral / sum on one side is matched with one on the other
   // (same bounds, integrands equal after renaming the dummy variable, both proved by the kernel), the matched pairs are
   // replaced by one symbol, and the rest is proved by the kernel
@@ -37342,8 +37418,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var hasNS = function (sd) { return /n(int|sum)\(/.test(sd.s); };
     var cand = [];
     var rl = specRewrite(L), rr = specRewrite(R);
-    if (!rl.length && !rr.length && !/nint\(/.test(L.s + R.s)) return null;
-    var Ls = rl.concat([{ s: L.s, bank: L.bank || [], conds: [], names: [] }]), Rs = rr.concat([{ s: R.s, bank: R.bank || [], conds: [], names: [] }]);
+    if (!rl.length && !rr.length && !/nint\(/.test(L.s + R.s) && !invRewrite(L) && !invRewrite(R)) return null;
+    var il = invRewrite(L), ir = invRewrite(R);
+    var Ls = (il ? [il] : []).concat(rl, [{ s: L.s, bank: L.bank || [], conds: [], names: [] }]), Rs = (ir ? [ir] : []).concat(rr, [{ s: R.s, bank: R.bank || [], conds: [], names: [] }]);
     var opt0 = { upToC: false, decTol: null, defs: kdefs, pts: [{}], okPt: [false], noQuick: false };
     // aᵇ with a symbolic exponent is by definition exp(b·ln a) (principal branch): written so, the kernel compares exponents
     // ln a is then an opaque atom (one symbol per base, the same on both sides): what is proved for every value of it holds
@@ -37354,10 +37431,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var bs = b0.toString().replace(/[()\s]/g, ""); if (hasS && bs !== "e") { if (!lnAt[bs]) lnAt[bs] = "Lnq" + (lnN++) + "__"; return math.parse("exp((" + q.args[1].toString() + ")*" + lnAt[bs] + ")"); } } return q; }).toString(); } catch (e) { return str; } };
     var pv = function (a, b) { try { if (proveStep({ s: a, bank: [] }, { s: b, bank: [] }, opt0).status === "proved") return true; } catch (e) { }
       try { var a2 = expForm(a), b2 = expForm(b); if ((a2 !== a || b2 !== b) && proveStep({ s: a2, bank: [] }, { s: b2, bank: [] }, opt0).status === "proved") return true; } catch (e2) { }
+      // special-function calls the kernel doesn't know: each distinct call an opaque symbol (the same call, the same value)
+      try { var fAt = {}, fN = 0, opq = function (str) { return math.parse(str).transform(function (q) { if (q.type === "FunctionNode" && q.fn && (SPECDEF[q.fn.name] || q.fn.name === "iverson")) { var k = canon(q.toString()); if (!fAt[k]) fAt[k] = "Fnq" + (fN++) + "__"; return new math.SymbolNode(fAt[k]); } return q; }).toString(); };
+        var a4 = opq(a), b4 = opq(b); if ((a4 !== a || b4 !== b) && proveStep({ s: a4, bank: [] }, { s: b4, bank: [] }, opt0).status === "proved") return true; } catch (e4) { }
       // and with ln a kept (so ln(ab) = ln a + ln b and the like can be used)
       try { var a3 = expLn(a), b3 = expLn(b); if ((a3 !== a || b3 !== b) && proveStep({ s: a3, bank: [] }, { s: b3, bank: [] }, opt0).status === "proved") return true; } catch (e3) { }
       return false; };
-    var eqK = function (a, b) { if (a.replace(/\s/g, "") === b.replace(/\s/g, "")) return true; return pv(a, b); };
+    var unpar = function (n) { return n.transform(function (q) { return q.type === "ParenthesisNode" ? unpar(q.content) : q; }); };
+    var canon = function (str) { try { return unpar(math.parse(str)).toString().replace(/\s/g, ""); } catch (e) { return str.replace(/\s/g, ""); } };
+    var eqK = function (a, b) { if (a.replace(/\s/g, "") === b.replace(/\s/g, "") || canon(a) === canon(b)) return true; return pv(a, b); };
     // first by the definitions alone; then with integrals evaluated exactly (the sides as written first)
     var plan = [];
     Ls.forEach(function (A0) { Rs.forEach(function (B0) { plan.push([A0, B0, false]); }); });
@@ -37407,7 +37489,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (cBad) continue;
       // Γ as the kernel writes it
       var toAp = function (str) { try { return math.parse(str).transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "gamma" && q.args.length === 1) return math.parse("ap(Gamma,(" + q.args[0].toString() + "))"); return q; }).toString(); } catch (e) { return str; } };
-      if (pv(toAp(sa), toAp(sb))) return { conds: cAll, names: A.names.concat(B.names).concat(xNames), atoms: cls.length, byDef: A.names.length + B.names.length > 0 };
+      if (canon(toAp(sa)) === canon(toAp(sb)) || pv(toAp(sa), toAp(sb))) return { conds: cAll, names: A.names.concat(B.names).concat(xNames), atoms: cls.length, byDef: A.names.length + B.names.length > 0 };
       if (false) return { conds: A.conds.concat(B.conds.filter(function (c) { return A.conds.indexOf(c) < 0; })), names: A.names.concat(B.names), atoms: cls.length };
     }
     return null;
@@ -37615,7 +37697,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         pf = { status: "proved", dp: dp }; bad = null; both = 0;
         var inDom = function (p) { return dp.conds.every(function (c) { try { return !!math.evaluate(c, Object.assign({}, sc0, p)); } catch (e) { return false; } }); };
         var dpts = []; pts.forEach(function (p, k9) { if (inDom(p)) dpts.push(k9); });
-        for (var tr = 0; tr < 400 && dpts.length < 8; tr++) { var pn = {}; free.forEach(function (v) { pn[v] = v === "C" ? 0 : intVars[v] ? 1 + (tr % 9) : (tr % 2 ? 1 : -1) * (0.05 + 6 * rnd()); }); if (inDom(pn)) { pts.push(pn); dpts.push(pts.length - 1); } }
+        var wantInt = dp.conds.some(function (c) { return /round/.test(c); });
+        for (var tr = 0; tr < 400 && dpts.length < 8; tr++) { var pn = {}; free.forEach(function (v) { pn[v] = v === "C" ? 0 : (intVars[v] || (wantInt && tr % 2)) ? 1 + (tr % 13) : (tr % 4 < 2 ? 1 : -1) * (0.05 + 6 * rnd()); }); if (inDom(pn)) { pts.push(pn); dpts.push(pts.length - 1); } }
         dpts.forEach(function (k9) { var la = val(sides[i], pts[k9]), lb = val(sides[i + 1], pts[k9]); if (!fin(la) || !fin(lb)) return; both++; if (!sameV(la, lb, 1e-6)) bad = bad || { k: k9, a: la, b: lb }; });
       }
       // proved, but the two sides were never both defined at a test value: possibly a vacuous identity (ln(−x) = ln x)
@@ -37705,15 +37788,16 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var dpWhy = null;
       if (dp) {
         var cTx = dp.conds.map(function (c) {
+          var cz = c.replace(/[\s()]/g, ""), mz = /^(.+)(==|!=)round(.+)$/.exec(cz); if (mz && mz[1] === mz[3]) return mz[1] + (mz[2] === "==" ? " ∈ ℤ" : " ∉ ℤ");
           // linear in one variable: solved for it (x + 1 > 0 → x > −1)
           try { var m0 = /^(.*?)(>=|<=|!=|==|>|<)(.*)$/.exec(c.replace(/\s/g, "")); if (m0 && !/round/.test(c)) { var g = math.compile("(" + m0[1] + ")-(" + m0[3] + ")"), vs = [];
             math.parse(c.replace(/(>=|<=|!=|==|>|<)/, "-")).traverse(function (z) { if (z.type === "SymbolNode" && !/^(pi|e)$/.test(z.name) && vs.indexOf(z.name) < 0) vs.push(z.name); });
             if (vs.length === 1) { var ev = function (t) { var sc = {}; sc[vs[0]] = t; return Number(g.evaluate(sc)); }, b0 = ev(0), a0 = ev(1) - b0;
               if (a0 !== 0 && Math.abs(ev(2.5) - (b0 + 2.5 * a0)) < 1e-12 * (1 + Math.abs(b0) + Math.abs(a0))) { var op = m0[2]; if (a0 < 0) op = { ">": "<", "<": ">", ">=": "<=", "<=": ">=" }[op] || op;
-                var rt = -b0 / a0, rs = (DE.ratStr(rt) || fmtNum(rt, 10)).replace(/^\((.*)\)$/, "$1").replace(/^-\((.*)\)$/, "-$1"); return vs[0] + " " + ({ ">=": "≥", "<=": "≤", "!=": "≠", "==": "=" }[op] || op) + " " + String(rs).replace(/^-/, "−"); } } } } catch (eL) { }
+                var rt = -b0 / a0, rs = Math.abs(Math.abs(rt) - 1 / Math.E) < 1e-12 ? (rt < 0 ? "-" : "") + "1/e" : (DE.ratStr(rt) || fmtNum(rt, 10)).replace(/^\((.*)\)$/, "$1").replace(/^-\((.*)\)$/, "-$1"); return vs[0] + " " + ({ ">=": "≥", "<=": "≤", "!=": "≠", "==": "=" }[op] || op) + " " + String(rs).replace(/^-/, "−"); } } } } catch (eL) { }
           return c.replace(/\s/g, "").replace(/^\(+/, "").replace(/\)+(?=[<>=!])/, "").replace(/(>=|<=|!=|==|>|<)\(+/, "$1").replace(/\)+$/, "").replace(/>=/g, " ≥ ").replace(/<=/g, " ≤ ").replace(/!=/g, " ≠ ").replace(/([^≥≤≠ ])([<>])/g, "$1 $2 ").replace(/\*/g, "·");
         }).map(function (c) { return c.replace(/\(([^()]*)\)/g, "$1").replace(/>=/g, " ≥ ").replace(/<=/g, " ≤ ").replace(/!=/g, " ≠ ").replace(/==round\(([^()]*)\)/, " ∈ ℤ").replace(/([^ ≥≤≠])([<>])/g, "$1 $2 ").replace(/\*/g, "·"); });
-        how = bad ? how : "true" + (cTx.length ? " for " + cTx.join(", ") : "") + (dp.byDef ? " · by definition" : " · by exact evaluation");
+        how = bad ? how : "true" + (cTx.length ? " for " + cTx.join(", ") : "") + (dp.names.some(function (n) { return /\[cited\]/.test(n); }) ? " · by a known value (cited)" : dp.byDef ? " · by definition" : " · by exact evaluation");
         dpWhy = [(dp.byDef ? "From the definition" + (dp.names.length > 1 ? "s" : "") + ": " : "From: ") + dp.names.join("; ") + ".",
           "Each integral or sum on one side was matched with one on the other: the same bounds, and integrands that the kernel reduces to the same expression after renaming the variable of integration; what is left was reduced to 0 exactly.",
           cTx.length ? "Valid where the definition" + (dp.names.length > 1 ? "s hold" : " holds") + " (" + cTx.join(", ") + "); outside that the integral or series diverges, so the statement says nothing there. Tested numerically only there." : "Tested numerically as well."];
@@ -54423,7 +54507,7 @@ ck("c → 3: v's range [0, 3]",R[n3+3].pdoms.v.t1===3);
 ck("c → 3: u's range ±√3",Math.abs(R[n3+4].pdoms.u.t1-Math.sqrt(3))<1e-9&&R[n3+4].pdoms.u.s1==="√(3)");
 var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SLIDERS/RANGES "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},2500);},9000);
 
-setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["1=\\frac{e^{x}+x}{e^{x}+x}","ok"],["\\frac{\\sqrt{x^{2}-4}}{\\sqrt{x-2}}=\\sqrt{x+2}","ok"],["\\sqrt{x^{2}}+x=2\\max\\left(x,0\\right)","ok"],["\\max\\left(x,0\\right)=x","bad"],["1=\\frac{g^{2}+h^{2}-100}{g^{2}+h^{2}-100}","ok"],["1=\\frac{x-\\cos x-1000000}{x-\\cos x-1000000}","ok"],["\\left|x-1\\right|+\\left|x-2\\right|+\\left|x-3\\right|+\\left|x-4\\right|=\\left|1-x\\right|+\\left|2-x\\right|+\\left|3-x\\right|+\\left|4-x\\right|","ok"],["1=\\frac{x-\\cos x}{x-\\cos x}","ok"],["\\sqrt{3x-1}=\\frac{3x-1}{\\sqrt{3x-1}}","ok"],["\\left|e^{x}-1\\right|=\\left(e^{x}-1\\right)\\operatorname{sign}\\left(x\\right)","ok"],["\\Gamma \\left(x\\right)=\\int _0^{\\infty }e^{-t}t^{\\left(x-1\\right)}dt","ok"],["\\zeta\\left(s\\right)=\\sum_{n=1}^{\\infty}\\frac{1}{n^{s}}","ok"],["\\Gamma\\left(x\\right)=\\int_0^{\\infty}e^{-t}t^{x}dt","bad"],["\\operatorname{erf}\\left(x\\right)=\\int_0^{x}e^{-t^{2}}dt","bad"],["\\Gamma\\left(x\\right)=2\\int_0^{\\infty}u^{2x-1}e^{-u^{2}}du","ok"],["\\Gamma\\left(x\\right)=3\\int_0^{\\infty}u^{2x-1}e^{-u^{2}}du","bad"],["\\operatorname{Si}\\left(x\\right)=\\int_0^{x}\\frac{\\sin t}{t}dt","ok"],["\\operatorname{Li}_{2}\\left(z\\right)=\\sum_{k=1}^{\\infty}\\frac{z^{k}}{k^{2}}","ok"],["\\operatorname{arccosh}\\left(\\cosh x\\right)=\\left|x\\right|","ok"],["1=\\frac{x-\\cos x-100}{x-\\cos x-100}","ok"],["\\ln\\left(x^{2}\\right)=2\\ln x","ok"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","ok"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"],["x+1=\\frac{x^{2}-1}{x-1}","ok"],["\\cos x=\\frac{\\sin\\left(2x\\right)}{2\\sin x}","ok"],["x=\\frac{x\\sqrt{\\left(x-3\\right)^{2}-0.000001}}{\\sqrt{\\left(x-3\\right)^{2}-0.000001}}","ok"]];
+setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["1=\\frac{e^{x}+x}{e^{x}+x}","ok"],["\\frac{\\sqrt{x^{2}-4}}{\\sqrt{x-2}}=\\sqrt{x+2}","ok"],["\\sqrt{x^{2}}+x=2\\max\\left(x,0\\right)","ok"],["\\max\\left(x,0\\right)=x","bad"],["1=\\frac{g^{2}+h^{2}-100}{g^{2}+h^{2}-100}","ok"],["1=\\frac{x-\\cos x-1000000}{x-\\cos x-1000000}","ok"],["\\left|x-1\\right|+\\left|x-2\\right|+\\left|x-3\\right|+\\left|x-4\\right|=\\left|1-x\\right|+\\left|2-x\\right|+\\left|3-x\\right|+\\left|4-x\\right|","ok"],["1=\\frac{x-\\cos x}{x-\\cos x}","ok"],["\\sqrt{3x-1}=\\frac{3x-1}{\\sqrt{3x-1}}","ok"],["\\left|e^{x}-1\\right|=\\left(e^{x}-1\\right)\\operatorname{sign}\\left(x\\right)","ok"],["\\Gamma \\left(x\\right)=\\int _0^{\\infty }e^{-t}t^{\\left(x-1\\right)}dt","ok"],["\\zeta\\left(s\\right)=\\sum_{n=1}^{\\infty}\\frac{1}{n^{s}}","ok"],["\\Gamma\\left(x\\right)=\\int_0^{\\infty}e^{-t}t^{x}dt","bad"],["\\operatorname{erf}\\left(x\\right)=\\int_0^{x}e^{-t^{2}}dt","bad"],["\\Gamma\\left(x\\right)=2\\int_0^{\\infty}u^{2x-1}e^{-u^{2}}du","ok"],["\\Gamma\\left(x\\right)=3\\int_0^{\\infty}u^{2x-1}e^{-u^{2}}du","bad"],["\\operatorname{Si}\\left(x\\right)=\\int_0^{x}\\frac{\\sin t}{t}dt","ok"],["\\operatorname{Li}_{2}\\left(z\\right)=\\sum_{k=1}^{\\infty}\\frac{z^{k}}{k^{2}}","ok"],["\\operatorname{totient}\\left(n\\right)=\\sum_{k=1}^{n}\\left[\\gcd\\left(k,n\\right)=1\\right]","ok"],["\\operatorname{Li}_{2}\\left(\\frac{1}{2}\\right)=\\frac{\\pi^{2}}{12}-\\frac{\\ln^{2}2}{2}","ok"],["\\operatorname{lambertw}\\left(x\\right)e^{\\operatorname{lambertw}\\left(x\\right)}=x","ok"],["\\operatorname{erf}\\left(\\operatorname{erfinv}\\left(u\\right)\\right)=2u","bad"],["\\operatorname{arccosh}\\left(\\cosh x\\right)=\\left|x\\right|","ok"],["1=\\frac{x-\\cos x-100}{x-\\cos x-100}","ok"],["\\ln\\left(x^{2}\\right)=2\\ln x","ok"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","ok"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"],["x+1=\\frac{x^{2}-1}{x-1}","ok"],["\\cos x=\\frac{\\sin\\left(2x\\right)}{2\\sin x}","ok"],["x=\\frac{x\\sqrt{\\left(x-3\\right)^{2}-0.000001}}{\\sqrt{\\left(x-3\\right)^{2}-0.000001}}","ok"]];
 var lg=[],ok=true;C.forEach(function(c){var got="?",hw="";try{var r=__cs({},__sp("\\operatorname{check}\\left("+c[0]+"\\right)"));var d=document.createElement("div");d.innerHTML=r.html;var e=d.querySelector(".stepRow");hw=(d.querySelector(".stepHow")||{}).textContent||"";got=e.classList.contains("ok")?"ok":e.classList.contains("dom")?"dom":e.classList.contains("num")?"num":"bad";}catch(e){got="err";}var g=got===c[1];if(!g)ok=false;lg.push((g?"✓ ":"✗ ")+c[0].replace(/\\left|\\right|\\operatorname/g,"")+" → "+got+(g?"":" (expected "+c[1]+": "+hw.slice(0,160)+")"));});
 var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:520px;white-space:pre-wrap";d.textContent="STEP CHECKER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},15000);
 }catch(e){document.title="ERR "+e.message;}},7500);});
