@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.7</span>
     </div>
   </header>
 
@@ -18286,16 +18286,8 @@ function texCompact(tex) {
       var f; try { f = conv(root); } catch (e) { f = null; } if (!f || bad || !P) return null;
       return { R: f[0], B: f[1], P: P };
     }
-    function integrate(str, x) {
-      var pz = parse(str, x); if (!pz) return null;
-      var Porig = C.p1t(pz.P), Pos = pstr(Porig, x), P = Porig, B = pz.B, sq = "sqrt(" + Pos + ")";
-      // P = s²·P₀ with P₀ squarefree: √P = s·√P₀ (√P₀ written back as √P/s, an exact identity of functions)
-      if (C.p1deg(C.p1gcd(P, pdt(P))) > 0) { var lcP = C.p1lc(P), fac = RI.PQ.sqf(C.p1scale(P, C.qinv(lcP))), sP = [q1], P0 = [lcP];
-        fac.forEach(function (V, i) { var m = i + 1; for (var t = 0; t < Math.floor(m / 2); t++) sP = C.p1mul(sP, V); if (m % 2) P0 = C.p1mul(P0, V); });
-        P = C.p1t(P0); B = C.r1mul(B, { n: sP, d: [q1] }); sq = "(sqrt(" + Pos + ")/(" + pstr(sP, x) + "))"; }
-      var n = C.p1deg(P); if (n < 3) return null;
-      var Wr = C.r1mul(B, { n: P, d: [q1] });
-      // Hermite reduction at finite poles: at a branch point (a factor of P) any pole is removed, elsewhere poles of order ≥ 2
+    // Hermite reduction at finite poles of W/√P: at a branch point (a factor of P) any pole is removed, elsewhere poles of order ≥ 2
+    function hermRed(Wr, P) {
       var Pr = { n: P, d: [q1] }, dPr = { n: pdt(P), d: [q1] }, r1d = function (R) { return C.r1div({ n: C.p1sub(C.p1mul(pdt(R.n), R.d), C.p1mul(R.n, pdt(R.d))), d: [q1] }, { n: C.p1mul(R.d, R.d), d: [q1] }); };
       var dS = function (S) { return C.r1add(C.r1mul(r1d(S), Pr), C.r1mul(S, C.r1mul(dPr, C.r1q(Q(1n, 2n))))); };
       var Stot = C.R0, gd = 0;
@@ -18308,14 +18300,104 @@ function texCompact(tex) {
         var Cc = C.p1dm(C.p1mul(Nn, xg.s), tgt.F).r, den = [q1]; for (var t3 = 0; t3 < (tgt.br ? tgt.k : tgt.k - 1); t3++) den = C.p1mul(den, tgt.F);
         var S0 = { n: C.p1t(Cc), d: den }; if (C.r1z(S0)) return null; S0 = C.r1(S0.n, S0.d);
         Stot = C.r1add(Stot, S0); Wr = C.r1sub(Wr, dS(S0)); }
-      if (C.p1deg(C.p1t(Wr.d)) > 0) { var qrW = C.p1dm(C.p1t(Wr.n), C.p1t(Wr.d)); if (C.p1t(qrW.r).length) return null;   // simple poles off the branch points: third kind at finite points, not decided here
-        Wr = { n: qrW.q, d: [q1] }; }
+      return { S: Stot, W: Wr };
+    }
+    // a rational square root, or null
+    function sqrtQ(q) { if (q[0] < 0n) return null; var r = function (v) { if (v < 0n) return null; var t = BigInt(Math.floor(Math.sqrt(Number(v)))); for (var d = -2n; d <= 2n; d++) { var u = t + d; if (u >= 0n && u * u === v) return u; } return null; };
+      var a = r(q[0]), b = r(q[1]); return a !== null && b !== null ? Q(a, b) : null; }
+    // the logarithmic part with poles at finite rational points (aᵢ, bᵢ) of y² = P (and at ∞± for even n): residues ρᵢ = c·nᵢ, nᵢ ∈ ℤ,
+    // D = Σ nᵢ(Pᵢ − ιPᵢ) + n∞(∞₊ − ∞₋). Elementary iff kD = div g for some k (then the log part is (c/k)·ln g, g anti-invariant) and the rest
+    // is exact. kD principal ⟺ f = p + q·y vanishing to order 2k|nᵢ| at Zᵢ (Pᵢ or ιPᵢ) with the right poles at ∞: a linear system. The order k
+    // is found modulo a good prime (reduction is injective on torsion), then one exact solve over ℚ decides.
+    function thirdKind(Wt, P, x, sq, curve) {
+      var n = C.p1deg(P), d = Math.floor(n / 2), g = Math.floor((n - 1) / 2), lc = C.p1lc(P);
+      var Dn = C.p1t(Wt.d), lD = C.p1lc(Dn), Dm = C.p1monic(Dn), Nn = C.p1scale(C.p1t(Wt.n), C.qinv(lD)), qr = C.p1dm(Nn, Dm), Nr = C.p1t(qr.r);
+      var rr = C.p1ratRoots(Dm); if (C.p1deg(rr.rest) > 0) return null;
+      var dD = pdt(Dm), pts = [];
+      for (var i = 0; i < rr.roots.length; i++) { var a = rr.roots[i]; if (pts.some(function (q) { return C.qeq(q.a, a); })) return null;
+        var Pa = C.p1eval(P, a), b = sqrtQ(Pa); if (!b || C.qz(b)) return null;
+        pts.push({ a: a, b: b, rho: C.qdiv(C.p1eval(Nr, a), C.qmul(C.p1eval(dD, a), b)) }); }
+      // residue at ∞₊ (even n; y ~ +√lc·x^d): −[x⁻¹](W/S₊)
+      var rInf = q0, lcs = null, NS = 4 * n + 40;
+      if (n % 2 === 0) { lcs = sqrtQ(lc); if (!lcs) return null;
+        var Sp = serSqrt(C.p1scale(P, C.qinv(lc)), NS); Sp = { e: Sp.e, c: Sp.c.map(function (c) { return C.qmul(c, lcs); }) };
+        var iS = serInv(Sp), num = C.p1t(Wt.n), den = C.p1t(Wt.d), dn = C.p1deg(den), dinv = serInv({ e: dn, c: den.slice().reverse().concat(new Array(NS).fill(q0)).slice(0, NS + 1) });
+        var nS = { e: C.p1deg(num), c: num.slice().reverse() }, mul = function (A, B) { var o = []; for (var k = 0; k < NS; k++) { var acc = q0; for (var j = 0; j <= k; j++) if (j < A.c.length && k - j < B.c.length) acc = C.qadd(acc, C.qmul(A.c[j], B.c[k - j])); o.push(acc); } return { e: A.e + B.e, c: o }; };
+        var tot = mul(mul(nS, dinv), iS), idx = tot.e + 1; rInf = idx >= 0 && idx < tot.c.length ? C.qneg(tot.c[idx]) : q0; }
+      var rs = pts.map(function (q) { return q.rho; }).concat([rInf]).filter(function (q) { return !C.qz(q); }); if (!rs.length) return null;
+      var gnum = 0n, lden = 1n, gB = function (u, v) { u = u < 0n ? -u : u; v = v < 0n ? -v : v; while (v) { var t = u % v; u = v; v = t; } return u; };
+      rs.forEach(function (q) { gnum = gB(gnum, q[0]); lden = lden / gB(lden, q[1]) * q[1]; });
+      var cR = Q(gnum, lden), ni = pts.map(function (q) { return Number(C.qdiv(q.rho, cR)[0]); }), nInf = Number(C.qdiv(rInf, cR)[0]);
+      // the linear system over a field F for order k
+      var build = function (F, k, conv) {
+        var Kf = 0; ni.forEach(function (v) { Kf += k * Math.abs(v); });
+        var Dp, Dq, rows = [], odd = n % 2 === 1;
+        if (odd) { Dp = Kf; Dq = Math.floor((2 * Kf - n) / 2); } else { var E = Kf + k * Math.abs(nInf); Dp = E; Dq = E - d; }
+        var nu = Dp + 1 + Math.max(0, Dq + 1), Pf = P.map(conv);
+        pts.forEach(function (pt, ii) { if (!ni[ii]) return; var e = 2 * k * Math.abs(ni[ii]), af = conv(pt.a), bf = conv(ni[ii] > 0 ? pt.b : C.qneg(pt.b));
+          // P(a + t), then y(a + t) = b·√(P(a+t)/P(a))
+          var Pt = Pf.slice(); for (var s0 = 0; s0 < Pt.length; s0++) for (var j0 = Pt.length - 2; j0 >= s0; j0--) Pt[j0] = F.add(Pt[j0], F.mul(af, Pt[j0 + 1]));
+          var ys = [bf]; for (var t = 1; t < e; t++) { var acc = t < Pt.length ? Pt[t] : F.zero; for (var u = 1; u < t; u++) acc = F.sub(acc, F.mul(ys[u], ys[t - u])); ys.push(F.div(acc, F.mul(F.int(2), bf))); }
+          var pasc = [[F.one]]; for (var l0 = 1; l0 <= Math.max(Dp, Dq, 0); l0++) { var pr0 = pasc[l0 - 1], nr0 = [F.one]; for (var m0 = 1; m0 < l0; m0++) nr0.push(F.add(pr0[m0 - 1], pr0[m0])); nr0.push(F.one); pasc.push(nr0); }
+          var bin = []; for (var l = 0; l <= Math.max(Dp, Dq); l++) { var row = pasc[l].slice();
+            var pw = [F.one]; for (var m3 = 1; m3 <= l; m3++) pw.push(F.mul(pw[m3 - 1], af)); bin.push(row.map(function (c, m4) { return F.mul(c, pw[l - m4]); })); }   // (a+t)^l = Σ bin[l][m] t^m
+          for (var j = 0; j < e; j++) { var rw = []; for (var l2 = 0; l2 <= Dp; l2++) rw.push(j <= l2 ? bin[l2][j] : F.zero);
+            for (var l3 = 0; l3 <= Dq; l3++) { var acc2 = F.zero; for (var m5 = 0; m5 <= Math.min(j, l3); m5++) if (j - m5 < ys.length) acc2 = F.add(acc2, F.mul(bin[l3][m5], ys[j - m5])); rw.push(acc2); }
+            rows.push(rw); } });
+        if (!odd) { var Sc = serSqrt(C.p1scale(P, C.qinv(lc)), Dp + d + 4).c.map(function (c) { return F.mul(conv(c), conv(lcs)); });
+          [[1, Kf - k * nInf], [-1, Kf + k * nInf]].forEach(function (sg) { for (var J = sg[1] + 1; J <= Dp; J++) { var rw = []; for (var l = 0; l <= Dp; l++) rw.push(l === J ? F.one : F.zero);
+              for (var l2 = 0; l2 <= Dq; l2++) { var m = l2 + d - J; var v = m >= 0 && m < Sc.length ? Sc[m] : F.zero; rw.push(sg[0] > 0 ? v : F.neg(v)); } rows.push(rw); } }); }
+        // a nonzero null vector
+        var M = rows.map(function (r) { return r.slice(); }), piv = [], rr2 = 0;
+        for (var c = 0; c < nu && rr2 < M.length; c++) { var pi = -1; for (var r = rr2; r < M.length; r++) if (!F.z(M[r][c])) { pi = r; break; } if (pi < 0) continue;
+          var tmp = M[rr2]; M[rr2] = M[pi]; M[pi] = tmp; var iv = F.div(F.one, M[rr2][c]); M[rr2] = M[rr2].map(function (z) { return F.mul(z, iv); });
+          for (var r2 = 0; r2 < M.length; r2++) if (r2 !== rr2 && !F.z(M[r2][c])) { var fc = M[r2][c]; M[r2] = M[r2].map(function (z, jj) { return F.sub(z, F.mul(fc, M[rr2][jj])); }); }
+          piv.push(c); rr2++; }
+        var free = -1; for (var c2 = 0; c2 < nu; c2++) if (piv.indexOf(c2) < 0) { free = c2; break; } if (free < 0) return null;
+        var v = []; for (var z = 0; z < nu; z++) v.push(F.zero); v[free] = F.one; piv.forEach(function (c3, i3) { v[c3] = F.neg(M[i3][free]); });
+        return { p: v.slice(0, Dp + 1), q: v.slice(Dp + 1) }; };
+      // the order modulo a good prime
+      var pr = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43], FpS = null;
+      for (var ip = 0; ip < pr.length && !FpS; ip++) { var F1 = Fp(pr[ip]), pB = BigInt(pr[ip]), ok = true, cv = function (q) { var dd = Number(((q[1] % pB) + pB) % pB); if (!dd) { ok = false; return 0; } return F1.div(Number(((q[0] % pB) + pB) % pB), dd); };
+        var Pp = P.map(cv); if (!ok || !Pp[Pp.length - 1]) continue; var PP = RI.PF(F1); if (PP.deg(PP.gcd(Pp, PP.dt(Pp))) > 0) continue;
+        var as = pts.map(function (q) { return cv(q.a); }), bs = pts.map(function (q) { return cv(q.b); }); if (!ok || bs.some(function (b) { return !b; }) || new Set(as).size !== as.length) continue;
+        if (lcs && !cv(lcs)) continue; FpS = { F: F1, conv: cv, p: pr[ip] }; }
+      if (!FpS) return null;
+      var kmax = Math.min(400, Math.floor(Math.pow(1 + Math.sqrt(FpS.p), 2 * g)) + 2), kp = 0;
+      for (var k = 1; k <= kmax; k++) { if (build(FpS.F, k, FpS.conv)) { kp = k; break; } }
+      if (!kp) return null;
+      var sol = build(FQ, kp, function (q) { return q; });
+      if (!sol) return { elem: false, why: "the rest has poles with residues ±ρ at the points " + pts.map(function (q) { return "(" + C.qstr(q.a) + ", ±" + C.qstr(q.b) + ")"; }).join(", ") + (C.qz(rInf) ? "" : " and at ∞±") + " of " + curve + "; it is elementary only if the divisor of residues is of finite order. Modulo the prime " + FpS.p + " (good reduction) its order is " + kp + ", and reduction is injective on torsion, so over ℚ it could only be " + kp + " — and no function g with div g = " + kp + "·D exists (the linear system has no solution): infinite order, so ∫f is not elementary" };
+      var pp = C.p1t(sol.p), qq = C.p1t(sol.q), Pr = { n: P, d: [q1] };
+      var Wf = C.r1div({ n: C.p1add(C.p1mul(C.p1sub(C.p1mul(pdt(qq), pp), C.p1mul(pdt(pp), qq)), P), C.p1scale(C.p1mul(C.p1mul(pp, qq), pdt(P)), Q(1n, 2n))), d: [q1] }, { n: C.p1sub(C.p1mul(pp, pp), C.p1mul(P, C.p1mul(qq, qq))), d: [q1] });
+      var coef = C.qdiv(cR, Q(BigInt(kp))), Wrem = C.r1sub(Wt, C.r1mul(C.r1q(coef), Wf)), hr = hermRed(Wrem, P); if (!hr) return null;
+      var Wd = C.p1t(hr.W.d); if (C.p1deg(Wd) > 0) { var q2 = C.p1dm(C.p1t(hr.W.n), Wd); if (C.p1t(q2.r).length) return null; hr.W = { n: q2.q, d: [q1] }; }
+      var red2 = reduce(C.p1scale(C.p1t(hr.W.n), C.qinv(C.p1t(hr.W.d)[0])), P);
+      if (red2.A.length) return { elem: false, why: "the logarithmic part (c/" + kp + ")·ln g matches all residues on " + curve + ", but the rest has no residues and is not exact, so ∫f is not elementary" };
+      var S2 = C.r1add(hr.S, { n: C.p1t(red2.S), d: [q1] }), ps = pstr(pp, x), qs = pstr(qq, x);
+      return { elem: true, F: (C.r1z(S2) ? "0" : "((" + pstr(C.p1t(S2.n), x) + ")/(" + pstr(C.p1t(S2.d), x) + "))*" + sq) + "+(" + C.qstr(C.qdiv(coef, Q(2n))) + ")*log(abs(((" + ps + ")+(" + qs + ")*" + sq + ")/((" + ps + ")-(" + qs + ")*" + sq + ")))" };
+    }
+    function integrate(str, x) {
+      var pz = parse(str, x); if (!pz) return null;
+      var Porig = C.p1t(pz.P), Pos = pstr(Porig, x), P = Porig, B = pz.B, sq = "sqrt(" + Pos + ")";
+      // P = s²·P₀ with P₀ squarefree: √P = s·√P₀ (√P₀ written back as √P/s, an exact identity of functions)
+      if (C.p1deg(C.p1gcd(P, pdt(P))) > 0) { var lcP = C.p1lc(P), fac = RI.PQ.sqf(C.p1scale(P, C.qinv(lcP))), sP = [q1], P0 = [lcP];
+        fac.forEach(function (V, i) { var m = i + 1; for (var t = 0; t < Math.floor(m / 2); t++) sP = C.p1mul(sP, V); if (m % 2) P0 = C.p1mul(P0, V); });
+        P = C.p1t(P0); B = C.r1mul(B, { n: sP, d: [q1] }); sq = "(sqrt(" + Pos + ")/(" + pstr(sP, x) + "))"; }
+      var n = C.p1deg(P); if (n < 3) return null;
+      var Wr = C.r1mul(B, { n: P, d: [q1] });
+      var hr = hermRed(Wr, P); if (!hr) return null; var Stot = hr.S; Wr = hr.W;
+      var third = null;
+      if (C.p1deg(C.p1t(Wr.d)) > 0) { var qrW = C.p1dm(C.p1t(Wr.n), C.p1t(Wr.d));
+        if (C.p1t(qrW.r).length) { third = Wr; Wr = { n: [], d: [q1] }; } else Wr = { n: qrW.q, d: [q1] }; }
       var W = C.p1scale(C.p1t(Wr.n), C.qinv(C.p1t(Wr.d)[0]));
       var red = reduce(W, P), Ps = pstr(P, x), g = Math.floor((n - 1) / 2);
       var Ssum = C.r1add(Stot, { n: C.p1t(red.S), d: [q1] }); red.S = [];
       var Fs = !C.r1z(Ssum) ? "((" + pstr(C.p1t(Ssum.n), x) + ")/(" + pstr(C.p1t(Ssum.d), x) + "))*" + sq : "0", ratPart = C.r1z(pz.R) ? null : "(" + pstr(C.p1t(pz.R.n), x) + ")/(" + pstr(C.p1t(pz.R.d), x) + ")";
-      if (!red.A.length) return { elem: true, F: Fs, ratPart: ratPart };
       var curve = "the curve y² = " + Ps.replace(/\*/g, "") + " (genus " + g + ")";
+      if (third) { var tk = thirdKind(C.r1add(third, { n: red.A, d: [q1] }), P, x, sq, curve); if (!tk) return null; if (!tk.elem) return { elem: false, why: tk.why, ratPart: ratPart };
+        return { elem: true, F: Fs + "+" + tk.F, ratPart: ratPart }; }
+      if (!red.A.length) return { elem: true, F: Fs, ratPart: ratPart };
       if (n % 2) return { elem: false, why: "after removing the exact part d(S·√P), the rest A(x)/√P dx (deg A ≤ " + (n - 2) + ") has no residues on " + curve + "; a nonzero such differential is not exact, so by Liouville's theorem (residues of the logarithmic part must vanish) ∫f is not elementary", ratPart: ratPart };
       var lc = C.p1lc(P), P1 = C.p1scale(P, C.qinv(lc)), r = resInf(red.A, P1);
       if (C.qz(r)) return { elem: false, why: "after removing the exact part, the rest A(x)/√P dx has no residues (also none at the two points at infinity) on " + curve + " and is not exact, so by Liouville's theorem ∫f is not elementary", ratPart: ratPart };
@@ -43297,7 +43379,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       // and it doesn't turn to noise past a singularity, where ∫₀ˣ f diverges
       if (agree >= 2) { var F0 = NaN; try { F0 = Fv(0); } catch (eF0) { F0 = NaN; } row.exactAnti = { ast: ast, v: mB[2], base: isFinite(F0) ? F0 : 0 }; }
       row.odeLatex = "=" + lat + "+C";
-      row.odeNote = (note ? note : "exact") + " antiderivative" + (ctx.viaLiouville ? " (from Liouville's equation R′ + g′R = f)" : "") + (ctx.risch ? (ctx.rischAlg ? " (Risch–Trager on y² = P: the exact part d(S·√P) by reduction, the third-kind part by a polynomial Pell equation p² − P q² = const)" : " (Risch's algorithm" + (ctx.rischTower ? " over the tower of its logarithms, exponentials and trigonometric functions" : "") + ": Hermite reduction, Rothstein–Trager residues, the polynomial part by limited integration)") : "") + (ctx.kernelChecked ? " \u00B7 F′ = f proved" : "") + (agree ? " \u00B7 checked \u2713" : "");
+      row.odeNote = (note ? note : "exact") + " antiderivative" + (ctx.viaLiouville ? " (from Liouville's equation R′ + g′R = f)" : "") + (ctx.risch ? (ctx.rischAlg ? " (Risch–Trager on y² = P: Hermite reduction for the exact part d(S·√P); the logarithmic part from a function g = p + q·√P whose divisor is a multiple of the residue divisor, its order found modulo a prime)" : " (Risch's algorithm" + (ctx.rischTower ? " over the tower of its logarithms, exponentials and trigonometric functions" : "") + ": Hermite reduction, Rothstein–Trager residues, the polynomial part by limited integration)") : "") + (ctx.kernelChecked ? " \u00B7 F′ = f proved" : "") + (agree ? " \u00B7 checked \u2713" : "");
       return;
     }
     [0.37, 1.13, -0.71, 2.29, -1.61].forEach(function (x0) {
@@ -56587,6 +56669,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["A_{1}\\left(x\\right)=\\int\\frac{x}{\\sqrt{x^{4}+1}}dx","\\ln\\left|x^{2} + \\sqrt{x^{4} + 1}"],
 ["A_{2}\\left(x\\right)=\\int\\frac{x}{\\sqrt{x^{4}+10x^{2}-96x-71}}dx","x^{8}"],
 ["A_{3}\\left(x\\right)=\\int\\frac{x^{4}-1}{x^{2}\\sqrt{x^{4}+1}}dx","\\frac{\\sqrt{x^{4} + 1}}{x}"],
+["A_{4}\\left(x\\right)=\\int\\frac{1}{x\\sqrt{x^{3}+1}}dx","\\sqrt{x^{3} + 1}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
 ["\\Lambda\\left(t\\right)=\\int_{0}^{\\infty}\\frac{x^{t-1}}{1+x}dx","\\sin\\left(\\pi t\\right)"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
