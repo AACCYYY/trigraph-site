@@ -55,13 +55,35 @@ figcaption{font-size:13.5px;text-align:center;margin-top:12px}
 .num{font-variant-numeric:tabular-nums;font-size:18px}
 @media(max-width:640px){.row{grid-template-columns:minmax(0,1fr)}.scr{height:108px}}
 </style>
-<main><section class="does"><div class="in"><h2>Four things, always one glance away</h2>
+<main><section class="does"><div class="in"><h2>What you’ll use every day</h2>
 <div class="rows">
 <div class="row"><div class="scr"><div class="hud"><svg viewBox="0 0 24 24" style="color:#c08af0"><path d="M22 10 12 5 2 10l10 5 10-5zM6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg><div>History essay<small>Due in 30 min.</small></div></div></div><div><h3>What’s due</h3><p>Deadlines from your Mac’s Calendar pop up before they’re due, so you don’t have to go looking.</p></div></div>
 <div class="row"><div class="scr"><div class="hud"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><div class="num">24:57</div></div></div><div><h3>A focus timer</h3><p>Start a session from the notch. The time left stays there while you work, and out of your way.</p></div></div>
 <div class="row"><div class="scr"><div class="hud"><span class="art"></span><div>Slow Morning<small>Juno Hale</small></div></div></div><div><h3>Your music</h3><p>See what’s playing in Spotify or Apple Music, then pause or skip without switching windows.</p></div></div>
 <div class="row"><div class="scr"><div class="hud"><svg viewBox="0 0 24 24"><path d="M14 2H6v20h12V6zM14 2v4h4M9 12h6M9 16h6"/></svg><div>Notes.pdf<small>Kept for later</small></div></div></div><div><h3>A shelf for files</h3><p>Drop a file on the notch, go wherever you need to be, then drag it back out.</p></div></div>
 </div><p class="small" style="color:#a5a2b1;margin-top:30px">Names and times shown are examples.</p></div></section>
+
+<style>
+.all{background:#fff;padding-block:clamp(44px,7vw,88px)}
+.all .in{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(30px,6vw,84px);align-items:start}
+.all h2{margin-bottom:28px}.all video{box-shadow:0 20px 46px rgba(40,24,60,.28)}
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px clamp(20px,3.5vw,44px);margin:0}
+.list p{color:#4b4859;font-size:16px}.list h3{font:560 17px/1.3 Unbounded,sans-serif;letter-spacing:-.03em;margin:0 0 5px}
+@media(max-width:760px){.all .in{grid-template-columns:minmax(0,1fr)}.all figure{order:2;width:min(82%,320px);justify-self:center}}
+@media(max-width:480px){.list{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="all"><div class="in">
+<figure><video src="tour.mp4" poster="tour.jpg" controls playsinline preload="none" aria-label="A 64 second animation showing every main feature of Sill"></video><figcaption>Everything in 64 seconds</figcaption></figure>
+<div><h2>And everything else it does</h2><div class="list">
+<div><h3>Convert and AirDrop</h3><p>Right-click a file on the shelf to change its format, turn it into a PDF or send it by AirDrop.</p></div>
+<div><h3>Clipboard and note</h3><p>Get back something you copied earlier, pin what you reuse, and keep one quick note.</p></div>
+<div><h3>Pop-ups that help</h3><p>Volume, new mail, downloads, low battery and charging. Switch off any you don’t want.</p></div>
+<div><h3>One click to join</h3><p>Calls in your calendar pop up just before they start, with a link to join.</p></div>
+<div><h3>Projects by shortcut</h3><p>Open all the apps and websites for a project with one keyboard shortcut.</p></div>
+<div><h3>Eye breaks and reminders</h3><p>A nudge to look away every 20 minutes, and a reminder card with your own words.</p></div>
+<div><h3>For music makers</h3><p>Tap out a tempo, get delay times and see the name of the chord you’re playing on a MIDI keyboard.</p></div>
+<div><h3>Set up your way</h3><p>Choose your pages, glow colour and size, keep your Mac awake, and hide Sill in full screen.</p></div>
+</div></div></div></section>
 
 <style>
 .end{background:var(--sky);padding-block:clamp(44px,7vw,84px)}
@@ -72,7 +94,7 @@ dt{font:560 18px/1.3 Unbounded,sans-serif;letter-spacing:-.03em;margin-bottom:6p
 </style>
 <section class="end"><div class="in">
 <dl><div><dt>$8, paid once</dt><dd>That’s the planned price. No subscription, and you can try it free first.</dd></div>
-<div><dt>For MacBooks with a notch</dt><dd>When you’re not using it, Sill looks exactly like the notch you already have.</dd></div>
+<div><dt>For MacBooks with a notch</dt><dd>When you’re not using it, Sill looks exactly like the notch you already have. Needs macOS 13 or later.</dd></div>
 <div><dt>Your calendar stays put</dt><dd>Sill reads your deadlines on your Mac. They aren’t uploaded anywhere.</dd></div></dl>
 <h2>Want it when it’s ready?</h2>
 <a class="btn" href="https://tally.so/r/RWRKQ4" target="_blank" rel="noopener">Tell me when it’s out</a>
