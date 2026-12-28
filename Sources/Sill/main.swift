@@ -1,0 +1,257 @@
+import AppKit
+import Combine
+import SwiftUI
+
+// SwiftPM top-level entry point. `main.swift` cannot use @main, so NSApplication
+// is bootstrapped by hand and the delegate kept alive as a global.
+
+/// Set SILL_DEBUG=1 to get geometry and media diagnostics in Console.app / stderr.
+/// Worth doing on first run — most misbehaviour is a wrong notch measurement or a
+/// denied Apple Events prompt, and both show up here immediately.
+enum Log {
+    static let enabled = ProcessInfo.processInfo.environment["SILL_DEBUG"] == "1"
+    static func debug(_ message: @autoclosure () -> String) {
+        guard enabled else { return }
+        FileHandle.standardError.write(Data(("[sill] " + message() + "\n").utf8))
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var controller: NotchController?
+    private var statusItem: NSStatusItem?
+    private var settingsWindow: NSWindow?
+    private var keepAwakeMenu: NSMenu?
+    private var keepAwakeObserver: AnyCancellable?
+
+    private var welcomeWindow: NSWindow?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        installMainMenu()
+        if Support.hasRunBefore {
+            startSill()
+        } else {
+            showWelcome()
+        }
+    }
+
+    private func startSill() {
+        guard controller == nil else { return }
+        let controller = NotchController()
+        controller.start()
+        self.controller = controller
+        installStatusItem()
+        StartProjects.shared.onStarted = { [weak controller] _ in controller?.showStarted() }
+        StartProjects.shared.activate()
+    }
+
+    /// First launch only. Closing the window counts as "start".
+    private func showWelcome() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 360),
+                              styleMask: [.titled, .closable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: WelcomeView { [weak window] in window?.close() })
+        window.setContentSize(window.contentView?.fittingSize ?? NSSize(width: 440, height: 360))
+        window.center()
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            Support.hasRunBefore = true
+            self?.welcomeWindow = nil
+            self?.startSill()
+        }
+        welcomeWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func openShop() { Support.openShop() }
+
+    /// This app never shows a visible menu bar (`.accessory` activation
+    /// policy — see the bottom of this file), but `NSApp.mainMenu` still
+    /// matters for something separate from what's visibly shown: Cmd+C,
+    /// Cmd+V, Cmd+X, and Cmd+A only route to a focused text field's
+    /// standard editing actions (`copy:`, `paste:`, `cut:`, `selectAll:`)
+    /// if a menu item with that key equivalent exists somewhere in
+    /// `mainMenu` — a longstanding AppKit behavior, not specific to this
+    /// app, but one that specifically bites accessory/menu-bar-only apps
+    /// built without Xcode's default App menu template, since those never
+    /// get one automatically. Without this, typing itself still worked in
+    /// every TextField in Sill (search, custom timer name/minutes, the
+    /// quick note) — it's specifically the standard keyboard shortcuts for
+    /// copy/paste/select-all that silently do nothing.
+    private func installMainMenu() {
+        let mainMenu = NSMenu()
+
+        // A standard "app name" first menu — "Sill" with Settings and
+        // Quit — matching the convention every native Mac app follows,
+        // even though this app has no visible menu bar item of its own to
+        // click (it's `.accessory`). This is specifically what makes
+        // Cmd+, work globally whenever the app has focus, rather than
+        // only when the status-bar dropdown happens to already be open.
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Sill")
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(NSMenuItem(title: "Quit Sill",
+                                   action: #selector(NSApplication.terminate(_:)),
+                                   keyEquivalent: "q"))
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: Selector(("cut:")), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: Selector(("copy:")), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: Selector(("paste:")), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: Selector(("selectAll:")), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func installStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let icon = NSImage(systemSymbolName: "capsule.fill",
+                              accessibilityDescription: "Sill") {
+            item.button?.image = icon
+        } else {
+            // Never leave the status item blank — an invisible quit button is a trap.
+            item.button?.title = "Sill"
+        }
+
+        let menu = NSMenu()
+        let toggle = NSMenuItem(title: "Toggle Sill", action: #selector(toggleIsland), keyEquivalent: "")
+        toggle.target = self
+        menu.addItem(toggle)
+
+        // Keep Awake ▸ Off / For 1 Hour / For 3 Hours / Until Turned Off.
+        // Rebuilt each time it opens (menuNeedsUpdate) so the tick and the
+        // "until 14:30" line are current.
+        let keepAwakeItem = NSMenuItem(title: "Keep Awake", action: nil, keyEquivalent: "")
+        let keepAwakeMenu = NSMenu(title: "Keep Awake")
+        keepAwakeMenu.delegate = self
+        keepAwakeItem.submenu = keepAwakeMenu
+        self.keepAwakeMenu = keepAwakeMenu
+        menu.addItem(keepAwakeItem)
+
+        let diagnose = NSMenuItem(title: "Copy Diagnostics", action: #selector(copyDiagnostics), keyEquivalent: "")
+        diagnose.target = self
+        menu.addItem(diagnose)
+
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
+
+        let support = NSMenuItem(title: "Pay What You Want…", action: #selector(openShop), keyEquivalent: "")
+        support.target = self
+        menu.addItem(support)
+
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Sill",
+                                action: #selector(NSApplication.terminate(_:)),
+                                keyEquivalent: "q"))
+        item.menu = menu
+        statusItem = item
+
+        // A coffee cup in the menu bar while Keep Awake is on.
+        keepAwakeObserver = KeepAwake.shared.$mode.sink { [weak self] mode in
+            self?.updateStatusIcon(awake: mode != .off)
+        }
+    }
+
+    private func updateStatusIcon(awake: Bool) {
+        let symbol = awake ? "cup.and.saucer.fill" : "capsule.fill"
+        if let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: awake ? "Sill (keeping awake)" : "Sill") {
+            statusItem?.button?.image = icon
+        }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === keepAwakeMenu else { return }
+        menu.removeAllItems()
+        let keepAwake = KeepAwake.shared
+        if let status = keepAwake.statusText {
+            let line = NSMenuItem(title: status, action: nil, keyEquivalent: "")
+            line.isEnabled = false
+            menu.addItem(line)
+            menu.addItem(.separator())
+        }
+        let options: [(String, Int)] = [("Off", 0), ("For 1 Hour", 1), ("For 3 Hours", 3), ("Until Turned Off", -1)]
+        for (title, tag) in options {
+            let option = NSMenuItem(title: title, action: #selector(chooseKeepAwake(_:)), keyEquivalent: "")
+            option.target = self
+            option.tag = tag
+            switch (keepAwake.mode, tag) {
+            case (.off, 0), (.indefinitely, -1): option.state = .on
+            case (.until, let hours) where hours == keepAwake.chosenHours: option.state = .on
+            default: option.state = .off
+            }
+            menu.addItem(option)
+        }
+    }
+
+    @objc private func chooseKeepAwake(_ sender: NSMenuItem) {
+        switch sender.tag {
+        case 0: KeepAwake.shared.set(.off)
+        case -1: KeepAwake.shared.set(.indefinitely)
+        default: KeepAwake.shared.turnOn(forHours: Double(sender.tag))
+        }
+    }
+
+    @objc private func toggleIsland() {
+        controller?.toggle()
+    }
+
+    /// Dumps everything I would ask you for if something looks wrong.
+    @objc private func copyDiagnostics() {
+        guard let text = controller?.diagnostics() else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// `.accessory` apps don't automatically come to the front, so this
+    /// activates explicitly first — without it, the window can appear
+    /// behind whatever's currently focused rather than in front of it.
+    /// Reuses the same window on repeat opens rather than creating a new
+    /// one each time — `isReleasedWhenClosed = false` is what makes this
+    /// safe: without it, AppKit deallocates the window when closed, which
+    /// would turn `settingsWindow` into a dangling reference the next
+    /// time this is called.
+    @objc private func openSettings() {
+        // Not before the welcome window is done.
+        guard controller != nil else { return }
+        NSApp.activate(ignoringOtherApps: true)
+
+        if let window = settingsWindow {
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 560),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Sill Settings"
+        window.contentView = NSHostingView(rootView: SettingsView(controller: controller))
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        settingsWindow = window
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+// .accessory = no Dock icon, no menu bar takeover, but windows still show.
+app.setActivationPolicy(.accessory)
+app.run()

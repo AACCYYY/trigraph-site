@@ -1,0 +1,988 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// A container that only accepts clicks inside the island silhouette. Without
+/// it, the invisible 720x340 canvas swallows every click near the top of the
+/// screen — including your menu bar.
+///
+/// This wraps the hosting view rather than subclassing `NSHostingView`. Apple
+/// documents `NSHostingView` as a class but does not commit to it being `open`,
+/// and its initialisers are `required`; subclassing it is a bet on an
+/// unpublished detail. `NSView` is unambiguously subclassable, so the container
+/// takes the override and the hosting view stays stock.
+final class PassthroughContainerView: NSView {
+    /// Clickable region in SCREEN coordinates.
+    ///
+    /// Deliberately not window coordinates: `hitTest(_:)` receives its point in
+    /// the *superview's* space, and for a window's contentView that superview is
+    /// a private frame view whose flippedness is not contractual. Comparing
+    /// against the global pointer position sidesteps the question entirely.
+    var interactiveScreenRect: NSRect = .zero
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard interactiveScreenRect.contains(NSEvent.mouseLocation) else { return nil }
+        return super.hitTest(point)
+    }
+}
+
+final class NotchPanel: NSPanel {
+    /// Must be true, or SwiftUI's Buttons never see a click. A panel with
+    /// .nonactivatingPanel becomes key *without* activating the app, so this
+    /// does not steal focus from whatever you were doing.
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+final class NotchController {
+    private var panel: NotchPanel?
+    private var container: PassthroughContainerView?
+    private var viewModel: NotchViewModel?
+    private var hoverTimer: Timer?
+    private var collapseWorkItem: DispatchWorkItem?
+    private var scrollMonitor: Any?
+    private var scrollAccumulatorY: CGFloat = 0
+    private var scrollAccumulatorX: CGFloat = 0
+    private var lastScrollGestureAt: Date = .distantPast
+    private var lastPageSwitchAt: Date = .distantPast
+    private let systemVolume = SystemVolume()
+    private var volumeHideWorkItem: DispatchWorkItem?
+    private var deadlineHideWorkItem: DispatchWorkItem?
+    private var mailHideWorkItem: DispatchWorkItem?
+    private var downloadHideWorkItem: DispatchWorkItem?
+    private var eyeBreakHideWorkItem: DispatchWorkItem?
+    private var joinHideWorkItem: DispatchWorkItem?
+    private var chordHideWorkItem: DispatchWorkItem?
+    private let reminderCard = ReminderCardController()
+    private var reminderTimer: Timer?
+    /// Active-use seconds counted toward the next reminder ("only while
+    /// working" mode).
+    private var reminderActiveSeconds: TimeInterval = 0
+    private let eyeBreaks = EyeBreakMonitor()
+    private var settingsObservers = Set<AnyCancellable>()
+    /// True while hidden because something is full screen.
+    private var hiddenForFullScreen = false
+    private var fullScreenTimer: Timer?
+    /// Counts hover ticks, to run the slower "which display is the pointer
+    /// on" check every 10th tick (twice a second) instead of 20 times.
+    private var hoverTickCount = 0
+    private var settings: SillSettings { .shared }
+    /// Distant past whenever no force-expand grace period is active — see
+    /// `tickHover`'s `.expanded` case. Shared across every trigger that
+    /// force-opens the panel outside the normal click/hover flow —
+    /// `handlePhaseChanged`, `handleChargingChanged`, and
+    /// `handleBatteryThreshold` — rather than each keeping its own
+    /// separate timestamp, since they all need the exact same protection:
+    /// the very next hover tick (50ms later) seeing the cursor outside
+    /// `detectionRect` and immediately undoing the force-open before it was
+    /// ever seen.
+    private var forcedExpandUntil: Date = .distantPast
+
+    func start() {
+        let geometry = NotchGeometry.current()
+        let viewModel = NotchViewModel(geometry: geometry)
+        self.viewModel = viewModel
+
+        buildPanel(geometry: geometry, viewModel: viewModel)
+        viewModel.media.start()
+        viewModel.battery.start()
+        viewModel.clipboardHistory.start()
+        // CPU/RAM only appear on the open panel, so they're only measured
+        // while it's open (see setState).
+        startHoverTracking()
+        startScrollTracking()
+        startVolumeTracking()
+        startChargingTracking()
+        startBatteryThresholdTracking()
+        startDeadlineTracking()
+        startPomodoroTracking()
+        startMailTracking()
+        startDownloadsTracking()
+        startEyeBreakTracking()
+        startSleepTracking()
+        startDisplayTracking()
+        startMIDITracking()
+        startReminderTracking()
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screensChanged),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+    }
+
+    func toggle() {
+        guard let viewModel else { return }
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.74)) {
+            setState(viewModel.state == .expanded ? .collapsed : .expanded)
+        }
+    }
+
+    func diagnostics() -> String {
+        guard let viewModel else { return "Sill: not started" }
+        let g = viewModel.geometry
+        let np = viewModel.media.nowPlaying
+        return """
+        Sill diagnostics
+        macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)
+        screens: \(NSScreen.screens.count)
+        screen frame: \(NSStringFromRect(g.screenFrame))
+        hardware notch: \(g.hasHardwareNotch)
+        notch size: \(g.notchSize.width) x \(g.notchSize.height)
+        island rect: \(NSStringFromRect(viewModel.islandScreenRect))
+        state: \(viewModel.state)
+        panel level: \(panel?.level.rawValue ?? -1)
+        ignores mouse events: \(panel?.ignoresMouseEvents.description ?? "n/a")  (should read true whenever the cursor is away from the island — if this is stuck false, the panel is blocking clicks across its whole canvas)
+        now playing: \(np.map { "\($0.app) — \($0.title) — \($0.artist) — playing=\($0.isPlaying)" } ?? "none")
+        artwork loaded: \(viewModel.media.artwork != nil)
+        media error: \(viewModel.media.lastError ?? "none")
+        battery: \(viewModel.battery.percentage.map(String.init) ?? "n/a")
+        swipe accumulator: x=\(scrollAccumulatorX) y=\(scrollAccumulatorY) (either crosses ±36 to trigger; whichever's larger wins — Y is expand/collapse, X is page switch while expanded)
+        expanded page: \(viewModel.expandedPage) (0 = media, 1 = status, 2 = timer, 3 = utility) — visible pages: \(viewModel.visiblePages)
+        staged files: \(viewModel.stagedFiles.count)
+        login item: \(LoginItem.status.rawValue) (0 not registered, 1 enabled, 2 needs approval, 3 not found) — in Applications: \(LoginItem.isInApplicationsFolder)
+        eye breaks: \(settings.eyeBreaks ? "on" : "off"), haptics: \(settings.haptics ? "on" : "off")
+        display mode: \(settings.displayMode) (0 built-in, 1 main, 2 pointer) — hide in full screen: \(settings.hideInFullScreen), hidden now: \(hiddenForFullScreen)
+        keep awake: \(KeepAwake.shared.statusText ?? "off") — background paused (screen asleep/locked): \(backgroundPaused)
+        next event: \(viewModel.calendarDeadlines.nextEvent.map { "\($0.title) — meeting link: \($0.meetingURL != nil)" } ?? "none")
+        look: glow \(settings.glowEnabled ? "on" : "off"), colour \(settings.glowColor), panel size \(settings.panelSize)
+        volume HUD: \(viewModel.volumeHUD.map { "value=\($0.value) muted=\($0.muted)" } ?? "hidden")
+        battery.isCharging: \(viewModel.battery.isCharging)
+        deadline HUD: \(viewModel.deadlineHUD.map { "showing (\($0.title))" } ?? "hidden") — Calendar access denied: \(viewModel.calendarDeadlines.authorizationDenied), Reminders access denied: \(viewModel.calendarDeadlines.remindersAuthorizationDenied), next deadline: \(viewModel.calendarDeadlines.nextDeadline?.title ?? "none"), upcoming count: \(viewModel.calendarDeadlines.upcoming.count)
+        mail HUD: \(viewModel.mailHUD.map { "showing (\($0))" } ?? "hidden") — unread: \(viewModel.mailChecker.unreadCount.map(String.init) ?? "unknown"), last error: \(viewModel.mailChecker.lastError ?? "none")
+        download HUD: \(viewModel.downloadHUD.map { "showing (\($0.lastPathComponent))" } ?? "hidden") — most recent: \(viewModel.downloadsWatcher.newestFile?.lastPathComponent ?? "none")
+        CPU: \(viewModel.systemMonitor.cpuUsagePercent.map { "\($0)%" } ?? "unknown"), memory: \(viewModel.systemMonitor.memoryUsagePercent.map { "\($0)%" } ?? "unknown")
+        battery health: \(viewModel.battery.maxCapacityPercent.map { "\($0)%" } ?? "unknown"), cycle count: \(viewModel.battery.cycleCount.map(String.init) ?? "unknown")
+        clipboard history: \(viewModel.clipboardHistory.items.count) item(s)
+        quick note length: \(viewModel.quickNote.text.count) character(s)
+        pomodoro: preset=\(viewModel.pomodoro.activePreset.name) running=\(viewModel.pomodoro.isRunning) phase=\(viewModel.pomodoro.phase.label) remaining=\(Int(viewModel.pomodoro.remaining))s presets=\(viewModel.pomodoro.presets.count)
+        forced-expand grace active: \(Date() < forcedExpandUntil) (shared across a Pomodoro phase completing, a charging change, and a battery threshold — see `forcedExpandUntil`)
+        """
+    }
+
+    // MARK: - Panel
+
+    private func buildPanel(geometry: NotchGeometry, viewModel: NotchViewModel) {
+        let size = NotchGeometry.canvasSize
+        let rect = NSRect(origin: geometry.windowOrigin, size: size)
+
+        let panel = NotchPanel(
+            contentRect: rect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.isMovable = false
+        // NSPanel defaults this to true — leave it and the island vanishes the
+        // moment another app comes forward, which is always.
+        panel.hidesOnDeactivate = false
+        // Starts OUT of the event stream entirely. Overriding hitTest on our own
+        // content view (below) only controls which of *our* subviews claim a
+        // click — it does not make the window transparent to clicks from the
+        // WindowServer's point of view. Since this panel sits above the menu
+        // bar and covers a wide invisible canvas, leaving ignoresMouseEvents
+        // false here means EVERY click across that canvas — including on the
+        // real menu bar underneath — gets swallowed by this window, whether or
+        // not anything inside claims it. tickHover() below is what actually
+        // grants and revokes click acceptance, based on where the cursor is.
+        panel.ignoresMouseEvents = true
+        // Needed for SwiftUI's .onHover inside a window that is rarely key.
+        panel.acceptsMouseMovedEvents = true
+        // One level above the menu bar itself, so the island can draw over it.
+        // NSWindow.Level.mainMenu is the exact AppKit constant for the menu bar
+        // (raw value 24) — no need to round-trip through CGWindowLevelForKey.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+
+        let root = NotchView(viewModel: viewModel, onTap: { [weak self] in self?.toggle() })
+        let host = NSHostingView(rootView: root)
+        host.frame = NSRect(origin: .zero, size: size)
+        host.autoresizingMask = [.width, .height]
+
+        let container = PassthroughContainerView(frame: NSRect(origin: .zero, size: size))
+        container.addSubview(host)
+        panel.contentView = container
+
+        self.panel = panel
+        self.container = container
+        panel.orderFrontRegardless()
+        updateInteractiveRect()
+        Log.debug("panel at \(NSStringFromRect(rect)) level \(panel.level.rawValue)")
+    }
+
+    @objc private func screensChanged() {
+        // Leave the panel closed while moving it between displays.
+        if viewModel?.state != .collapsed { animate { setState(.collapsed) } }
+        guard let viewModel, let panel else { return }
+        let geometry = NotchGeometry.current()
+        viewModel.geometry = geometry
+        panel.setFrame(NSRect(origin: geometry.windowOrigin, size: NotchGeometry.canvasSize),
+                       display: true)
+        updateInteractiveRect()
+        Log.debug("screens changed; notch \(geometry.notchSize)")
+    }
+
+    // MARK: - State
+
+    private func setState(_ new: NotchState) {
+        guard let viewModel, viewModel.state != new else { return }
+        // Always reopen on the media page — remembering the last-viewed page
+        // across an open/close cycle would mean occasionally landing on the
+        // battery page with no idea why.
+        if new == .expanded {
+            // First VISIBLE page — media unless it's been hidden in Settings.
+            viewModel.expandedPage = viewModel.visiblePages.first ?? 0
+            Haptics.tick()
+        }
+        viewModel.state = new
+
+        // Only measure/poll what's visible: fast music updates and CPU/RAM
+        // while the island is open, slow or nothing while it's closed.
+        viewModel.media.setFastPolling(new != .collapsed)
+        if new == .expanded {
+            viewModel.systemMonitor.start()
+        } else if new == .collapsed {
+            viewModel.systemMonitor.stop()
+        }
+
+        if new == .collapsed {
+            // Shrink the click target only once the spring has settled, or the
+            // pointer falls through the island while it is still visibly there.
+            collapseWorkItem?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.updateInteractiveRect() }
+            collapseWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42, execute: work)
+        } else {
+            // Grow it immediately, for the mirror-image reason.
+            collapseWorkItem?.cancel()
+            collapseWorkItem = nil
+            updateInteractiveRect()
+        }
+    }
+
+    private func updateInteractiveRect() {
+        guard let viewModel, let container else { return }
+        container.interactiveScreenRect = viewModel.islandScreenRect.insetBy(dx: -14, dy: -2)
+    }
+
+    // MARK: - Hover
+
+    /// Polling `NSEvent.mouseLocation` at 20 Hz instead of installing a global
+    /// mouse-moved monitor: no permissions required, and it keeps working while
+    /// another app is frontmost.
+    private func startHoverTracking() {
+        let t = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
+            self?.tickHover()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        hoverTimer = t
+    }
+
+    private func tickHover() {
+        guard let viewModel, let panel, !hiddenForFullScreen else { return }
+        let mouse = NSEvent.mouseLocation
+
+        // "Follow the pointer" display mode: move the island to the display
+        // the pointer is on — only while it's closed, so it never jumps
+        // away from under you mid-use.
+        hoverTickCount += 1
+        if hoverTickCount % 10 == 0,
+           settings.displayMode == SillSettings.DisplayMode.pointer.rawValue,
+           viewModel.state == .collapsed,
+           let screen = NotchGeometry.screenUnderPointer(),
+           screen.frame != viewModel.geometry.screenFrame {
+            screensChanged()
+            return
+        }
+
+        // Detection rect for state transitions, computed once so both the
+        // transition logic below and the click-acceptance gate agree on it.
+        let detectionRect: NSRect
+        switch viewModel.state {
+        case .collapsed:
+            // The *collapsed* rect explicitly, not currentSize — currentSize
+            // happens to equal it in this branch, but that's coincidence, and a
+            // future reorder of these cases would silently break it.
+            detectionRect = viewModel.screenRect(for: viewModel.collapsedSize).insetBy(dx: -26, dy: -6)
+        case .peeking:
+            detectionRect = viewModel.hoverScreenRect
+        case .expanded:
+            // Generous margin so you can overshoot the play button without the
+            // panel slamming shut mid-click.
+            detectionRect = viewModel.islandScreenRect.insetBy(dx: -60, dy: -60)
+        }
+
+        // The actual click-through mechanism. Overriding hitTest on our content
+        // view only decides which of OUR subviews claim a click within this
+        // window — it does not make the window transparent to clicks at the
+        // WindowServer level. With ignoresMouseEvents left false, this panel
+        // would swallow every click across its whole canvas, including on the
+        // real menu bar underneath, whether or not anything inside claims it.
+        // NSEvent.mouseLocation is a global read independent of this flag, so
+        // toggling it here doesn't blind the hover logic below.
+        panel.ignoresMouseEvents = !detectionRect.contains(mouse)
+
+        switch viewModel.state {
+        case .collapsed:
+            if detectionRect.contains(mouse) { animate { setState(.peeking) } }
+            // Collapsed no longer varies with media — this is just cheap upkeep
+            // in case the underlying screen geometry changed.
+            updateInteractiveRect()
+
+        case .peeking:
+            if !detectionRect.contains(mouse) { animate { setState(.collapsed) } }
+
+        case .expanded:
+            // Right after a force-open (a Pomodoro phase completing, a
+            // charging change, a battery threshold), the cursor is almost
+            // certainly nowhere near the island — none of these have
+            // anything to do with where your mouse happens to be. Without
+            // this, the very next tick (50ms later) would see the cursor
+            // outside detectionRect and immediately collapse the panel
+            // again, undoing the force-open before you ever saw it.
+            if Date() < forcedExpandUntil { return }
+            if !detectionRect.contains(mouse) { animate { setState(.collapsed) } }
+        }
+    }
+
+    private func animate(_ body: () -> Void) {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.74)) {
+            body()
+        }
+    }
+
+    // MARK: - Scroll (swipe to expand/collapse)
+
+    /// Two-finger swipe as an alternate way to open and close the island — the
+    /// same "expand with a click or swipe" real Dynamic-Island-style notch
+    /// apps offer. A local event monitor rather than overriding `scrollWheel`
+    /// on the container view: SwiftUI's `NSHostingView` sits between the
+    /// container and the cursor, and whether an unhandled scroll event climbs
+    /// the responder chain back up to the container is an assumption I can't
+    /// verify without a compiler. A local monitor sees the event regardless of
+    /// which view in our own window would have received it, and only fires for
+    /// events already being dispatched to one of our windows — which, thanks
+    /// to `tickHover`'s `ignoresMouseEvents` toggle, only happens while the
+    /// cursor is already over the island.
+    private func startScrollTracking() {
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            self?.handleScroll(event)
+            return event
+        }
+    }
+
+    private func handleScroll(_ event: NSEvent) {
+        guard let viewModel else { return }
+
+        // True for trackpad and Magic Mouse gestures, false for a physical
+        // mouse wheel's notched clicks — a plain scroll wheel nudging the
+        // island open by accident would be a strange surprise, so only the
+        // "two-finger" gesture counts.
+        guard event.hasPreciseScrollingDeltas else { return }
+
+        // Momentum/inertial events — the trackpad's own "keep gliding after
+        // you lift your fingers" effect, the same thing that makes a scroll
+        // view coast to a stop instead of halting instantly. These carry
+        // real, precise deltas and would otherwise accumulate exactly like
+        // genuine touch input, which is what let a strong swipe's decaying
+        // momentum tail keep crossing the threshold and firing MORE page
+        // switches or expand/collapse well after fingers had actually left
+        // the trackpad. Only active touch counts here.
+        guard event.momentumPhase.isEmpty else { return }
+
+        // A fresh gesture (fingers just touched the trackpad) restarts both
+        // accumulators, so one continuous swipe can't rack up enough distance
+        // in one direction, overshoot, and then also trigger the reverse.
+        if event.phase.contains(.began) {
+            scrollAccumulatorX = 0
+            scrollAccumulatorY = 0
+        }
+        scrollAccumulatorX += event.scrollingDeltaX
+        scrollAccumulatorY += event.scrollingDeltaY
+
+        let threshold: CGFloat = 36
+
+        // Horizontal — page switching. Only meaningful once the panel is
+        // already open, and only when the horizontal component of THIS
+        // gesture actually dominates the vertical one, so a mostly-vertical
+        // swipe with a little sideways drift can't flip pages by accident.
+        if viewModel.state == .expanded,
+           abs(scrollAccumulatorX) > threshold,
+           abs(scrollAccumulatorX) > abs(scrollAccumulatorY),
+           Date().timeIntervalSince(lastPageSwitchAt) > 0.5 {
+            // NOTE ON DIRECTION: same natural-scrolling caveat as the
+            // vertical gesture below, and equally unverified on real
+            // hardware. This assumes a positive scrollingDeltaX means
+            // swiping right, which moves to the PREVIOUS page — matching
+            // Mission Control, where swiping right brings the space to the
+            // left into view. Swap the two branches if it feels backwards.
+            lastPageSwitchAt = Date()
+            // Also refreshes the VERTICAL debounce timer and resets the
+            // vertical accumulator — a real swipe is essentially never pure
+            // horizontal, and leftover Y drift from this same gesture
+            // (particularly the momentum/inertial tail after fingers lift)
+            // was crossing the collapse threshold moments after the page
+            // switch already fired, closing the island right after opening
+            // the page you swiped to.
+            lastScrollGestureAt = Date()
+            let direction = scrollAccumulatorX > 0 ? -1 : 1
+            scrollAccumulatorX = 0
+            scrollAccumulatorY = 0
+            // Wraps rather than clamping — page 0 and page 3 sit adjacent to
+            // each other in both directions, the same way a real carousel
+            // works, rather than a linear strip where reaching the far page
+            // from the near end takes as many swipes as there are pages
+            // between them with no shortcut. This used to also special-case
+            // the wrap boundary itself (page 3 → 0, or the reverse) as an
+            // instant cut rather than an animated slide, to avoid sweeping
+            // across every page in between — NotchView's `expanded` now
+            // handles that smoothing itself via a circular paging strip
+            // with duplicated boundary pages, so this can just set the
+            // logical target plainly and let the view figure out how to
+            // get there smoothly.
+            // Steps through the VISIBLE pages only, in order, wrapping.
+            let pages = viewModel.visiblePages
+            guard pages.count > 1 else { return }
+            let position = pages.firstIndex(of: viewModel.expandedPage) ?? 0
+            viewModel.expandedPage = pages[(position + direction + pages.count) % pages.count]
+            Haptics.tick()
+            return
+        }
+
+        // Vertical — expand/collapse, unchanged from before, just now gated
+        // behind the same axis-dominance test so it can't fire alongside a
+        // horizontal page-switch on the same gesture.
+        guard abs(scrollAccumulatorY) > abs(scrollAccumulatorX),
+              Date().timeIntervalSince(lastScrollGestureAt) > 0.5 else { return }
+
+        // NOTE ON DIRECTION: AppKit applies the System Settings > Trackpad
+        // natural-scrolling preference before this number reaches us. With
+        // natural scrolling on (the default), swiping two fingers DOWN the
+        // trackpad reports a POSITIVE scrollingDeltaY, which is what makes
+        // "swipe down to open, swipe up to close" match the physical gesture
+        // below. Unverified on real hardware — if it feels backwards, or with
+        // natural scrolling turned off, swap the two comparisons.
+        if scrollAccumulatorY > threshold, viewModel.state != .expanded {
+            lastScrollGestureAt = Date()
+            lastPageSwitchAt = Date()
+            scrollAccumulatorY = 0
+            scrollAccumulatorX = 0
+            animate { setState(.expanded) }
+        } else if scrollAccumulatorY < -threshold, viewModel.state == .expanded {
+            lastScrollGestureAt = Date()
+            lastPageSwitchAt = Date()
+            scrollAccumulatorY = 0
+            scrollAccumulatorX = 0
+            animate { setState(.collapsed) }
+        }
+    }
+
+    // MARK: - Volume HUD
+
+    private func startVolumeTracking() {
+        systemVolume.onChange = { [weak self] reading in
+            self?.handleVolumeChange(reading)
+        }
+        systemVolume.start()
+    }
+
+    private func handleVolumeChange(_ reading: SystemVolume.Reading) {
+        guard let viewModel, settings.volumePopup else { return }
+
+        animate { viewModel.volumeHUD = reading }
+        updateInteractiveRect()
+
+        // Auto-hide after macOS's own volume OSD duration, roughly — cancel
+        // and reschedule on every change, so holding a volume key down keeps
+        // it on screen instead of flickering closed mid-gesture.
+        volumeHideWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.animate { self?.viewModel?.volumeHUD = nil }
+            self?.updateInteractiveRect()
+        }
+        volumeHideWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3, execute: work)
+    }
+
+    // MARK: - Charging HUD
+
+    private func startChargingTracking() {
+        guard let viewModel else { return }
+        viewModel.battery.onChargingChanged = { [weak self] _ in
+            self?.forceExpandToStatusPage()
+        }
+    }
+
+    // MARK: - Battery threshold HUD
+
+    private func startBatteryThresholdTracking() {
+        guard let viewModel else { return }
+        viewModel.battery.onLowBattery = { [weak self] _ in
+            self?.forceExpandToStatusPage()
+        }
+        viewModel.battery.onOptimalChargeReached = { [weak self] in
+            self?.forceExpandToStatusPage()
+        }
+    }
+
+    /// Replaces an earlier separate "status bubble" popup element entirely
+    /// — requested as smoother and simpler than debugging that bubble's own
+    /// animation further, on the reasoning that the panel's own expand
+    /// already has a proven-smooth spring, while the bubble's untested
+    /// gooey blur/contrast effect didn't. Exact same grace-period pattern
+    /// as `handlePhaseChanged`: force `.expanded`, hold it open regardless
+    /// of cursor position via `forcedExpandUntil`, then let the normal
+    /// hover-based collapse logic in `tickHover` take back over once the
+    /// grace period ends — which is what actually produces the "drops
+    /// down automatically, then goes back on its own" behavior that was
+    /// asked for, with no separate hide-timer of its own to manage.
+    /// Targets the status page specifically (index 1) rather than a
+    /// dedicated view of its own — it already shows the battery ring,
+    /// percentage, and charging bolt, so there's nothing new to build here;
+    /// a low-battery warning naturally reads as "battery page opened,
+    /// number is red" without needing separate wording for the occasion.
+    private func forceExpandToStatusPage() {
+        guard let viewModel, settings.batteryPopup, settings.isPageVisible(1) else { return }
+        // Shorter grace window than a Pomodoro phase completing (5s) —
+        // these fire more often and matter less individually, so holding
+        // the panel open just as long would be more intrusive than useful,
+        // especially if several thresholds cross in quick succession
+        // during a fast drain.
+        forcedExpandUntil = Date().addingTimeInterval(3)
+        animate {
+            setState(.expanded)
+            viewModel.expandedPage = 1
+        }
+    }
+
+    // MARK: - Deadline HUD
+
+    private func startDeadlineTracking() {
+        guard let viewModel else { return }
+        // Both triggers show the same popup — the "something's coming up"
+        // 24-hour notice and the "30 minutes left" reminder differ in when
+        // they fire and what the relative-time text says, not in how
+        // they're displayed. Two separate HUD styles felt like more
+        // ceremony than the actual difference between them warranted.
+        viewModel.calendarDeadlines.onNewDeadlineApproaching = { [weak self] deadline in
+            self?.handleNewDeadline(deadline)
+        }
+        viewModel.calendarDeadlines.onDeadlineReminderDue = { [weak self] deadline in
+            self?.handleNewDeadline(deadline)
+        }
+        viewModel.calendarDeadlines.onMeetingStarting = { [weak self] event in
+            self?.handleMeetingStarting(event)
+        }
+        viewModel.calendarDeadlines.start()
+    }
+
+    // MARK: - Join HUD
+
+    /// A call with a meeting link is about to start: a tappable pop-up
+    /// (tap = join), held for 15 s, with a soft sound.
+    private func handleMeetingStarting(_ event: CalendarDeadlines.Deadline) {
+        guard let viewModel, settings.joinPopup else { return }
+        NSSound(named: "Tink")?.play()
+        animate { viewModel.joinHUD = event }
+        updateInteractiveRect()
+        joinHideWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.animate { self?.viewModel?.joinHUD = nil }
+            self?.updateInteractiveRect()
+        }
+        joinHideWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+    }
+
+    private func handleNewDeadline(_ deadline: CalendarDeadlines.Deadline) {
+        guard let viewModel, settings.deadlinePopup else { return }
+
+        animate { viewModel.deadlineHUD = deadline }
+        updateInteractiveRect()
+
+        // Longer than volume/charging (4s vs. 2s) — reading an assignment
+        // title takes more than a glance at a percentage.
+        deadlineHideWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.animate { self?.viewModel?.deadlineHUD = nil }
+            self?.updateInteractiveRect()
+        }
+        deadlineHideWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
+    }
+
+    // MARK: - Mail HUD
+
+    private func startMailTracking() {
+        guard let viewModel else { return }
+        viewModel.mailChecker.onNewMail = { [weak self] count in
+            self?.handleNewMail(count)
+        }
+        viewModel.mailChecker.start()
+    }
+
+    private func handleNewMail(_ count: Int) {
+        guard let viewModel, settings.mailPopup else { return }
+
+        animate { viewModel.mailHUD = count }
+        updateInteractiveRect()
+
+        mailHideWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.animate { self?.viewModel?.mailHUD = nil }
+            self?.updateInteractiveRect()
+        }
+        mailHideWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: work)
+    }
+
+    // MARK: - Downloads HUD
+
+    private func startDownloadsTracking() {
+        guard let viewModel else { return }
+        viewModel.downloadsWatcher.onNewFile = { [weak self] url in
+            self?.handleNewDownload(url)
+        }
+        viewModel.downloadsWatcher.start()
+    }
+
+    private func handleNewDownload(_ url: URL) {
+        guard let viewModel, settings.downloadsPopup else { return }
+
+        animate { viewModel.downloadHUD = url }
+        updateInteractiveRect()
+
+        downloadHideWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.animate { self?.viewModel?.downloadHUD = nil }
+            self?.updateInteractiveRect()
+        }
+        downloadHideWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
+    }
+
+    // MARK: - Pomodoro HUD
+
+    /// Only wires the phase-change callback — unlike the passive monitors
+    /// (battery, calendar, volume) which start themselves immediately, the
+    /// timer itself stays idle until the person presses Start on the timer
+    /// page. There's nothing to observe until they've deliberately begun a
+    /// session.
+    private func startPomodoroTracking() {
+        guard let viewModel else { return }
+        viewModel.pomodoro.onPhaseChanged = { [weak self] in
+            self?.handlePhaseChanged()
+        }
+    }
+
+    private func handlePhaseChanged() {
+        guard let viewModel else { return }
+
+        // Audible completion signal — there was none before this; the force-
+        // expand alone is easy to miss if you're not looking at the screen
+        // at that exact moment. "Glass" is a fixed choice, not user
+        // configurable — there's no settings UI in Sill to pick a different
+        // one from, though `NSSound(named:)` accepts any of the standard
+        // system alert sounds (Basso, Blow, Bottle, Frog, Funk, Glass, Hero,
+        // Morse, Ping, Pop, Purr, Sosumi, Submarine, Tink) if this isn't the
+        // one you'd want.
+        NSSound(named: "Glass")?.play()
+
+        // A timer break is a real rest — restart the eye-break clock.
+        if viewModel.pomodoro.isBreakLike { eyeBreaks.reset() }
+
+        // Opening the timer page is optional (Settings); the sound isn't.
+        guard settings.timerPopup, settings.isPageVisible(2) else { return }
+
+        // Held open regardless of cursor position for 5 seconds — see the
+        // grace-period check in tickHover's `.expanded` case for why this is
+        // necessary rather than just calling setState(.expanded) alone.
+        forcedExpandUntil = Date().addingTimeInterval(5)
+
+        // setState(.expanded) MUST run before the explicit page assignment,
+        // not after — setState resets expandedPage to 0 internally every
+        // time it transitions to .expanded (see setState's own comment: "so
+        // it never surprises you by opening on the page you happened to
+        // leave it on last time"). Setting the page first and calling
+        // setState second, as an earlier version of this did, meant that
+        // reset silently overwrote the page assignment a moment later —
+        // which is exactly why this was opening to the media page instead
+        // of the timer page. Both mutations stay in the same animation
+        // block regardless of order, so it slides smoothly to the timer
+        // page whether the panel was collapsed, peeking, or already
+        // expanded on a different page when the phase completed.
+        animate {
+            setState(.expanded)
+            // Timer page moved from index 3 to index 2 when the page count
+            // was consolidated from 6 down to 4 (media, status, timer,
+            // utility) — this index needs to track that ordering.
+            viewModel.expandedPage = 2
+        }
+    }
+
+    // MARK: - Eye breaks (20-20-20)
+
+    private func startEyeBreakTracking() {
+        guard let viewModel else { return }
+        eyeBreaks.shouldRemind = { [weak self] in
+            guard let self, self.settings.eyeBreaks else { return false }
+            // Already resting in a timer break — no need to nag.
+            return !(viewModel.pomodoro.isRunning && viewModel.pomodoro.isBreakLike)
+        }
+        eyeBreaks.onBreakDue = { [weak self] in self?.handleEyeBreak() }
+        eyeBreaks.start()
+    }
+
+    /// A quiet pop-up (no sound) that counts down 20 seconds. Like the other
+    /// pop-ups it only shows on the collapsed island, so it never covers an
+    /// open panel you're using.
+    private func handleEyeBreak() {
+        guard let viewModel else { return }
+        animate { viewModel.eyeBreakHUDEndsAt = Date().addingTimeInterval(EyeBreakMonitor.breakSeconds) }
+        updateInteractiveRect()
+
+        eyeBreakHideWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.animate { self?.viewModel?.eyeBreakHUDEndsAt = nil }
+            self?.updateInteractiveRect()
+        }
+        eyeBreakHideWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + EyeBreakMonitor.breakSeconds, execute: work)
+    }
+
+    // MARK: - Sleep / lock (battery)
+
+    /// While the display is asleep or the Mac is locked / switched to
+    /// another user, nothing Sill shows can be seen — so the background
+    /// checks (music, clipboard, mail, calendar, eye breaks, the
+    /// 20×-a-second pointer check) all pause, and pick up again on wake.
+    /// The battery monitor keeps running: it's event-driven and cheap, and
+    /// a charger plugged in while asleep should still be noticed.
+    private var backgroundPaused = false
+
+    private func startSleepTracking() {
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.pauseBackgroundWork()
+            }
+        }
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.resumeBackgroundWork()
+            }
+        }
+    }
+
+    private func pauseBackgroundWork() {
+        guard let viewModel, !backgroundPaused else { return }
+        backgroundPaused = true
+        Log.debug("screen asleep/locked — pausing background work")
+        animate { setState(.collapsed) }
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        fullScreenTimer?.invalidate()
+        fullScreenTimer = nil
+        viewModel.media.stop()
+        viewModel.clipboardHistory.stop()
+        viewModel.mailChecker.stop()
+        viewModel.calendarDeadlines.stop()
+        viewModel.systemMonitor.stop()
+        eyeBreaks.stop()
+        reminderTimer?.invalidate()
+        reminderTimer = nil
+    }
+
+    private func resumeBackgroundWork() {
+        guard let viewModel, backgroundPaused else { return }
+        backgroundPaused = false
+        Log.debug("screen awake — resuming background work")
+        startHoverTracking()
+        updateFullScreenWatching()
+        viewModel.media.start()
+        viewModel.clipboardHistory.start()
+        viewModel.mailChecker.start()
+        viewModel.calendarDeadlines.start()
+        eyeBreaks.start()
+        scheduleReminder()
+    }
+
+    // MARK: - Displays & full screen
+
+    private func startDisplayTracking() {
+        // Settings → Display changed: move now. (`$` publishes before the
+        // value is stored, so act on the next run-loop turn.)
+        settings.$displayMode.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.screensChanged() }
+        }.store(in: &settingsObservers)
+        settings.$hideInFullScreen.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.updateFullScreenWatching() }
+        }.store(in: &settingsObservers)
+
+        // Re-check immediately when switching Spaces or apps, plus a slow
+        // timer for things like a video going full screen inside Safari.
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // Space-switch animations take a moment to settle.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.checkFullScreen() }
+            }
+        }
+        updateFullScreenWatching()
+    }
+
+    private func updateFullScreenWatching() {
+        fullScreenTimer?.invalidate()
+        fullScreenTimer = nil
+        guard settings.hideInFullScreen else {
+            setHiddenForFullScreen(false)
+            return
+        }
+        let t = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in self?.checkFullScreen() }
+        t.tolerance = 0.5
+        RunLoop.main.add(t, forMode: .common)
+        fullScreenTimer = t
+        checkFullScreen()
+    }
+
+    private func checkFullScreen() {
+        guard settings.hideInFullScreen, !backgroundPaused,
+              let screen = NotchGeometry.targetScreen() else { return }
+        setHiddenForFullScreen(FullScreenDetector.isFullScreenAppShowing(on: screen))
+    }
+
+    private func setHiddenForFullScreen(_ hide: Bool) {
+        guard let panel, hide != hiddenForFullScreen else { return }
+        hiddenForFullScreen = hide
+        if hide {
+            animate { setState(.collapsed) }
+            panel.ignoresMouseEvents = true
+            panel.orderOut(nil)
+        } else {
+            panel.orderFrontRegardless()
+        }
+        Log.debug(hide ? "full screen detected — island hidden" : "island shown again")
+    }
+
+    // MARK: - MIDI chords
+
+    private func startMIDITracking() {
+        guard let viewModel else { return }
+        viewModel.midi.onChange = { [weak self] notes in self?.handleMIDINotes(notes) }
+        if settings.midiChords { viewModel.midi.start() }
+        settings.$midiChords.dropFirst().sink { [weak self] on in
+            guard let midi = self?.viewModel?.midi else { return }
+            if on { midi.start() } else { midi.stop(); self?.hideChordHUD() }
+        }.store(in: &settingsObservers)
+    }
+
+    /// While notes are held the closed island shows the chord; it stays
+    /// 1.5 s after you let go so you can read what you just played.
+    private func handleMIDINotes(_ notes: Set<Int>) {
+        guard let viewModel, settings.midiChords else { return }
+        chordHideWorkItem?.cancel()
+        if notes.isEmpty {
+            let work = DispatchWorkItem { [weak self] in self?.hideChordHUD() }
+            chordHideWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+            return
+        }
+        let reading = NotchViewModel.ChordReading(
+            chord: ChordNamer.name(for: notes) ?? "?",
+            notes: ChordNamer.noteList(for: notes))
+        if viewModel.chordHUD == nil {
+            animate { viewModel.chordHUD = reading }
+            updateInteractiveRect()
+        } else {
+            // Already showing: just update the text, no resize animation.
+            viewModel.chordHUD = reading
+        }
+    }
+
+    private func hideChordHUD() {
+        guard viewModel?.chordHUD != nil else { return }
+        animate { viewModel?.chordHUD = nil }
+        updateInteractiveRect()
+    }
+
+    // MARK: - Personal reminder card
+
+    private func startReminderTracking() {
+        // Any change to the switch or interval restarts the count. (`$`
+        // publishes before the value is stored, so act a moment later.)
+        settings.$reminderEnabled.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.scheduleReminder() }
+        }.store(in: &settingsObservers)
+        settings.$reminderInterval.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.scheduleReminder() }
+        }.store(in: &settingsObservers)
+        settings.$reminderOnlyWhileWorking.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.scheduleReminder() }
+        }.store(in: &settingsObservers)
+        scheduleReminder()
+    }
+
+    /// Every N minutes from now (default 15). Restarted after waking.
+    private func scheduleReminder() {
+        reminderTimer?.invalidate()
+        reminderTimer = nil
+        guard settings.reminderEnabled, !backgroundPaused else {
+            if !settings.reminderEnabled { reminderCard.dismiss() }
+            return
+        }
+        let interval = TimeInterval(max(1, settings.reminderInterval) * 60)
+        reminderActiveSeconds = 0
+        let t: Timer
+        if settings.reminderOnlyWhileWorking {
+            // Same measure as eye breaks: a 30 s tick only counts if there
+            // was keyboard/mouse/trackpad input in the last minute.
+            let tick: TimeInterval = 30
+            t = Timer(timeInterval: tick, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                if EyeBreakMonitor.secondsSinceLastInput() < 60 {
+                    self.reminderActiveSeconds += tick
+                }
+                guard self.reminderActiveSeconds >= interval else { return }
+                self.reminderActiveSeconds = 0
+                self.showReminder()
+            }
+        } else {
+            t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.showReminder() }
+        }
+        t.tolerance = 5
+        RunLoop.main.add(t, forMode: .common)
+        reminderTimer = t
+    }
+
+    private func showReminder() {
+        guard let viewModel, settings.reminderEnabled, !backgroundPaused else { return }
+        reminderCard.show(points: settings.reminderPoints, below: viewModel.geometry)
+    }
+
+    /// "Show now" in Settings — a preview, without resetting the schedule.
+    /// A Start project was launched by its shortcut (or Start Now) — the
+    /// same icon-to-tick confirmation the clipboard uses. Project names can
+    /// be any length and this HUD's label budget is ~100pt, so the label is
+    /// always just "Started".
+    func showStarted() {
+        guard let viewModel else { return }
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.74)) {
+            viewModel.confirmationHUD = NotchViewModel.ConfirmationEvent(icon: "play.fill", label: "Started")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak viewModel] in
+            guard let viewModel, viewModel.confirmationHUD?.label == "Started" else { return }
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.74)) {
+                viewModel.confirmationHUD = nil
+            }
+        }
+    }
+
+    func showReminderNow() {
+        guard let viewModel else { return }
+        reminderCard.show(points: settings.reminderPoints, below: viewModel.geometry)
+    }
+}
