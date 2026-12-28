@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 21.4</span>
     </div>
   </header>
 
@@ -37455,8 +37455,13 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     try { return math.parse(str).transform(function (q) {
       if (!(q.type === "FunctionNode" && q.fn && q.fn.name === "log" && q.args.length === 1)) return q;
       var P = q.args[0].toString(), r; try { r = math.rationalize(P, {}, true); } catch (e) { return q; }
-      if (!r || !r.coefficients || r.coefficients.length < 3 || r.coefficients.length > 5 || r.denominator) return q;
-      var co = r.coefficients.map(Number); if (!co.every(function (c) { return isFinite(c) && c === Math.round(c); })) return q;
+      if (!r || !r.coefficients || r.coefficients.length < 2 || r.coefficients.length > 5 || r.denominator) return q;
+      var co = r.coefficients.map(Number); if (!co.every(isFinite)) return q;
+      // rational coefficients: P = Pint/L with integer Pint
+      var Lc = 1, gc = function (a3, b3) { while (b3) { var t3 = a3 % b3; a3 = b3; b3 = t3; } return a3; };
+      for (var kc = 0; kc < co.length; kc++) { var fc = math.fraction(co[kc]), dc = Number(fc.d); if (dc > 1e6) return q; Lc = Lc / gc(Lc, dc) * dc; }
+      co = co.map(function (c) { return Math.round(c * Lc); });
+      if (co.length === 2 && co[0] === 0) return q;
       var n = co.length - 1, roots = [], cur = co.slice();
       var ev = function (cs, x) { var y = 0; for (var k = cs.length - 1; k >= 0; k--) y = y * x + cs[k]; return y; };
       var cands = []; var a0 = Math.abs(cur[0]), an = Math.abs(cur[n]); if (!a0) return q;
@@ -37465,35 +37470,73 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (roots.length !== n || roots.some(function (x) { return x > lo && x < hi; })) return q;
       var lead = co[n], terms = [], sg = 1;
       roots.forEach(function (x) { var xs = String(math.fraction(x).toFraction()); if (x >= hi) { terms.push("log((" + xs + ")-" + v + ")"); sg = -sg; } else terms.push("log(" + v + "-(" + xs + "))"); });
-      var c0 = lead * sg; if (!(c0 > 0)) return q;
-      return math.parse((c0 === 1 ? "" : "log(" + c0 + ")+") + terms.join("+"));
+      var c0 = lead * sg / Lc; if (!(c0 > 0)) return q; var c0S = String(math.fraction(c0).toFraction());
+      return math.parse((c0 === 1 ? "" : "log(" + c0S + ")+") + terms.join("+"));
     }).toString(); } catch (e) { return str; }
   }
   // the largest interval around (0, 1) on which every term is real-analytic: each Liₛ argument < 1 and each ln argument > 0.
   // Its ends are among the rational roots of A − 1 (Li arguments), of B (ln arguments) and of their denominators; with no such
   // point strictly inside, a check at v = 1/2 settles the whole interval. Any argument whose roots aren't all rational: (0, 1).
   function pliInterval(exprs, v) {
-    var crit = [], ok = true;
+    var crit = [], ok = true, irr = [];
     var rr = function (str) {   // rational roots of the numerator and denominator of str
       var R; try { R = math.rationalize(str, {}, true); } catch (e) { ok = false; return; }
       [R.numerator, R.denominator].forEach(function (P) { if (!P || !ok) return; var c; try { c = math.rationalize(P.toString(), {}, true).coefficients; } catch (e) { c = null; }
         if (!c) { var hv = false; P.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) hv = true; }); if (hv) ok = false; return; }
-        c = c.map(Number); if (c.length < 2) return; if (!c.every(function (x) { return x === Math.round(x); })) { ok = false; return; }
+        c = c.map(Number); if (c.length < 2) return;
+        // rational coefficients → integers (times the lcm of their denominators)
+        var L0 = 1, gcd0 = function (a3, b3) { while (b3) { var t3 = a3 % b3; a3 = b3; b3 = t3; } return a3; };
+        for (var kk = 0; kk < c.length; kk++) { var fr0; try { fr0 = math.fraction(c[kk]); } catch (e) { ok = false; return; } var dd = Number(fr0.d); if (dd > 1e6) { ok = false; return; } L0 = L0 / gcd0(L0, dd) * dd; }
+        c = c.map(function (x) { return Math.round(x * L0); });
         var cur = c.slice(), n = c.length - 1, found = 0, ev = function (cs, x) { var y = 0; for (var k = cs.length - 1; k >= 0; k--) y = y * x + cs[k]; return y; };
         while (cur.length > 1 && cur[0] === 0) { crit.push(0); cur.shift(); found++; }
         var a0 = Math.abs(cur[0]), an = Math.abs(cur[cur.length - 1]), cands = [];
         for (var p1 = 1; p1 <= a0 && p1 < 2000; p1++) if (a0 % p1 === 0) for (var q1 = 1; q1 <= an && q1 < 2000; q1++) if (an % q1 === 0) { cands.push(p1 / q1); cands.push(-p1 / q1); }
         cands.forEach(function (x) { while (cur.length > 1 && Math.abs(ev(cur, x)) < 1e-12) { crit.push(x); found++; var nb = [], acc = 0; for (var k = cur.length - 1; k >= 1; k--) { acc = acc * x + cur[k]; nb.unshift(acc); } cur = nb; } });
-        if (found !== n) ok = false; }); };
+        if (found !== n) irr.push(cur.slice()); }); };
     var conds = [];
     exprs.forEach(function (str) { try { math.parse(str).traverse(function (q) {
       if (q.type === "FunctionNode" && q.fn && q.fn.name === "mpolylog" && q.args.length === 2) { var A = q.args[1].toString(); rr("(" + A + ")-1"); conds.push({ s: A, lt1: true }); }
       if (q.type === "FunctionNode" && q.fn && q.fn.name === "log" && q.args.length === 1) { var B = q.args[0].toString(); rr(B); conds.push({ s: B, pos: true }); } }); } catch (e) { ok = false; } });
     if (!ok || crit.some(function (x) { return x > 0 && x < 1; })) return { lo: 0, hi: 1 };
-    var lo = -Infinity, hi = Infinity; crit.forEach(function (x) { if (x <= 0 && x > lo) lo = x; if (x >= 1 && x < hi) hi = x; });
+    var lo = -Infinity, hi = Infinity, loS = null, hiS = null; crit.forEach(function (x) { if (x <= 0 && x > lo) lo = x; if (x >= 1 && x < hi) hi = x; });
+    // factors without rational roots: their real roots located exactly by Sturm's theorem (exact rational arithmetic), the nearest
+    // one on each side found by bisection; written as a surd for a quadratic factor, else as "the root of P near …"
+    for (var ii = 0; ii < irr.length; ii++) {
+      var P = PQ.trim(irr[ii].map(function (c) { return PQ.q(BigInt(c)); })); if (PQ.deg(P) < 1) continue;
+      var dP = []; for (var k1 = 1; k1 < P.length; k1++) dP.push(PQ.mul(P[k1], PQ.q(k1))); dP = PQ.trim(dP);
+      var G = PQ.gcd(P, dP); if (PQ.deg(G) > 0) P = PQ.divmod(P, G).q;   // square-free
+      var seq = [P, PQ.trim(P.slice(1).map(function (c, k2) { return PQ.mul(c, PQ.q(k2 + 1)); }))];
+      while (PQ.deg(seq[seq.length - 1]) > 0) { var rm = PQ.divmod(seq[seq.length - 2], seq[seq.length - 1]).r; if (!rm.length) break; seq.push(rm.map(function (c) { return PQ.q(-c.n, c.d); })); }
+      var evq = function (poly, x) { var y = PQ.q(0); for (var k3 = poly.length - 1; k3 >= 0; k3--) y = PQ.add(PQ.mul(y, x), poly[k3]); return y; };
+      var sg = function (a0) { return a0.n > 0n ? 1 : a0.n < 0n ? -1 : 0; };
+      var V = function (x) { var sgs = seq.map(function (pl) { return sg(evq(pl, x)); }).filter(function (z0) { return z0; }), c = 0; for (var k4 = 1; k4 < sgs.length; k4++) if (sgs[k4] !== sgs[k4 - 1]) c++; return c; };
+      var cnt = function (a1, b1) { return V(a1) - V(b1); };   // roots in (a1, b1] (a1, b1 not roots)
+      var Q0 = PQ.q(0), Q1 = PQ.q(1);
+      if (sg(evq(P, Q0)) === 0 || sg(evq(P, Q1)) === 0) return { lo: 0, hi: 1 };
+      if (cnt(Q0, Q1) > 0) return { lo: 0, hi: 1 };
+      var near = function (from, dir) {   // the nearest root beyond `from` in direction dir (±1), to 1e−13, or null
+        var far = PQ.q(BigInt(dir) * 1n), step = 1n; for (var t = 0; t < 60; t++) { far = PQ.add(from, PQ.q(BigInt(dir) * step)); var c = dir > 0 ? cnt(from, far) : cnt(far, from); if (c > 0) break; step *= 2n; if (t === 59) return null; }
+        var a2 = from, b2 = far; for (var it = 0; it < 48; it++) { var m = PQ.div(PQ.add(a2, b2), PQ.q(2)); if (sg(evq(P, m)) === 0) return { v: PQ.num(m), P: P };
+          var c2 = dir > 0 ? cnt(a2, m) : cnt(m, a2); if (c2 > 0) b2 = m; else a2 = m; }
+        return { v: (PQ.num(a2) + PQ.num(b2)) / 2, P: P }; };
+      var hr = near(Q1, 1), lr = near(Q0, -1);
+      var exact = function (r) { var Pn = r.P.map(PQ.num), d0 = Pn.length - 1;
+        if (d0 === 2) { var A = Pn[2], B = Pn[1], C = Pn[0], Dd = B * B - 4 * A * C, sgn0 = Math.abs((-B + Math.sqrt(Dd)) / (2 * A) - r.v) < 1e-9 ? "+" : "-";
+          var fr = function (x) { return String(math.fraction(x).toFraction()); };
+          var m0 = -B / (2 * A), rad = Dd / (4 * A * A), radS = Math.abs(Math.sqrt(rad) - Math.round(Math.sqrt(rad))) < 1e-12 ? null : "√" + (Number.isInteger(rad) ? rad : "(" + fr(rad) + ")");
+          return m0 === 0 ? (sgn0 === "-" ? "−" : "") + radS : fr(m0).replace("-", "−") + (sgn0 === "+" ? " + " : " − ") + radS; }
+        var nz = Pn.map(function (c, k6) { return [c, k6]; }).filter(function (x) { return x[0] !== 0; });
+        if (nz.length === 2 && nz[0][1] === 0) { var nn = nz[1][1], val = -nz[0][0] / nz[1][0], rt = Math.sign(r.v) * Math.pow(Math.abs(r.v), 1);   // xⁿ = c: an n-th root
+          var cS = String(math.fraction(Math.abs(val)).toFraction()); return (r.v < 0 ? "−" : "") + (nn === 2 ? "√" : nn === 3 ? "∛" : nn === 4 ? "∜" : "(" + cS + ")^(1/" + nn + ")") + (nn <= 4 ? (/\//.test(cS) ? "(" + cS + ")" : cS) : ""); }
+        var terms = []; Pn.forEach(function (c, k5) { if (!c) return; var cs = String(math.fraction(Math.abs(c)).toFraction()), mono = k5 ? v + (k5 > 1 ? "^" + k5 : "") : ""; terms.unshift((c < 0 ? " − " : " + ") + (mono ? (cs === "1" ? "" : cs) + mono : cs)); });
+        return "the root ≈ " + fmtNum(r.v, 12) + " of " + terms.join("").replace(/^ \+ /, "").replace(/^ − /, "−") + " = 0"; };
+      if (hr && hr.v < hi) { hi = hr.v; hiS = exact(hr); }
+      if (lr && lr.v > lo) { lo = lr.v; loS = exact(lr); }
+    }
     var sc = {}; sc[v] = 0.5;
     var good = conds.every(function (c) { var y = NaN; try { y = Number(math.evaluate(c.s, sc)); } catch (e) { } return c.lt1 ? y < 1 : y > 0; });
-    return good ? { lo: lo, hi: hi } : { lo: 0, hi: 1 };
+    return good ? { lo: lo, hi: hi, loS: loS && lo !== Math.round(lo) ? loS : null, hiS: hiS && hi !== Math.round(hi) ? hiS : null } : { lo: 0, hi: 1 };
   }
   function pliProve(lhs, rhs, v, upto, kdefs) {
     var why = [];
@@ -37516,25 +37559,30 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var pf = null; try { pf = proveStep({ s: Dz, bank: [] }, { s: "0", bank: [] }, opt0); } catch (e) { pf = null; }
     if (!pf || pf.status !== "proved") return null;
     why.push("d/d" + v + " (left − right) reduces to 0 exactly, with Liₛ′(u) = Liₛ₋₁(u)/u (termwise from the series), Li₁(u) = −ln(1 − u)" + (upto.refl2 ? " and the identities proved before it" : ""));
-    // 2. left − right → 0 as v → 1⁻ (Liₛ(1) = ζ(s), Liₛ(0) = 0; the rest by the kernel's limit)
-    var E = math.parse("(" + lhs + ")-(" + rhs + ")").transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "mpolylog" && q.args.length === 2) {
-        var sv = Number(math.evaluate(q.args[0].toString())), sc = {}; sc[v] = 1; var A1 = NaN; try { A1 = Number(math.evaluate(q.args[1].toString(), sc)); } catch (e) { }
-        if (A1 === 0) return math.parse("0"); if (A1 === 1 && sv >= 2) return math.parse("ap(zeta,(" + sv + "))");
-        if (A1 === -1 && sv >= 2) return math.parse("(-(1-2^(1-" + sv + "))*ap(zeta,(" + sv + ")))"); throw new Error("pli end"); } return q; }).toString();
-    // the terms free of the variable (an exact constant, proved 0 by the kernel) and the rest (its limit, by the kernel)
-    var cT = [], vT = [], flat = function (n, sg) { while (n.type === "ParenthesisNode") n = n.content;
-      if (n.type === "OperatorNode" && (n.fn === "add" || n.fn === "subtract") && n.args.length === 2) { flat(n.args[0], sg); flat(n.args[1], n.fn === "add" ? sg : -sg); return; }
-      if (n.type === "OperatorNode" && n.fn === "unaryMinus") { flat(n.args[0], -sg); return; }
-      var hv = false; n.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) hv = true; }); (hv ? vT : cT).push((sg < 0 ? "-" : "+") + "(" + n.toString() + ")"); };
-    flat(math.parse(E), 1);
-    var pc = null, pl = null;
-    try { pc = cT.length ? proveStep({ s: "0" + cT.join(""), bank: [] }, { s: "0", bank: [] }, opt0) : { status: "proved" }; } catch (e) { pc = null; }
-    try { pl = vT.length ? proveStep({ s: "nlim(0,\"" + v + "\",(1),-1)", bank: ["0" + vT.join("")] }, { s: "0", bank: [] }, opt0) : { status: "proved" }; } catch (e) { pl = null; }
-    if (!pc || pc.status !== "proved" || !pl || pl.status !== "proved") return null;
-    var ivS = function (x) { return x === -Infinity ? "−∞" : x === Infinity ? "∞" : String(math.fraction(x).toFraction()).replace("-", "−"); };
-    why.push("left − right → 0 as " + v + " → 1⁻ (Liₛ(1) = ζ(s), Liₛ(−1) = −(1 − 2^(1−s))ζ(s), Liₛ(0) = 0, the rest a limit the kernel proves), so left − right is 0 on " + ivS(IV.lo) + " < " + v + " < " + ivS(IV.hi) +
+    // 2. left − right → 0 at an end point: v → 0 (from the right) when 0 is in the closure of the interval, else v → 1⁻
+    // (Liₛ(1) = ζ(s), Liₛ(−1) = −(1 − 2^(1−s))ζ(s), Liₛ(0) = 0; the terms free of v proved 0, the rest by the kernel's limit)
+    var endTry = function (pt, dir) {
+      var E = math.parse("(" + lhs + ")-(" + rhs + ")").transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "mpolylog" && q.args.length === 2) {
+          var sv = Number(math.evaluate(q.args[0].toString())), sc = {}; sc[v] = pt; var A1 = NaN; try { A1 = Number(math.evaluate(q.args[1].toString(), sc)); } catch (e) { }
+          if (A1 === 0) return math.parse("0"); if (A1 === 1 && sv >= 2) return math.parse("ap(zeta,(" + sv + "))");
+          if (A1 === -1 && sv >= 2) return math.parse("(-(1-2^(1-" + sv + "))*ap(zeta,(" + sv + ")))"); throw new Error("pli end"); } return q; }).toString();
+      var cT = [], vT = [], flat = function (n, sg) { while (n.type === "ParenthesisNode") n = n.content;
+        if (n.type === "OperatorNode" && (n.fn === "add" || n.fn === "subtract") && n.args.length === 2) { flat(n.args[0], sg); flat(n.args[1], n.fn === "add" ? sg : -sg); return; }
+        if (n.type === "OperatorNode" && n.fn === "unaryMinus") { flat(n.args[0], -sg); return; }
+        var hv = false; n.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) hv = true; }); (hv ? vT : cT).push((sg < 0 ? "-" : "+") + "(" + n.toString() + ")"); };
+      flat(math.parse(E), 1);
+      var pc = null, pl = null;
+      try { pc = cT.length ? proveStep({ s: "0" + cT.join(""), bank: [] }, { s: "0", bank: [] }, opt0) : { status: "proved" }; } catch (e) { pc = null; }
+      try { pl = vT.length ? proveStep({ s: "nlim(0,\"" + v + "\",(" + pt + ")," + dir + ")", bank: ["0" + vT.join("")] }, { s: "0", bank: [] }, opt0) : { status: "proved" }; } catch (e) { pl = null; }
+      return pc && pc.status === "proved" && pl && pl.status === "proved"; };
+    var endS = null;
+    try { if (IV.lo <= 0 && endTry(0, 1)) endS = v + " → 0⁺"; } catch (e) { }
+    if (!endS) { try { if (endTry(1, -1)) endS = v + " → 1⁻"; } catch (e) { } }
+    if (!endS) return null;
+    var ivS = function (x) { if (x === IV.lo && IV.loS) return IV.loS; if (x === IV.hi && IV.hiS) return IV.hiS; return x === -Infinity ? "−∞" : x === Infinity ? "∞" : String(math.fraction(x).toFraction()).replace("-", "−"); };
+    why.push("left − right → 0 as " + endS + " (Liₛ(1) = ζ(s), Liₛ(−1) = −(1 − 2^(1−s))ζ(s), Liₛ(0) = 0, the rest a limit the kernel proves), so left − right is 0 on " + ivS(IV.lo) + " < " + v + " < " + ivS(IV.hi) +
       ((IV.lo < 0 || IV.hi > 1) ? " (every term is real-analytic there: each Li argument < 1 and each ln argument > 0, with no root of them inside; at " + v + " = 0 the 1/u in Liₛ′(u) = Liₛ₋₁(u)/u is removable)" : ""));
-    why.lo = IV.lo; why.hi = IV.hi;
+    why.lo = IV.lo; why.hi = IV.hi; why.loS = IV.loS; why.hiS = IV.hiS;
     return why;
   }
   function pliRule(id, kdefs) {
@@ -37595,7 +37643,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var vs = []; try { math.parse(L.s + "+" + R.s).traverse(function (z) { if (z.type === "SymbolNode" && !/^(pi|e|i|gamma)$/.test(z.name) && typeof math[z.name] !== "function" && vs.indexOf(z.name) < 0) vs.push(z.name); }); } catch (e) { return null; }
       if (vs.length === 1) { var upto = {}; ["refl2", "landen2", "dup2"].forEach(function (id) { if (pliRule(id, kdefs)) upto[id] = true; });
         var w = null; try { w = pliProve(L.s, R.s, vs[0], upto, kdefs); } catch (e) { w = null; }
-        if (w) return { conds: [].concat(isFinite(w.lo) ? ["(" + vs[0] + ")>" + w.lo] : [], isFinite(w.hi) ? ["(" + vs[0] + ")<" + w.hi] : []), names: ["the identity proved by differentiation: " + w.join("; ")], atoms: 0, byDef: false, byDiff: true }; }
+        if (w) return { condShow: (w.loS || w.hiS) ? [].concat(isFinite(w.lo) ? [vs[0] + " > " + (w.loS || String(math.fraction(w.lo).toFraction()))] : [], isFinite(w.hi) ? [vs[0] + " < " + (w.hiS || String(math.fraction(w.hi).toFraction()))] : []) : null,
+          conds: [].concat(isFinite(w.lo) ? ["(" + vs[0] + ")>" + w.lo] : [], isFinite(w.hi) ? ["(" + vs[0] + ")<" + w.hi] : []), names: ["the identity proved by differentiation: " + w.join("; ")], atoms: 0, byDef: false, byDiff: true }; }
     }
     return null;
   }
@@ -38003,7 +38052,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (ind) how = String(ind.how).replace(/^proved \(sums in closed form, each by induction\) for /, "true for ").replace(/^proved by induction for /, "true for ");
       var dpWhy = null;
       if (dp) {
-        var cTx = dp.conds.map(function (c) {
+        var cTx = dp.condShow ? dp.condShow.slice() : dp.conds.map(function (c) {
           var cz = c.replace(/[\s()]/g, ""), mz = /^(.+)(==|!=)round(.+)$/.exec(cz); if (mz && mz[1] === mz[3]) return mz[1] + (mz[2] === "==" ? " ∈ ℤ" : " ∉ ℤ");
           // linear in one variable: solved for it (x + 1 > 0 → x > −1)
           try { var m0 = /^(.*?)(>=|<=|!=|==|>|<)(.*)$/.exec(c.replace(/\s/g, "")); if (m0 && !/round/.test(c)) { var g = math.compile("(" + m0[1] + ")-(" + m0[3] + ")"), vs = [];
@@ -54728,7 +54777,7 @@ ck("c → 3: v's range [0, 3]",R[n3+3].pdoms.v.t1===3);
 ck("c → 3: u's range ±√3",Math.abs(R[n3+4].pdoms.u.t1-Math.sqrt(3))<1e-9&&R[n3+4].pdoms.u.s1==="√(3)");
 var d=document.createElement("pre");d.style.cssText="position:fixed;left:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:15px monospace;padding:8px;max-width:600px;white-space:pre-wrap";d.textContent="SLIDERS/RANGES "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},2500);},9000);
 
-setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["1=\\frac{e^{x}+x}{e^{x}+x}","ok"],["\\frac{\\sqrt{x^{2}-4}}{\\sqrt{x-2}}=\\sqrt{x+2}","ok"],["\\sqrt{x^{2}}+x=2\\max\\left(x,0\\right)","ok"],["\\max\\left(x,0\\right)=x","bad"],["1=\\frac{g^{2}+h^{2}-100}{g^{2}+h^{2}-100}","ok"],["1=\\frac{x-\\cos x-1000000}{x-\\cos x-1000000}","ok"],["\\left|x-1\\right|+\\left|x-2\\right|+\\left|x-3\\right|+\\left|x-4\\right|=\\left|1-x\\right|+\\left|2-x\\right|+\\left|3-x\\right|+\\left|4-x\\right|","ok"],["1=\\frac{x-\\cos x}{x-\\cos x}","ok"],["\\sqrt{3x-1}=\\frac{3x-1}{\\sqrt{3x-1}}","ok"],["\\left|e^{x}-1\\right|=\\left(e^{x}-1\\right)\\operatorname{sign}\\left(x\\right)","ok"],["\\Gamma \\left(x\\right)=\\int _0^{\\infty }e^{-t}t^{\\left(x-1\\right)}dt","ok"],["\\zeta\\left(s\\right)=\\sum_{n=1}^{\\infty}\\frac{1}{n^{s}}","ok"],["\\Gamma\\left(x\\right)=\\int_0^{\\infty}e^{-t}t^{x}dt","bad"],["\\operatorname{erf}\\left(x\\right)=\\int_0^{x}e^{-t^{2}}dt","bad"],["\\Gamma\\left(x\\right)=2\\int_0^{\\infty}u^{2x-1}e^{-u^{2}}du","ok"],["\\Gamma\\left(x\\right)=3\\int_0^{\\infty}u^{2x-1}e^{-u^{2}}du","bad"],["\\operatorname{Si}\\left(x\\right)=\\int_0^{x}\\frac{\\sin t}{t}dt","ok"],["\\operatorname{Li}_{2}\\left(z\\right)=\\sum_{k=1}^{\\infty}\\frac{z^{k}}{k^{2}}","ok"],["\\operatorname{totient}\\left(n\\right)=\\sum_{k=1}^{n}\\left[\\gcd\\left(k,n\\right)=1\\right]","ok"],["\\operatorname{Li}_{2}\\left(\\frac{1}{2}\\right)=\\frac{\\pi^{2}}{12}-\\frac{\\ln^{2}2}{2}","ok"],["\\operatorname{lambertw}\\left(x\\right)e^{\\operatorname{lambertw}\\left(x\\right)}=x","ok"],["\\operatorname{Li}_{2}\\left(z\\right)+\\operatorname{Li}_{2}\\left(1-z\\right)=\\frac{\\pi^{2}}{6}-\\ln z\\ln\\left(1-z\\right)","ok"],["\\operatorname{Li}_{2}\\left(z\\right)+\\operatorname{Li}_{2}\\left(1-z\\right)=\\frac{\\pi^{2}}{6}","bad"],["\\int_{0}^{5}x^{2}\\operatorname{dirac}\\left(2x-4\\right)dx=2","ok"],["\\int_{0}^{5}x^{2}\\operatorname{dirac}\\left(2x-4\\right)dx=4","bad"],["\\operatorname{Li}_{2}\\left(z^{2}\\right)=2\\operatorname{Li}_{2}\\left(z\\right)+2\\operatorname{Li}_{2}\\left(-z\\right)","ok"],["\\operatorname{Li}_{2}\\left(z^{2}\\right)=2\\operatorname{Li}_{2}\\left(z\\right)","bad"],["\\operatorname{erf}\\left(\\operatorname{erfinv}\\left(u\\right)\\right)=2u","bad"],["\\operatorname{arccosh}\\left(\\cosh x\\right)=\\left|x\\right|","ok"],["1=\\frac{x-\\cos x-100}{x-\\cos x-100}","ok"],["\\ln\\left(x^{2}\\right)=2\\ln x","ok"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","ok"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"],["x+1=\\frac{x^{2}-1}{x-1}","ok"],["\\cos x=\\frac{\\sin\\left(2x\\right)}{2\\sin x}","ok"],["x=\\frac{x\\sqrt{\\left(x-3\\right)^{2}-0.000001}}{\\sqrt{\\left(x-3\\right)^{2}-0.000001}}","ok"]];
+setTimeout(function(){var C=[["\\left(x+1\\right)^{2}=x^{2}+2x+1","ok"],["1=\\frac{e^{x}+x}{e^{x}+x}","ok"],["\\frac{\\sqrt{x^{2}-4}}{\\sqrt{x-2}}=\\sqrt{x+2}","ok"],["\\sqrt{x^{2}}+x=2\\max\\left(x,0\\right)","ok"],["\\max\\left(x,0\\right)=x","bad"],["1=\\frac{g^{2}+h^{2}-100}{g^{2}+h^{2}-100}","ok"],["1=\\frac{x-\\cos x-1000000}{x-\\cos x-1000000}","ok"],["\\left|x-1\\right|+\\left|x-2\\right|+\\left|x-3\\right|+\\left|x-4\\right|=\\left|1-x\\right|+\\left|2-x\\right|+\\left|3-x\\right|+\\left|4-x\\right|","ok"],["1=\\frac{x-\\cos x}{x-\\cos x}","ok"],["\\sqrt{3x-1}=\\frac{3x-1}{\\sqrt{3x-1}}","ok"],["\\left|e^{x}-1\\right|=\\left(e^{x}-1\\right)\\operatorname{sign}\\left(x\\right)","ok"],["\\Gamma \\left(x\\right)=\\int _0^{\\infty }e^{-t}t^{\\left(x-1\\right)}dt","ok"],["\\zeta\\left(s\\right)=\\sum_{n=1}^{\\infty}\\frac{1}{n^{s}}","ok"],["\\Gamma\\left(x\\right)=\\int_0^{\\infty}e^{-t}t^{x}dt","bad"],["\\operatorname{erf}\\left(x\\right)=\\int_0^{x}e^{-t^{2}}dt","bad"],["\\Gamma\\left(x\\right)=2\\int_0^{\\infty}u^{2x-1}e^{-u^{2}}du","ok"],["\\Gamma\\left(x\\right)=3\\int_0^{\\infty}u^{2x-1}e^{-u^{2}}du","bad"],["\\operatorname{Si}\\left(x\\right)=\\int_0^{x}\\frac{\\sin t}{t}dt","ok"],["\\operatorname{Li}_{2}\\left(z\\right)=\\sum_{k=1}^{\\infty}\\frac{z^{k}}{k^{2}}","ok"],["\\operatorname{totient}\\left(n\\right)=\\sum_{k=1}^{n}\\left[\\gcd\\left(k,n\\right)=1\\right]","ok"],["\\operatorname{Li}_{2}\\left(\\frac{1}{2}\\right)=\\frac{\\pi^{2}}{12}-\\frac{\\ln^{2}2}{2}","ok"],["\\operatorname{lambertw}\\left(x\\right)e^{\\operatorname{lambertw}\\left(x\\right)}=x","ok"],["\\operatorname{Li}_{2}\\left(z\\right)+\\operatorname{Li}_{2}\\left(1-z\\right)=\\frac{\\pi^{2}}{6}-\\ln z\\ln\\left(1-z\\right)","ok"],["\\operatorname{Li}_{2}\\left(z\\right)+\\operatorname{Li}_{2}\\left(1-z\\right)=\\frac{\\pi^{2}}{6}","bad"],["\\int_{0}^{5}x^{2}\\operatorname{dirac}\\left(2x-4\\right)dx=2","ok"],["\\int_{0}^{5}x^{2}\\operatorname{dirac}\\left(2x-4\\right)dx=4","bad"],["\\operatorname{Li}_{2}\\left(z^{2}\\right)=2\\operatorname{Li}_{2}\\left(z\\right)+2\\operatorname{Li}_{2}\\left(-z\\right)","ok"],["\\operatorname{Li}_{2}\\left(z^{2}\\right)=2\\operatorname{Li}_{2}\\left(z\\right)","bad"],["\\operatorname{Li}_{2}\\left(\\frac{z^{2}}{4}\\right)=2\\operatorname{Li}_{2}\\left(\\frac{z}{2}\\right)+2\\operatorname{Li}_{2}\\left(-\\frac{z}{2}\\right)","ok"],["\\operatorname{erf}\\left(\\operatorname{erfinv}\\left(u\\right)\\right)=2u","bad"],["\\operatorname{arccosh}\\left(\\cosh x\\right)=\\left|x\\right|","ok"],["1=\\frac{x-\\cos x-100}{x-\\cos x-100}","ok"],["\\ln\\left(x^{2}\\right)=2\\ln x","ok"],["\\sqrt{gh}=\\sqrt{g}\\sqrt{h}","ok"],["\\left(x^{3}\\right)^{\\frac{1}{3}}=x","ok"],["\\sqrt{x^{2}}=x","bad"],["\\int2x\\cos\\left(x^{2}\\right)dx=\\sin\\left(x^{2}\\right)+C","ok"],["\\frac{d}{dx}\\left|x\\right|=\\operatorname{sign}\\left(x\\right)","ok"],["\\left(\\sqrt{x}\\right)^{2}=\\left|x\\right|","ok"],["\\sqrt{x}\\sqrt[3]{x}=x^{\\frac{5}{6}}","ok"],["\\arcsin\\left(\\sin x\\right)=x","bad"],["x+1=\\frac{x^{2}-1}{x-1}","ok"],["\\cos x=\\frac{\\sin\\left(2x\\right)}{2\\sin x}","ok"],["x=\\frac{x\\sqrt{\\left(x-3\\right)^{2}-0.000001}}{\\sqrt{\\left(x-3\\right)^{2}-0.000001}}","ok"]];
 var lg=[],ok=true;C.forEach(function(c){var got="?",hw="";try{var r=__cs({},__sp("\\operatorname{check}\\left("+c[0]+"\\right)"));var d=document.createElement("div");d.innerHTML=r.html;var e=d.querySelector(".stepRow");hw=(d.querySelector(".stepHow")||{}).textContent||"";got=e.classList.contains("ok")?"ok":e.classList.contains("dom")?"dom":e.classList.contains("num")?"num":"bad";}catch(e){got="err";}var g=got===c[1];if(!g)ok=false;lg.push((g?"✓ ":"✗ ")+c[0].replace(/\\left|\\right|\\operatorname/g,"")+" → "+got+(g?"":" (expected "+c[1]+": "+hw.slice(0,160)+")"));});
 var d=document.createElement("pre");d.style.cssText="position:fixed;right:10px;top:60px;z-index:99999;background:#cfc;color:#000;font:13px monospace;padding:8px;max-width:520px;white-space:pre-wrap";d.textContent="STEP CHECKER "+(ok?"ALL ✓":"FAIL")+"\n"+lg.join("\n");document.body.appendChild(d);},15000);
 }catch(e){document.title="ERR "+e.message;}},7500);});
