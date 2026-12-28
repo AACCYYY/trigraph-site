@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.2</span>
     </div>
   </header>
 
@@ -17531,7 +17531,19 @@ function texCompact(tex) {
         for (var it = 0; it < 800; it++) { var mx = 0; for (var i2 = 0; i2 < n; i2++) { var den = M.complex(1, 0); for (var j = 0; j < n; j++) if (j !== i2) den = M.multiply(den, M.subtract(rs[i2], rs[j]));
             var dl = M.divide(ev(rs[i2]), den); rs[i2] = M.subtract(rs[i2], dl); mx = Math.max(mx, M.abs(dl)); } if (mx < 1e-15) break; }
         E.roots = rs; E.cv = M.compile(E.vStr); }
-      var tot = 0; E.roots.forEach(function (al) { var sc = { alpha: al }; sc[E.x] = xv; var v = E.cv.evaluate(sc); var lg = M.log(typeof v === "number" ? M.complex(v, 0) : v); tot += M.re(M.multiply(al, lg)); });
+      // ln v(α, x) continued along x from the nearest point already computed (arg unwrapped), so the sum has no 2π jumps
+      var logsAt = function (xx) { var o = []; for (var r = 0; r < E.roots.length; r++) { var sc = { alpha: E.roots[r] }; sc[E.x] = xx; var v = E.cv.evaluate(sc); v = typeof v === "number" ? M.complex(v, 0) : v;
+          if (!v || !isFinite(M.re(v)) || !isFinite(M.im(v)) || M.abs(v) === 0) return null; o.push([Math.log(M.abs(v)), M.arg(v)]); } return o; };
+      if (!E.cache) E.cache = [];
+      var cur = null, best = null; E.cache.forEach(function (c) { if (!best || Math.abs(c.x - xv) < Math.abs(best.x - xv)) best = c; });
+      if (best && best.x === xv) cur = best.l;
+      else if (best) { var dx = xv - best.x, N = Math.min(4000, Math.max(8, Math.ceil(Math.abs(dx) / (0.004 * (1 + Math.abs(xv)))))), prev = best.l.map(function (p) { return p.slice(); }), okP = true;
+        for (var st = 1; st <= N; st++) { var lg = logsAt(best.x + dx * st / N); if (!lg) { okP = false; break; }
+          for (var r2 = 0; r2 < lg.length; r2++) { var d = lg[r2][1] - prev[r2][1]; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); prev[r2] = [lg[r2][0], prev[r2][1] + d]; } }
+        if (okP) cur = prev; }
+      if (!cur) { cur = logsAt(xv); if (!cur) return NaN; }
+      if (E.cache.length < 4000) E.cache.push({ x: xv, l: cur });
+      var tot = 0; E.roots.forEach(function (al, r3) { tot += M.re(al) * cur[r3][0] - M.im(al) * cur[r3][1]; });
       return tot; }
     // ---- level 0: ∫ a dx, a ∈ ℚ(x): b + Σ c·ln v (rational residues) + an "irrational-residue" remainder ----
     function integ0(a) {
@@ -42760,7 +42772,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                     latR = latR.split("QrsZ" + String.fromCharCode(97 + k0)).join("\\sum_{\\alpha:\\," + Rl.join("") + "=0}\\alpha\\ln\\left|" + vl + "\\right|"); });
                   latR = latR.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; });
                   row.odeLatex = "=" + latR + "+C"; row.odeText = null; row.odeNumFallback = false;
-                  row.odeNote = "exact antiderivative (Risch's algorithm" + (rz.tower ? " over the tower of its logarithms and exponentials" : "") + "; the residues are the roots α of an irreducible polynomial of degree ≥ 3 over ℚ, so the logarithmic part is a sum over them (Rothstein–Trager); ln|·| for a complex α means Re(α·ln v)) · " + (rz.tower.cert ? "F′ = f proved: an exact identity in the tower, with Σα·Dv/v computed as a trace over ℚ(α) (power sums of the roots); also checked at " + agR + " points" : "F′ = f checked at " + agR + " points");
+                  row.odeNote = "exact antiderivative (Risch's algorithm" + (rz.tower ? " over the tower of its logarithms and exponentials" : "") + "; the residues are the roots α of an irreducible polynomial of degree ≥ 3 over ℚ, so the logarithmic part is a sum over them (Rothstein–Trager); ln|·| for a complex α means Re(α·ln v), continued along x so it has no jumps) · " + (rz.tower.cert ? "F′ = f proved: an exact identity in the tower, with Σα·Dv/v computed as a trace over ℚ(α) (power sums of the roots); also checked at " + agR + " points" : "F′ = f checked at " + agR + " points");
                   return; } } } catch (eRS) { }
           }
           // not elementary (Risch or Liouville): the closed form in Li, Ei, erf/erfi when one of the fallbacks writes it
