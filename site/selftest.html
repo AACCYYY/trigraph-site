@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.4</span>
     </div>
   </header>
 
@@ -18955,6 +18955,150 @@ function texCompact(tex) {
     }
     return { integrate: integrate, integrateSplit: integrateSplit, integrateRoot: integrateRoot, binomial: binomial, logAlg: logAlg, expAlg: expAlg, ratRDE: ratRDE, integrateMerged: integrateMerged, mergeRoots: mergeRoots, unmerge: unmerge, parse: parse, reduce: reduce, pell: pell };
   })();
+  // ∫ (A(x, √Q) + B(x, √Q)·ln p(x)) dx with Q = ax² + bx + c, a > 0, when the constants need one quadratic field K = ℚ(√D):
+  // x + b/(2a) = κ·u, κ² = |c′|/a (c′ = c − b²/(4a)), u = (t² ∓ 1)/(2t) makes √Q = √|c′|·(t² ± 1)/(2t), so every piece is a rational function
+  // of t over K (κ ∈ K) times a power of √|c′|. Over K the logarithm splits into linear factors, and ∫R(t)·ln|t − ρ| dt with R over K is
+  // elementary plus Li₂: ∫ ln|s|/(s − β) ds = ln|s|·ln|1 − s/β| + Re Li₂(s/β). Everything is exact in K; the answer is checked by the caller.
+  var SMQ2 = (function () {
+    var C = typeof SMC !== "undefined" ? SMC : require("./core.js");
+    var Q = C.Q, q0 = C.q0, q1 = C.q1;
+    var sqfree = function (n) { n = n < 0n ? -n : n; var s = 1n, f = 1n; for (var p = 2n; p * p <= n && p < 1000000n; p++) { var e = 0; while (n % p === 0n) { n /= p; e++; } if (e % 2) s *= p; for (var i = 0; i < Math.floor(e / 2); i++) f *= p; } return { s: s * n, f: f }; };
+    var qf = function (a) { return Number(a[0]) / Number(a[1]); };
+    var qOfNum = function (v) { if (!isFinite(v)) return null; for (var d = 1; d <= 100000; d++) { var n = Math.round(v * d); if (Math.abs(n / d - v) <= 1e-12 * (1 + Math.abs(v))) return Q(BigInt(n), BigInt(d)); } return null; };
+    function field(D) {
+      var Dq = Q(D), sD = Math.sqrt(Number(D));
+      var K = { D: D, z: [q0, q0], one: [q1, q0] };
+      K.n = function (u) { return D === 1n ? [C.qadd(u[0], u[1]), q0] : u; };
+      K.q = function (r) { return [r, q0]; };
+      K.add = function (u, v) { return K.n([C.qadd(u[0], v[0]), C.qadd(u[1], v[1])]); };
+      K.sub = function (u, v) { return K.n([C.qsub(u[0], v[0]), C.qsub(u[1], v[1])]); };
+      K.neg = function (u) { return [C.qneg(u[0]), C.qneg(u[1])]; };
+      K.mul = function (u, v) { return K.n([C.qadd(C.qmul(u[0], v[0]), C.qmul(Dq, C.qmul(u[1], v[1]))), C.qadd(C.qmul(u[0], v[1]), C.qmul(u[1], v[0]))]); };
+      K.isz = function (u) { return C.qz(u[0]) && C.qz(u[1]); };
+      K.inv = function (u) { var nrm = C.qsub(C.qmul(u[0], u[0]), C.qmul(Dq, C.qmul(u[1], u[1]))); return [C.qdiv(u[0], nrm), C.qneg(C.qdiv(u[1], nrm))]; };
+      K.div = function (u, v) { return K.mul(u, K.inv(v)); };
+      K.f = function (u) { return qf(u[0]) + qf(u[1]) * sD; };
+      K.conj = function (u) { return [u[0], C.qneg(u[1])]; };
+      K.str = function (u) { var rt = "sqrt(" + D + ")", ir = C.qeq(u[1], q1) ? rt : C.qeq(u[1], C.qneg(q1)) ? "-" + rt : C.qstr(u[1]) + "*" + rt;
+        if (C.qz(u[1])) return "(" + C.qstr(u[0]) + ")"; if (C.qz(u[0])) return "(" + ir + ")"; return "(" + C.qstr(u[0]) + "+" + ir + ")"; };
+      K.minus = function (v, b) { if (K.isz(b)) return v; if (C.qz(b[1]) && b[0][0] < 0n) return "(" + v + "+" + C.qstr(C.qneg(b[0])) + ")"; return "(" + v + "-" + K.str(b) + ")"; };
+      // polynomials over K, low → high
+      K.pt = function (p) { p = p.slice(); while (p.length && K.isz(p[p.length - 1])) p.pop(); return p; };
+      K.padd = function (p, r) { var o = []; for (var i = 0; i < Math.max(p.length, r.length); i++) o.push(K.add(p[i] || K.z, r[i] || K.z)); return K.pt(o); };
+      K.psub = function (p, r) { var o = []; for (var i = 0; i < Math.max(p.length, r.length); i++) o.push(K.sub(p[i] || K.z, r[i] || K.z)); return K.pt(o); };
+      K.pscale = function (p, c) { return K.pt(p.map(function (u) { return K.mul(u, c); })); };
+      K.pmul = function (p, r) { if (!p.length || !r.length) return []; var o = []; for (var i = 0; i < p.length + r.length - 1; i++) o.push(K.z); p.forEach(function (u, i) { r.forEach(function (v, j) { o[i + j] = K.add(o[i + j], K.mul(u, v)); }); }); return K.pt(o); };
+      K.pdm = function (p, r) { p = K.pt(p); r = K.pt(r); var qd = [], lc = K.inv(r[r.length - 1]); for (var i = 0; i <= p.length - r.length; i++) qd.push(K.z);
+        while (p.length >= r.length && p.length) { var k = p.length - r.length, c = K.mul(p[p.length - 1], lc); qd[k] = c; var sh = []; for (var j = 0; j < k; j++) sh.push(K.z); p = K.psub(p, K.pmul(sh.concat([c]), r)); }
+        return { q: K.pt(qd), r: p }; };
+      K.pgcd = function (p, r) { p = K.pt(p); r = K.pt(r); while (r.length) { var t = K.pdm(p, r).r; p = r; r = t; } return p.length ? K.pscale(p, K.inv(p[p.length - 1])) : p; };
+      K.pdt = function (p) { return K.pt(p.slice(1).map(function (u, i) { return K.mul(u, K.q(Q(BigInt(i + 1)))); })); };
+      K.pev = function (p, x) { var v = K.z; for (var i = p.length - 1; i >= 0; i--) v = K.add(K.mul(v, x), p[i]); return v; };
+      K.pshift = function (p, b) {   // p(s + b)
+        var o = []; for (var i = p.length - 1; i >= 0; i--) o = K.padd(K.pmul(o, [b, K.one]), [p[i]]); return o; };
+      // linear factors over K: numeric roots of p and of its conjugate, paired into r ± s√D and checked exactly
+      K.roots = function (p) {
+        p = K.pt(p); var out = [], lc = p[p.length - 1];
+        var numRoots = function (cf) { var n = cf.length - 1; if (n < 1) return []; var a = cf.map(function (v) { return v / cf[n]; }), z = []; for (var i = 0; i < n; i++) z.push([Math.cos(2.4 * i + 0.4) * 0.9, Math.sin(2.4 * i + 0.4) * 0.9]);
+          var cm = function (u, v) { return [u[0] * v[0] - u[1] * v[1], u[0] * v[1] + u[1] * v[0]]; }, cd = function (u, v) { var d = v[0] * v[0] + v[1] * v[1]; return [(u[0] * v[0] + u[1] * v[1]) / d, (u[1] * v[0] - u[0] * v[1]) / d]; };
+          for (var it = 0; it < 500; it++) { var mx = 0; for (var i2 = 0; i2 < n; i2++) { var val = [1, 0]; for (var k = n - 1; k >= 0; k--) val = [val[0] * z[i2][0] - val[1] * z[i2][1] + a[k], val[0] * z[i2][1] + val[1] * z[i2][0]];
+              var den = [1, 0]; for (var j = 0; j < n; j++) if (j !== i2) den = cm(den, [z[i2][0] - z[j][0], z[i2][1] - z[j][1]]); var dz = cd(val, den); z[i2] = [z[i2][0] - dz[0], z[i2][1] - dz[1]]; mx = Math.max(mx, Math.hypot(dz[0], dz[1])); } if (mx < 1e-15) break; }
+          return z; };
+        var guard = 0;
+        while (p.length > 1 && guard++ < 40) {
+          var g0 = K.pgcd(p, K.pdt(p)), ps = g0.length > 1 ? K.pdm(p, g0).q : p;   // the squarefree part: simple roots converge to full precision
+          var z1 = numRoots(ps.map(K.f)), z2 = numRoots(ps.map(function (u) { return K.f(K.conj(u)); })), hit = null;
+          for (var i = 0; i < z1.length && !hit; i++) { if (Math.abs(z1[i][1]) > 1e-7) continue;
+            for (var j = 0; j < z2.length && !hit; j++) { if (Math.abs(z2[j][1]) > 1e-7) continue; var r = qOfNum((z1[i][0] + z2[j][0]) / 2), s = D === 1n ? q0 : qOfNum((z1[i][0] - z2[j][0]) / (2 * sD)); if (!r || !s) continue;
+              var cand = K.n([r, s]); if (K.isz(K.pev(p, cand))) hit = cand; } }
+          if (!hit) return null; var m = 0; while (p.length > 1 && K.isz(K.pev(p, hit))) { p = K.pdm(p, [K.neg(hit), K.one]).q; m++; } out.push({ r: hit, m: m }); }
+        return p.length === 1 ? { lc: lc, roots: out } : null;
+      };
+      return K;
+    }
+    // partial fractions of N/Dn over K (Dn split into linear factors): { poly, terms: [{b, k, c}] } with N/Dn = poly + Σ c/(t − b)^k
+    function pf(K, N, Dn, fac) {
+      var dm = K.pdm(N, Dn), poly = dm.q, R = dm.r, terms = [];
+      fac.roots.forEach(function (rt, ri) {
+        // N/Dn = R/(lc·Π(t − γ)^m): near β, R(β + h)/(lc·Π_{γ≠β}(β + h − γ)^m) as a series in h, to order m − 1
+        var other = [fac.lc]; fac.roots.forEach(function (o, oi) { if (oi === ri) return; for (var q = 0; q < o.m; q++) other = K.pmul(other, [K.neg(o.r), K.one]); });
+        var num = K.pshift(R, rt.r), Dh = K.pshift(other, rt.r), cs = [];
+        for (var i = 0; i < rt.m; i++) { var c = K.div(num[0] || K.z, Dh[0]); cs.push(c); num = K.psub(num, K.pscale(Dh, c)); num = num.slice(1); }
+        for (var i2 = 0; i2 < rt.m; i2++) if (!K.isz(cs[i2])) terms.push({ b: rt.r, k: rt.m - i2, c: cs[i2] });
+      });
+      return { poly: poly, terms: terms };
+    }
+    function polyStr(K, p, v) { var o = []; p.forEach(function (u, i) { if (!K.isz(u)) o.push(K.str(u) + (i ? "*" + v + "^" + i : "")); }); return o.length ? "(" + o.join("+") + ")" : "0"; }
+    // ∫ N/Dn dv over K: polynomial + Σ c·ln|v − b| − c/((k−1)(v − b)^{k−1})
+    function ratInt(K, N, Dn, v) {
+      var fac = K.roots(Dn); if (!fac) return null; var P = pf(K, N, Dn, fac), out = [];
+      var ip = []; P.poly.forEach(function (u, i) { ip[i + 1] = K.div(u, K.q(Q(BigInt(i + 1)))); }); ip[0] = K.z; for (var i = 0; i < ip.length; i++) if (!ip[i]) ip[i] = K.z; out.push(polyStr(K, K.pt(ip), v));
+      P.terms.forEach(function (t) { var vb = K.minus(v, t.b); if (t.k === 1) out.push(K.str(t.c) + "*log(abs(" + vb + "))"); else out.push(K.str(K.neg(K.div(t.c, K.q(Q(BigInt(t.k - 1)))))) + "/" + vb + "^" + (t.k - 1)); });
+      return out.join("+");
+    }
+    // ∫ N/Dn·ln|s| ds over K
+    function logInt(K, N, Dn, s) {
+      var fac = K.roots(Dn); if (!fac) return null; var P = pf(K, N, Dn, fac), out = [], ls = "log(abs(" + s + "))";
+      P.poly.forEach(function (u, n) { if (K.isz(u)) return; var n1 = K.q(Q(BigInt(n + 1))); out.push(K.str(u) + "*(" + s + "^" + (n + 1) + "*" + ls + "/" + K.str(n1) + "-" + s + "^" + (n + 1) + "/" + K.str(K.mul(n1, n1)) + ")"); });
+      for (var i = 0; i < P.terms.length; i++) { var t = P.terms[i], c = K.str(t.c), m = t.k;
+        if (K.isz(t.b)) { if (m === 1) out.push(c + "*" + ls + "^2/2"); else out.push(c + "*(-" + ls + "/(" + (m - 1) + "*" + s + "^" + (m - 1) + ")-1/(" + ((m - 1) * (m - 1)) + "*" + s + "^" + (m - 1) + "))"); continue; }
+        var sb = K.minus(s, t.b);
+        if (m === 1) { out.push(c + "*(" + ls + "*log(abs(1-" + s + "/" + K.str(t.b) + "))+re(mpolylog(2," + s + "/" + K.str(t.b) + ")))"); continue; }
+        // −ln|s|/((m−1)(s−β)^{m−1}) + 1/(m−1)·∫ ds/(s(s−β)^{m−1})
+        var Dd = [K.z, K.one]; for (var q = 0; q < m - 1; q++) Dd = K.pmul(Dd, [K.neg(t.b), K.one]); var ri = ratInt(K, [K.one], Dd, s); if (ri === null) return null;
+        out.push(c + "*(-" + ls + "/(" + (m - 1) + "*" + sb + "^" + (m - 1) + ")+(" + ri + ")/" + (m - 1) + ")"); }
+      return out.length ? out.join("+") : "0";
+    }
+    function logSqrt(str, x) {
+      var M = typeof math !== "undefined" ? math : require("mathjs"), root; try { root = M.parse(str); } catch (e) { return null; }
+      var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
+      var hasX = function (q) { var h = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === x) h = true; }); return h; };
+      var sq = null, okS = true, logs = [];
+      root.traverse(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "sqrt" && hasX(q)) { var a0 = q.args[0].toString(); if (sq !== null && M.simplify("(" + a0 + ")-(" + sq + ")").toString() !== "0") okS = false; sq = a0; }
+        if (q.type === "FunctionNode" && q.fn && (q.fn.name === "log" || q.fn.name === "ln") && hasX(q)) logs.push(q); });
+      if (!okS || !sq || !logs.length) return null;
+      var rz = M.rationalize(sq, {}, true); if (rz.denominator || rz.variables.length !== 1 || rz.variables[0] !== x || rz.coefficients.length !== 3) return null;
+      var c = qOfNum(rz.coefficients[0]), b = qOfNum(rz.coefficients[1]), a = qOfNum(rz.coefficients[2]); if (!a || !b || !c || a[0] <= 0n) return null;
+      var cp = C.qsub(c, C.qdiv(C.qmul(b, b), C.qmul(Q(4n), a))); if (C.qz(cp)) return null; var sg = cp[0] > 0n ? 1 : -1, acp = sg > 0 ? cp : C.qneg(cp);
+      var k2 = C.qdiv(acp, a), sf = sqfree(k2[0] * k2[1]), K = field(sf.s), kap = sf.s === 1n ? [Q(sf.f, k2[1]), q0] : [q0, Q(sf.f, k2[1])], sh = C.qdiv(b, C.qmul(Q(2n), a));
+      // values: { n, d, e } = (n/d)(t)·√|c′|^e
+      var T = function (n, d, e) { return { n: K.pt(n), d: K.pt(d), e: e }; }, two = K.q(Q(2n)), half = K.q(Q(1n, 2n)), acK = K.q(acp);
+      var uN = sg > 0 ? [K.q(Q(-1n)), K.z, K.one] : [K.one, K.z, K.one], wN = sg > 0 ? [K.one, K.z, K.one] : [K.q(Q(-1n)), K.z, K.one];   // u = uN/(2t), √(u² ± 1) = wN/(2t)
+      var xV = T(K.padd(K.pscale(uN, K.mul(kap, half)), [K.z, K.neg(K.q(sh))]), [K.z, K.one], 0), yV = T(K.pscale(wN, half), [K.z, K.one], 1);
+      var dxV = T(K.pscale(sg > 0 ? [K.one, K.z, K.one] : [K.q(Q(-1n)), K.z, K.one], K.mul(kap, half)), [K.z, K.z, K.one], 0);
+      var red = function (V) { var g = K.pgcd(V.n, V.d); if (g.length > 1) { V.n = K.pdm(V.n, g).q; V.d = K.pdm(V.d, g).q; } return V; };
+      var mul = function (U, V) { var n = K.pmul(U.n, V.n), d = K.pmul(U.d, V.d), e = U.e + V.e; if (e === 2) { n = K.pscale(n, acK); e = 0; } return red(T(n, d, e)); };
+      var inv = function (U) { if (!U.n.length) throw new Error("div0"); if (U.e) return red(T(U.d, K.pscale(U.n, acK), 1)); return T(U.d, U.n, 0); };
+      var add = function (U, V, sgn) { if (!U.n.length) return sgn < 0 ? T(K.pscale(V.n, K.q(Q(-1n))), V.d, V.e) : V; if (!V.n.length) return U; if (U.e !== V.e) throw new Error("parity");
+        var n = K.padd(K.pmul(U.n, V.d), K.pscale(K.pmul(V.n, U.d), K.q(Q(BigInt(sgn))))); return red(T(n, K.pmul(U.d, V.d), U.e)); };
+      var ev = function (nd) { nd = strip(nd);
+        if (nd.type === "ConstantNode") { var q = qOfNum(Number(nd.value)); if (!q) throw new Error("num"); return T([K.q(q)], [K.one], 0); }
+        if (nd.type === "SymbolNode") { if (nd.name === x) return xV; throw new Error("sym"); }
+        if (nd.type === "FunctionNode" && nd.fn && nd.fn.name === "sqrt") { if (!hasX(nd)) throw new Error("const sqrt"); return yV; }
+        if (nd.type === "OperatorNode") { var A = nd.args.map(ev);
+          if (nd.fn === "unaryMinus") return T(K.pscale(A[0].n, K.q(Q(-1n))), A[0].d, A[0].e); if (nd.fn === "unaryPlus") return A[0];
+          if (nd.fn === "add") return add(A[0], A[1], 1); if (nd.fn === "subtract") return add(A[0], A[1], -1); if (nd.fn === "multiply") return mul(A[0], A[1]); if (nd.fn === "divide") return mul(A[0], inv(A[1]));
+          if (nd.fn === "pow") { var ex = strip(nd.args[1]); var pw = null; try { pw = M.evaluate(ex.toString()); } catch (e) { pw = null; } if (typeof pw !== "number" || pw !== Math.round(pw) || Math.abs(pw) > 12) throw new Error("pow");
+            var r = T([K.one], [K.one], 0); for (var i = 0; i < Math.abs(pw); i++) r = mul(r, A[0]); return pw < 0 ? inv(r) : r; } }
+        throw new Error("node"); };
+      var L = "QzL", g = root.transform(function (q) { return logs.indexOf(q) >= 0 ? new M.SymbolNode(L) : q; });
+      var argOf = function (q) { var a1 = strip(q.args[0]); if (a1.type === "FunctionNode" && a1.fn && a1.fn.name === "abs") a1 = strip(a1.args[0]); return a1; };
+      var arg0 = argOf(logs[0]).toString(); if (logs.some(function (q) { return M.simplify("(" + argOf(q).toString() + ")-(" + arg0 + ")").toString() !== "0"; })) return null;
+      var Bn, An; try { Bn = M.derivative(g, L); An = g.transform(function (q) { return q.type === "SymbolNode" && q.name === L ? new M.ConstantNode(0) : q; }); if (M.derivative(Bn, L).toString() !== "0") { var z2 = true; [0.4, 1.3].forEach(function (x0) { var sc = {}; sc[x] = x0; sc[L] = 0.7; if (Math.abs(M.derivative(Bn, L).evaluate(sc)) > 1e-9) z2 = false; }); if (!z2) return null; } } catch (e) { return null; }
+      var AV, BV, PV; try { AV = mul(ev(M.simplify(An)), dxV); BV = mul(ev(Bn), dxV); PV = ev(M.parse(arg0)); } catch (e) { return null; } if (PV.e) return null;
+      var fN = K.roots(PV.n), fD = K.roots(PV.d); if (!fN || !fD) return null;
+      var lcRatio = K.div(fN.lc, fD.lc), parts = [], tv = "QzT", cfac = function (e) { return e && !C.qeq(acp, q1) ? "sqrt(" + C.qstr(acp) + ")*" : ""; };
+      if (AV.n.length) { var ia = ratInt(K, AV.n, AV.d, tv); if (ia === null) return null; parts.push(cfac(AV.e) + "(" + ia + ")"); }
+      if (BV.n.length) { var cst = Math.abs(K.f(lcRatio)); if (Math.abs(cst - 1) > 1e-15) { var ib = ratInt(K, BV.n, BV.d, tv); if (ib === null) return null; parts.push(cfac(BV.e) + "log(abs(" + K.str(lcRatio) + "))*(" + ib + ")"); }
+        var mult = []; fN.roots.forEach(function (r) { mult.push({ r: r.r, m: r.m }); }); fD.roots.forEach(function (r) { mult.push({ r: r.r, m: -r.m }); });
+        for (var i = 0; i < mult.length; i++) { var rho = mult[i].r, Ns = K.pshift(BV.n, rho), Ds = K.pshift(BV.d, rho), li = logInt(K, Ns, Ds, "QzS"); if (li === null) return null;
+          parts.push(cfac(BV.e) + (mult[i].m === 1 ? "" : "(" + mult[i].m + ")*") + "(" + li.split("QzS").join(K.minus(tv, rho)) + ")"); } }
+      if (!parts.length) return null;
+      var Ft = parts.join("+"), tX = "((sqrt(" + C.qstr(a) + ")*(" + x + "+" + C.qstr(sh) + ")+sqrt(" + sq + "))/sqrt(" + C.qstr(acp) + "))";
+      return { F: Ft.split(tv).join(tX), Ft: Ft, tv: tv, tX: tX, elem: false, D: String(sf.s) };
+    }
+    return { logSqrt: logSqrt, field: field, pf: pf, ratInt: ratInt, logInt: logInt };
+  })();
   // ---- one antiderivative for every caller (the integral rows and the differential-equation solvers): Risch over one monomial,
   // over a tower (logs, exponentials, trig), Risch–Trager for radicals; elementary results only, F′ = f checked at sample points.
   // RISCHV[body|v] records a proved non-elementary verdict with its reason.
@@ -18967,6 +19111,14 @@ function texCompact(tex) {
     var out = null; try { out = DE.lat(DE.simp(s1)); } catch (e) { out = null; } if (!out || /\d\.\d{5,}|\d[eE][+-]?\d|\\cdot10/.test(out)) { try { out = DE.lat(s1); } catch (e2) { out = null; } }
     if (out) big.forEach(function (b, k) { out = out.split("BgZq" + String.fromCharCode(97 + k) + "Zq").join(b).split("\\mathrm{BgZq" + String.fromCharCode(97 + k) + "Zq}").join(b); });
     return out;
+  }
+  function q2Closed(body, v) {
+    var q = SMQ2.logSqrt(body, v); if (!q) return null;
+    var wn = v === "w" ? "u" : "w", Fw = q.Ft.split(q.tv).join(wn), tex = null, wTex = null;
+    try { var Fs3 = DE.simp(Fw), cA = math.compile(Fw), cB = math.compile(Fs3), eq = true; [1.7, 2.9, 4.3].forEach(function (w0) { var e = {}; e[wn] = w0; var u1 = cA.evaluate(e), u2 = cB.evaluate(e); if (!(typeof u1 === "number" && typeof u2 === "number" && Math.abs(u1 - u2) <= 1e-9 * (1 + Math.abs(u1)))) eq = false; }); tex = DE.lat(eq ? Fs3 : Fw); } catch (eTx) { try { tex = DE.lat(Fw); } catch (eT2) { tex = null; } }
+    try { wTex = wn + "=" + DE.lat(DE.simp(q.tX)); } catch (eW) { wTex = null; }
+    if (tex) tex = tex.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; }).replace(/\+\s*-/g, "-");
+    return { F: q.F, elem: false, linSub: true, euler: true, q2: q.D, tex: tex && wTex ? tex : null, wTex: wTex };
   }
   function eulerLog(body, v) {
     var F = function (x) { return math.fraction(x); }, root = math.parse(body), sq = null, okS = true, logs = [];
@@ -19072,6 +19224,8 @@ function texCompact(tex) {
     // A + B·ln u with √(ax² + bx + c), a a rational square: Euler's substitution √Q = t − √a·x makes x, √Q and dx rational in t;
     // u(x(t)) splits into linear factors over ℚ, so B·ln u becomes Σ mᵢ·R(t)·ln(t − rᵢ), each with s = t − rᵢ an R(s)·ln s (Li₂ forms)
     if (!r && !rischClosed.inSub && /sqrt\(/.test(body) && /\blog\(/.test(body)) { try { r = eulerLog(body, v); } catch (eEu) { r = null; } rischClosed.inSub = false; }
+    // the same with constants in one quadratic field ℚ(√D) (√(2x² + 1) …): exact arithmetic over ℚ(√D), Li₂ with √D in its arguments
+    if (!r && !rischClosed.inSub && /sqrt\(/.test(body) && /\blog\(/.test(body)) { try { r = q2Closed(body, v); } catch (eQ2) { r = null; } }
     // Σ cᵢ x^{aᵢ}·e^{px+q}, aᵢ non-integer (after √(ax + b) has had its turn: erf/erfi read better): Kummer's ₁F₁
     if (!r) { try { var spe = SMRI.specialPowExp(body, v); if (spe && spe.F) r = { F: spe.F, elem: false, linSub: true, powExp: true }; } catch (eSpe) { } }
     return r;
@@ -43996,7 +44150,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 if (rcA.euler && rcA.tex) latA = rcA.tex;
                 if (agA >= 3 && !bdA && latA && !/undefined|NaN/.test(latA)) { latA = latA.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; }).replace(/\+\s*-/g, "-");
                   row.odeLatex = "=" + latA + "+C" + (rcA.euler && rcA.tex ? ",\\quad " + rcA.wTex : ""); row.odeText = null; row.odeNumFallback = false;
-                  row.odeNote = "not elementary — proved " + (/^(θ = (e\^|ln)|the logarithms)/.test(rz.why) ? "by Risch's algorithm: " : /^Chebyshev/.test(rz.why) ? "by " : "(Risch–Trager): ") + rz.why + "; in closed form with special functions " + (rcA.powExp ? "(∫ x^a e^{px} dx = x^{a+1}/(a+1)·₁F₁(a+1; a+2; px), Kummer's function)" : rcA.euler ? "after Euler's substitution (√(ax² + bx + c) = t − √a·x, x·t + √c or t·(x − α)), the logarithm split into linear factors in t (dilogarithms Li₂)" : "after the substitution t = √(ax + b)") + " · F′ = f checked at " + agA + " points"; return; } } } catch (eAl) { }
+                  row.odeNote = "not elementary — proved " + (/^(θ = (e\^|ln)|the logarithms)/.test(rz.why) ? "by Risch's algorithm: " : /^Chebyshev/.test(rz.why) ? "by " : "(Risch–Trager): ") + rz.why + "; in closed form with special functions " + (rcA.powExp ? "(∫ x^a e^{px} dx = x^{a+1}/(a+1)·₁F₁(a+1; a+2; px), Kummer's function)" : rcA.q2 ? "after x + b/(2a) = κ(t² ∓ 1)/(2t), with exact arithmetic in ℚ(√" + rcA.q2 + "): the logarithm splits into linear factors over that field (dilogarithms Li₂)" : rcA.euler ? "after Euler's substitution (√(ax² + bx + c) = t − √a·x, x·t + √c or t·(x − α)), the logarithm split into linear factors in t (dilogarithms Li₂)" : "after the substitution t = √(ax + b)") + " · F′ = f checked at " + agA + " points"; return; } } } catch (eAl) { }
           }
           // e^{px+q}·(a sin + b cos)(kx+m)·(1 or ln x), proved non-elementary: Re(e^{q+im}·∫R(x)e^{(p+ik)x}…) with Ei of complex argument
           if (!ast && body && rz && !rz.elem && /\bexp\(|\be\)?\s*\^/.test(body) && /\b(sin|cos)\(/.test(body)) {
@@ -57456,6 +57610,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["A_{18}\\left(x\\right)=\\int\\frac{\\ln x}{\\sqrt{x^{2}+1}}dx","\\operatorname{Li}_{2}"],
 ["A_{19}\\left(x\\right)=\\int\\frac{x^{2}\\ln x}{\\sqrt{x^{3}+1}}dx","\\frac{4}{9}"],
 ["A_{20}\\left(x\\right)=\\int\\frac{x^{2}\\ln\\left(2x\\right)}{\\sqrt{x^{3}+1}}dx","\\frac{4}{9}"],
+["A_{21}\\left(x\\right)=\\int\\frac{\\ln x}{\\sqrt{2x^{2}+1}}dx","\\operatorname{Li}_{2}"],
 ["y'=e^{-2x}x^{\\frac{2}{3}}","{}_{1}F_{1}"],
 ["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
