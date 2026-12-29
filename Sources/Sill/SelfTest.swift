@@ -7,6 +7,7 @@ final class SelfTest {
     let c: NotchController
     var failures = 0
     var menu: NSMenu?
+    weak var app: AppDelegate?
     init(_ c: NotchController) { self.c = c }
 
     func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
@@ -63,6 +64,72 @@ final class SelfTest {
         check(ui { vm.state } == .expanded, "first click opens it: \(n)")
         fflush(stdout)
     }
+    /// A picture of one window, even if something lies over it.
+    func shot(window: NSWindow?, _ name: String) {
+        pause(0.6)
+        guard let n = ui({ window?.windowNumber }) else { check(false, "window for \(name)"); return }
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(n)", "shots/\(name).png"]
+        try? p.run(); p.waitUntilExit()
+    }
+    func windows(_ prefix: String) {
+        ui { app?.openCustomize() }; pause(1)
+        for tab in 0..<4 { ui { CustomizeView.Selection.shared.tab = tab }; shot(window: ui { app?.customizeWindow }, "\(prefix)-custom-\(tab)") }
+        ui { app?.customizeWindow?.orderOut(nil); app?.openSettings() }; pause(1)
+        for tab in 0..<4 { ui { SettingsView.Selection.shared.tab = tab }; shot(window: ui { app?.settingsWindow }, "\(prefix)-settings-\(tab)") }
+        ui { app?.settingsWindow?.orderOut(nil); SettingsView.Selection.shared.tab = 0; CustomizeView.Selection.shared.tab = 0 }; pause(0.4)
+    }
+    func table(in view: NSView?) -> NSTableView? {
+        guard let view else { return nil }
+        if let t = view as? NSTableView { return t }
+        for v in view.subviews { if let t = table(in: v) { return t } }
+        return nil
+    }
+    func customizeTest() {
+        let s = SillSettings.shared
+        // Order and hiding.
+        check(SillSettings.repaired([]) == [0, 1, 2, 3, 4] && SillSettings.repaired([3, 3, 9, -1, 1]) == [3, 1, 0, 2, 4], "a damaged order is repaired")
+        ui { s.pageOrder = [2, 0, 4, 1, 3] }
+        close(); warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.3); ui { c.toggle() }; pause(0.7)
+        check(ui { vm.expandedPage } == 2, "opens on the page you put first"); shot("order-timer-first")
+        ui { s.movePage(2, by: 1) }; pause(0.6)
+        check(ui { s.pageOrder } == [0, 2, 4, 1, 3] && ui { vm.expandedPage } == 2, "moving a page while open stays on it"); shot("order-moved-open")
+        ui { s.hiddenPages = [2] }; pause(0.6)
+        check(ui { vm.expandedPage } == 0, "hiding the open page goes to the first")
+        close(); ui { s.hiddenPages = [0, 2] }; warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.3); ui { c.toggle() }; pause(0.7)
+        check(ui { vm.expandedPage } == 4, "hidden pages aren't opened on")
+        // Opening on the last page.
+        close(); ui { s.hiddenPages = []; s.openOnLastPage = true; s.lastPage = 3 }; warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.3); ui { c.toggle() }; pause(0.7)
+        check(ui { vm.expandedPage } == 3, "opens on the last page used")
+        close(); ui { s.hiddenPages = [3] }; check(ui { s.openingPage } == 0, "unless it's hidden now")
+        ui { s.hiddenPages = []; s.openOnLastPage = false; s.pageOrder = SillSettings.allPages }
+        // The closed island.
+        let home = rect.width
+        func peek(_ l: SillSettings.PeekItem, _ r: SillSettings.PeekItem, _ n: String) {
+            ui { s.peekLeft = l.rawValue; s.peekRight = r.rawValue }; close(); warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.7); shot("peek-\(n)") }
+        peek(.date, .time, "date-time"); peek(.battery, .nothing, "battery-nothing"); peek(.time, .date, "time-date"); close()
+        ui { vm.pomodoro.start() }; pause(0.8); check(rect.width > home + 40, "a running timer widens the island")
+        ui { s.timerOnIsland = false }; pause(0.8); check(abs(rect.width - home) < 1, "and doesn't when that's off")
+        ui { vm.pomodoro.pause(); s.timerOnIsland = true }; pause(0.5)
+        dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: 500, y: 420))
+        for i in SillSettings.PeekItem.allCases { ui { s.idleItem = i.rawValue }; close(); shot("pill-\(i)") }
+        // Your own colour.
+        ui { s.colorScheme = 1; s.glowColor = SillSettings.customColor; s.customHue = 0.16 }; open(1); shot("own-yellow"); ui { s.customHue = 0.48 }; pause(0.4); shot("own-teal"); close()
+        // Dragging a row in the real window.
+        ui { s.resetCustomization(); c.returnToNotch(); app?.openCustomize() }; pause(1.2)
+        check(ui { s.glowColor == 0 && s.colorScheme == 0 && s.idleItem == 0 && s.pageOrder == SillSettings.allPages && s.panelPreset == 1 }, "reset puts everything back")
+        let rows = ui { () -> [NSRect] in
+            guard let w = app?.customizeWindow, let t = table(in: w.contentView) else { return [] }
+            return (0..<t.numberOfRows).map { w.convertToScreen(t.convert(t.rect(ofRow: $0), to: nil)) } }
+        print("rows", rows); check(rows.count >= 5, "the list has its pages")
+        if rows.count >= 5 {
+            let k = rows.count - 5
+            dragMouse(NSPoint(x: rows[k + 2].minX + 150, y: rows[k + 2].midY), NSPoint(x: rows[k].minX + 150, y: rows[k].maxY - 3)); pause(0.8)
+            check(ui { s.pageOrder } == [2, 0, 1, 3, 4], "dragging a row reorders the pages: \(ui { s.pageOrder })")
+            shot(window: ui { app?.customizeWindow }, "custom-dragged")
+        }
+        ui { c.preview() }; pause(1); check(ui { vm.state } == .expanded && ui { vm.expandedPage } == ui { s.visiblePages[0] }, "Show Sill opens it")
+        ui { app?.customizeWindow?.orderOut(nil); s.resetCustomization() }; pause(6); close()
+    }
     func run() {
         let s = SillSettings.shared
         ui { c.returnToNotch() }; pause(1)
@@ -90,6 +157,7 @@ final class SelfTest {
             ui { c.returnToNotch() }; pause(0.8); close(); shot("theme-notch")
             ui { s.colorScheme = 0; s.glowColor = 0 }
             ui { vm.confirmationHUD = .init(icon: "tray", label: "Saved") }; pause(0.8); shot("tr-hud")
+            windows("tr")
             print(L("Clipboard") == "Pano" && Language.isTurkish ? "TURKISH OK" : "NOT TURKISH: \(L("Clipboard")) \(Bundle.main.preferredLocalizations)")
             print("menu:", ui { menu?.items.map(\.title).joined(separator: " | ") ?? "" }); fflush(stdout); exit(0)
         }
@@ -98,6 +166,7 @@ final class SelfTest {
         clickTest("free"); clickTest("free2")
         dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: 800, y: 200)); clickTest("free-low")
         if quick { print(failures == 0 ? "ALL PASSED (short run)" : "\(failures) FAILED"); fflush(stdout); exit(failures == 0 ? 0 : 1) }
+        windows("en"); customizeTest()
 close(); ui { c.returnToNotch() }; pause(0.5)
         fflush(stdout)
         print("may post events:", CGPreflightPostEventAccess())

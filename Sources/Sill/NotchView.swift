@@ -138,6 +138,10 @@ struct NotchView: View {
 
             content
                 .frame(width: size.width, height: size.height)
+                .contextMenu {
+                    Button("Customize Sill…") { NotificationCenter.default.post(name: .openCustomize, object: nil) }
+                    Button("Settings…") { NotificationCenter.default.post(name: .openSettings, object: nil) }
+                }
 
             if viewModel.state == .expanded || !viewModel.resizeEdges.isEmpty {
                 ResizeHint(edges: viewModel.resizeEdges, radius: radii.bottom)
@@ -363,28 +367,22 @@ struct NotchView: View {
         HStack(spacing: 0) {
             if !viewModel.stagedFiles.isEmpty {
                 stagedShelfBadge(viewModel.stagedFiles)
-            } else if viewModel.pomodoro.isRunning {
+            } else if viewModel.showsTimer {
                 timerBadge
             } else if viewModel.state == .peeking {
-                TimeReadout(style: .short)
-                    .font(.system(size: 10, weight: .semibold, design: .default))
-                    .foregroundStyle(.white.opacity(0.8))
+                peekItem(SillSettings.shared.peekLeft, size: 10)
                     .padding(.leading, 8)
 
                 // The hardware notch is opaque; nothing may be drawn here.
                 Spacer(minLength: viewModel.geometry.notchGap)
 
-                BatteryPill(percentage: viewModel.battery.percentage,
-                            charging: viewModel.battery.isCharging)
+                peekItem(SillSettings.shared.peekRight, size: 10)
                     .padding(.trailing, 8)
             } else if isFree {
                 // Away from the notch a blank pill would just be a black
-                // blob on the desktop, so it shows the time.
+                // blob on the desktop, so it shows the time (or your choice).
                 Spacer(minLength: 0)
-                TimeReadout(style: .short)
-                    .font(.system(size: 11, weight: .semibold, design: .default))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
+                peekItem(SillSettings.shared.idleItem, size: 11)
                 Spacer(minLength: 0)
             } else {
                 // Collapsed (idle): intentionally blank. This used to widen and
@@ -398,6 +396,22 @@ struct NotchView: View {
         .frame(height: compactSize.height, alignment: .center)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
+    }
+
+    /// One thing on the closed island, chosen in Customize.
+    @ViewBuilder
+    private func peekItem(_ item: Int, size: CGFloat) -> some View {
+        switch SillSettings.PeekItem(rawValue: item) ?? .time {
+        case .time, .date:
+            TimeReadout(style: item == SillSettings.PeekItem.date.rawValue ? .day : .short)
+                .font(.system(size: size, weight: .semibold, design: .default))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(1)
+        case .battery:
+            BatteryPill(percentage: viewModel.battery.percentage, charging: viewModel.battery.isCharging)
+        case .nothing:
+            EmptyView()
+        }
     }
 
     /// A running focus session, visible whether collapsed or peeking — the
@@ -966,7 +980,7 @@ struct NotchView: View {
         let base = viewModel.panel.logical
         let scale = viewModel.panel.scale
         let pageWidth = base.width - 22
-        // The pages actually shown (Settings can hide some), e.g. [0, 1, 2, 3, 4].
+        // The pages actually shown (Customize orders and hides them), e.g. [0, 1, 2, 3, 4].
         let pages = viewModel.visiblePages
         // A circular strip: [last, pages…, first]. The duplicate pages at
         // either end are invisible bookkeeping until a wrap needs them:
@@ -1004,6 +1018,12 @@ struct NotchView: View {
             .offset(x: -CGFloat(visualPageIndex) * pageWidth)
             .scaleEffect(pageTransitionPulse ? 0.97 : 1.0)
             .onAppear {
+                visualPageIndex = (pages.firstIndex(of: viewModel.expandedPage) ?? 0) + 1
+            }
+            // Reordered or hidden in Customize while open: stay on the same
+            // page, wherever it is now.
+            .onChange(of: viewModel.visiblePages) { pages in
+                if !pages.contains(viewModel.expandedPage) { viewModel.expandedPage = pages[0] }
                 visualPageIndex = (pages.firstIndex(of: viewModel.expandedPage) ?? 0) + 1
             }
             .onChange(of: viewModel.expandedPage) { newPage in
@@ -1153,6 +1173,7 @@ struct NotchView: View {
     private func jumpToPage(_ page: Int) {
         guard page != viewModel.expandedPage else { return }
         viewModel.expandedPage = page
+        SillSettings.shared.lastPage = page
         Haptics.tick()
     }
 
@@ -1983,7 +2004,7 @@ private struct AuroraGlow: View {
 /// showing a stale minute for up to two seconds, which is exactly the kind of
 /// thing you notice at 11:59.
 private struct TimeReadout: View {
-    enum Style { case short, date }
+    enum Style { case short, date, day }
     let style: Style
 
     var body: some View {
@@ -1997,6 +2018,7 @@ private struct TimeReadout: View {
         let f = DateFormatter()
         switch style {
         case .short: f.setLocalizedDateFormatFromTemplate("j:mm")
+        case .day: f.setLocalizedDateFormatFromTemplate("d MMM")
         case .date: f.setLocalizedDateFormatFromTemplate("EEE d MMM")
         }
         return f.string(from: date)

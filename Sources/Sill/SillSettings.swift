@@ -74,7 +74,7 @@ final class SillSettings: ObservableObject {
     @Published var glowEnabled: Bool { didSet { save(glowEnabled, "glowEnabled") } }
     /// Index into `glowColors` (0 = prism, the original white shimmer).
     @Published var glowColor: Int { didSet { UserDefaults.standard.set(glowColor, forKey: Self.prefix + "glowColor") } }
-    /// The open panel's size in points. Drag its edges, or Settings → Island.
+    /// The open panel's size in points. Drag its edges, or Customize.
     @Published var panelWidth: Double { didSet { UserDefaults.standard.set(panelWidth, forKey: Self.prefix + "panelWidth") } }
     @Published var panelHeight: Double { didSet { UserDefaults.standard.set(panelHeight, forKey: Self.prefix + "panelHeight") } }
 
@@ -95,13 +95,36 @@ final class SillSettings: ObservableObject {
     /// (name, hue) — hue nil means the prism shimmer.
     static let glowColors: [(name: String, hue: Double?)] = [
         ("Prism", nil), ("Blue", 0.60), ("Purple", 0.76), ("Pink", 0.92),
-        ("Green", 0.36), ("Orange", 0.08),
+        ("Green", 0.36), ("Orange", 0.08), ("Your own", nil),
     ]
+    /// Index of the colour you mix yourself; its hue is `customHue`.
+    static let customColor = 6
+    @Published var customHue: Double { didSet { UserDefaults.standard.set(customHue, forKey: Self.prefix + "customHue") } }
 
     /// (name, scale) for the open panel.
     static let panelSizes: [(name: String, scale: CGFloat)] = [
         ("Small", 0.9), ("Standard", 1.0), ("Large", 1.4), ("Extra large", 1.9),
     ]
+
+    // Closed island
+    /// What the closed island can show: on either side of the notch while
+    /// you point at it, and on its own when it's away from the notch.
+    enum PeekItem: Int, CaseIterable {
+        case time = 0, date = 1, battery = 2, nothing = 3
+        var name: String {
+            switch self {
+            case .time: return L("Time")
+            case .date: return L("Date")
+            case .battery: return L("Battery")
+            case .nothing: return L("Nothing")
+            }
+        }
+    }
+    @Published var peekLeft: Int { didSet { saveInt(peekLeft, "peekLeft") } }
+    @Published var peekRight: Int { didSet { saveInt(peekRight, "peekRight") } }
+    @Published var idleItem: Int { didSet { saveInt(idleItem, "idleItem") } }
+    /// A running timer counts down on the closed island.
+    @Published var timerOnIsland: Bool { didSet { save(timerOnIsland, "timerOnIsland") } }
 
     func setPanelSize(_ size: CGSize) {
         if panelWidth != Double(size.width) { panelWidth = Double(size.width) }
@@ -122,16 +145,61 @@ final class SillSettings: ObservableObject {
     }
 
     var glowHue: Double? {
-        Self.glowColors.indices.contains(glowColor) ? Self.glowColors[glowColor].hue : nil
+        if glowColor == Self.customColor { return customHue }
+        return Self.glowColors.indices.contains(glowColor) ? Self.glowColors[glowColor].hue : nil
     }
 
-    /// Pages switched off in Settings (0 media, 1 status, 2 timer,
+    /// Every page, in the order you put them (0 media, 1 status, …).
+    @Published var pageOrder: [Int] {
+        didSet { UserDefaults.standard.set(pageOrder, forKey: Self.prefix + "pageOrder") }
+    }
+    /// Open on the page you used last instead of the first one.
+    @Published var openOnLastPage: Bool { didSet { save(openOnLastPage, "openOnLastPage") } }
+    /// The last page you went to yourself. Not published: nothing draws it.
+    var lastPage: Int {
+        get { UserDefaults.standard.object(forKey: Self.prefix + "lastPage") as? Int ?? -1 }
+        set { saveInt(newValue, "lastPage") }
+    }
+    /// The page Sill opens on.
+    var openingPage: Int {
+        let pages = visiblePages
+        return openOnLastPage && pages.contains(lastPage) ? lastPage : pages[0]
+    }
+
+    func canMovePage(_ page: Int, by step: Int) -> Bool {
+        pageOrder.firstIndex(of: page).map { pageOrder.indices.contains($0 + step) } ?? false
+    }
+    func movePage(_ page: Int, by step: Int) {
+        guard canMovePage(page, by: step), let index = pageOrder.firstIndex(of: page) else { return }
+        pageOrder.swapAt(index, index + step)
+    }
+
+    /// A saved order, repaired: every page exactly once.
+    static func repaired(_ saved: [Int]) -> [Int] {
+        var order: [Int] = []
+        for page in saved + allPages where allPages.contains(page) && !order.contains(page) { order.append(page) }
+        return order
+    }
+
+    /// Everything the Customize window can change, back to how it began.
+    func resetCustomization() {
+        pageOrder = Self.allPages; hiddenPages = []; openOnLastPage = false
+        glowEnabled = true; glowColor = 0; customHue = Self.defaultHue; colorScheme = 0; haptics = true
+        peekLeft = PeekItem.time.rawValue; peekRight = PeekItem.battery.rawValue; idleItem = PeekItem.time.rawValue; timerOnIsland = true
+        setPanelSize(Self.presetSize(1)); displayMode = 0; hideInFullScreen = false
+        volumePopup = true; mailPopup = true; downloadsPopup = true; deadlinePopup = true
+        batteryPopup = true; timerPopup = true; joinPopup = true; midiChords = true
+    }
+    private static let defaultHue = 0.48
+
+    /// Pages switched off in Customize (0 media, 1 status, 2 timer,
     /// 3 utility, 4 studio). At least one page always stays visible.
     @Published var hiddenPages: Set<Int> {
         didSet { UserDefaults.standard.set(Array(hiddenPages), forKey: Self.prefix + "hiddenPages") }
     }
 
     static let pageNames = ["Media", "Status", "Timer", "Clipboard & note", "Studio"]
+    static let pageIcons = ["music.note", "battery.75", "timer", "doc.on.clipboard", "pianokeys"]
     static let allPages = Array(0..<pageNames.count)
 
     private static let prefix = "sillSetting."
@@ -172,6 +240,18 @@ final class SillSettings: ObservableObject {
             ?? (Double(PanelLayout.base.height) * oldScale).rounded()
         let hidden = Set(UserDefaults.standard.array(forKey: Self.prefix + "hiddenPages") as? [Int] ?? [])
         hiddenPages = hidden
+        func int(_ key: String, _ fallback: Int) -> Int { UserDefaults.standard.object(forKey: Self.prefix + key) as? Int ?? fallback }
+        pageOrder = Self.repaired(UserDefaults.standard.array(forKey: Self.prefix + "pageOrder") as? [Int] ?? [])
+        openOnLastPage = load("openOnLastPage", false)
+        customHue = min(1, max(0, UserDefaults.standard.object(forKey: Self.prefix + "customHue") as? Double ?? Self.defaultHue))
+        peekLeft = int("peekLeft", PeekItem.time.rawValue)
+        peekRight = int("peekRight", PeekItem.battery.rawValue)
+        idleItem = int("idleItem", PeekItem.time.rawValue)
+        timerOnIsland = load("timerOnIsland", true)
+    }
+
+    private func saveInt(_ value: Int, _ key: String) {
+        UserDefaults.standard.set(value, forKey: Self.prefix + key)
     }
 
     private func save(_ value: Bool, _ key: String) {
@@ -180,7 +260,7 @@ final class SillSettings: ObservableObject {
 
     /// The pages the island actually shows, in order. Never empty.
     var visiblePages: [Int] {
-        let pages = Self.allPages.filter { !hiddenPages.contains($0) }
+        let pages = pageOrder.filter { !hiddenPages.contains($0) }
         return pages.isEmpty ? [0] : pages
     }
 

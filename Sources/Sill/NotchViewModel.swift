@@ -78,7 +78,7 @@ final class NotchViewModel: ObservableObject {
     /// "Join" pop-up for a call that's about to start (tap to join).
     @Published var joinHUD: CalendarDeadlines.Deadline?
 
-    /// Pages the island shows, in order (Settings can hide some).
+    /// Pages the island shows, in order (Customize orders and hides them).
     var visiblePages: [Int] { SillSettings.shared.visiblePages }
 
     /// Which page the expanded panel is showing: 0 = media, 1 = status
@@ -203,6 +203,9 @@ final class NotchViewModel: ObservableObject {
     /// the island by (everything else on it is a file).
     static let gripWidth: CGFloat = 26
 
+    /// A running timer counts down on the closed island, unless that's off.
+    var showsTimer: Bool { pomodoro.isRunning && SillSettings.shared.timerOnIsland }
+
     var collapsedSize: CGSize {
         let n = geometry.notchSize
         let extra: CGFloat
@@ -210,7 +213,7 @@ final class NotchViewModel: ObservableObject {
             // Away from the notch the middle only holds the grip.
             let middle = geometry.isFree ? Self.gripWidth : n.width
             return CGSize(width: middle + shelf.side * 2, height: max(n.height, 30))
-        } else if pomodoro.isRunning {
+        } else if showsTimer {
             extra = Self.timerExtraWidth
         } else {
             extra = 0

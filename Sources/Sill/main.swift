@@ -19,7 +19,8 @@ enum Log {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: NotchController?
     private var statusItem: NSStatusItem?
-    private var settingsWindow: NSWindow?
+    private(set) var settingsWindow: NSWindow?
+    private(set) var customizeWindow: NSWindow?
     private var keepAwakeMenu: NSMenu?
     private var keepAwakeObserver: AnyCancellable?
     private var updateObserver: AnyCancellable?
@@ -41,12 +42,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.start()
         self.controller = controller
         installStatusItem()
+        NotificationCenter.default.addObserver(self, selector: #selector(openCustomize), name: .openCustomize, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(openSettings), name: .openSettings, object: nil)
         UpdateChecker.shared.start()
         StartProjects.shared.onStarted = { [weak controller] _ in controller?.showStarted() }
         StartProjects.shared.activate()
         #if SILLTEST
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            let test = SelfTest(controller); test.menu = self.statusItem?.menu
+            let test = SelfTest(controller); test.menu = self.statusItem?.menu; test.app = self
             Thread.detachNewThread { test.run() }
         }
         #endif
@@ -101,6 +104,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settingsItem = NSMenuItem(title: L("Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(settingsItem)
+        let customizeItem = NSMenuItem(title: L("Customize Sill…"), action: #selector(openCustomize), keyEquivalent: "")
+        customizeItem.target = self
+        appMenu.addItem(customizeItem)
         appMenu.addItem(.separator())
         appMenu.addItem(NSMenuItem(title: L("Quit Sill"),
                                    action: #selector(NSApplication.terminate(_:)),
@@ -165,6 +171,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let diagnose = NSMenuItem(title: L("Copy Diagnostics"), action: #selector(copyDiagnostics), keyEquivalent: "")
         diagnose.target = self
         menu.addItem(diagnose)
+
+        let customize = NSMenuItem(title: L("Customize Sill…"), action: #selector(openCustomize), keyEquivalent: "")
+        customize.target = self
+        menu.addItem(customize)
 
         let settings = NSMenuItem(title: L("Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
@@ -267,28 +277,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// safe: without it, AppKit deallocates the window when closed, which
     /// would turn `settingsWindow` into a dangling reference the next
     /// time this is called.
-    @objc private func openSettings() {
+    @objc func openSettings() {
+        settingsWindow = show(settingsWindow, title: L("Sill Settings"), SettingsView(controller: controller))
+    }
+
+    @objc func openCustomize() {
+        customizeWindow = show(customizeWindow, title: L("Customize Sill"), CustomizeView(controller: controller))
+    }
+
+    private func show<Content: View>(_ existing: NSWindow?, title: String, _ view: Content) -> NSWindow? {
         // Not before the welcome window is done.
-        guard controller != nil else { return }
+        guard controller != nil else { return existing }
         NSApp.activate(ignoringOtherApps: true)
-
-        if let window = settingsWindow {
-            window.makeKeyAndOrderFront(nil)
-            return
+        if let existing {
+            existing.makeKeyAndOrderFront(nil)
+            return existing
         }
-
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 560),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = L("Sill Settings")
-        window.contentView = NSHostingView(rootView: SettingsView(controller: controller))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 560),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = title
+        window.contentView = NSHostingView(rootView: view)
         window.isReleasedWhenClosed = false
         window.center()
         window.makeKeyAndOrderFront(nil)
-        settingsWindow = window
+        return window
     }
 }
 

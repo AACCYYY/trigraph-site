@@ -7,6 +7,11 @@ struct SettingsView: View {
     /// Plain reference, not observed: only used for "Show Now".
     let controller: NotchController?
 
+    final class Selection: ObservableObject {
+        static let shared = Selection()
+        @Published var tab = 0
+    }
+    @ObservedObject private var selection = Selection.shared
     @ObservedObject private var settings = SillSettings.shared
     @ObservedObject private var keepAwake = KeepAwake.shared
     @State private var openAtLogin = LoginItem.isEnabled
@@ -17,7 +22,7 @@ struct SettingsView: View {
     @State private var startLanguage = Language.chosen
 
     var body: some View {
-        TabView {
+        TabView(selection: $selection.tab) {
             Form {
                 Section {
                     Toggle("Open Sill at login", isOn: $openAtLogin)
@@ -54,12 +59,13 @@ struct SettingsView: View {
                     Text("General")
                 }
                 Section {
-                    Picker("Show the island on", selection: $settings.displayMode) {
-                        ForEach(SillSettings.DisplayMode.allCases, id: \.rawValue) { mode in
-                            Text(mode.label).tag(mode.rawValue)
-                        }
+                    LabeledContent("Pages, colours, size and pop-ups") {
+                        Button("Customize Sill…") { NotificationCenter.default.post(name: .openCustomize, object: nil) }
                     }
-                    Toggle("Hide when an app or video is full screen", isOn: $settings.hideInFullScreen)
+                } header: {
+                    Text("Customize")
+                }
+                Section {
                     Picker("Keep the Mac awake", selection: keepAwakeBinding) {
                         Text("Off").tag(0)
                         Text("For 1 hour").tag(1)
@@ -71,10 +77,8 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                } header: {
-                    Text("Display")
                 } footer: {
-                    Text("On a display without a notch, the island sits at the top centre. Keep awake stops the screen from sleeping (also in the menu-bar menu, where a coffee cup shows while it's on); it switches itself off when Sill quits.")
+                    Text("Stops the screen from sleeping (also in the menu-bar menu, where a coffee cup shows while it's on). It switches itself off when Sill quits.")
                 }
                 Section {
                     Picker("Language", selection: $language) {
@@ -90,21 +94,8 @@ struct SettingsView: View {
                 SupportSection()
             }
             .formStyle(.grouped)
-            .tabItem { Label("General", systemImage: "gearshape") }
+            .tabItem { Label("General", systemImage: "gearshape") }.tag(0)
             Form {
-                Section {
-                    Toggle("Volume level", isOn: $settings.volumePopup)
-                    Toggle("New mail", isOn: $settings.mailPopup)
-                    Toggle("New downloads", isOn: $settings.downloadsPopup)
-                    Toggle("Upcoming deadlines", isOn: $settings.deadlinePopup)
-                    Toggle("Charging & low battery (opens Status)", isOn: $settings.batteryPopup)
-                    Toggle("Timer finished (opens Timer)", isOn: $settings.timerPopup)
-                    Toggle("Call starting — tap to join", isOn: $settings.joinPopup)
-                } header: {
-                    Text("Pop-ups")
-                } footer: {
-                    Text("Switch off anything you don't want the island to show by itself. The timer's chime always plays. Join works for calendar events with a Zoom, Google Meet, Teams, Webex or FaceTime link.")
-                }
                 Section {
                     Toggle("Show my reminder", isOn: $settings.reminderEnabled)
                     Picker("Every", selection: $settings.reminderInterval) {
@@ -140,65 +131,7 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .tabItem { Label("Pop-ups", systemImage: "bell.badge") }
-            Form {
-                Section {
-                    ForEach(SillSettings.allPages, id: \.self) { page in
-                        Toggle(L(SillSettings.pageNames[page]), isOn: pageBinding(page))
-                            // Never let the last visible page be switched off.
-                            .disabled(settings.visiblePages == [page])
-                    }
-                } header: {
-                    Text("Pages")
-                } footer: {
-                    Text("Hidden pages are skipped when you swipe. Pop-ups that open a hidden page stay quiet.")
-                }
-                Section {
-                    Picker("Size", selection: presetBinding) {
-                        ForEach(SillSettings.panelSizes.indices, id: \.self) { index in
-                            Text(L(SillSettings.panelSizes[index].name)).tag(index)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    LabeledContent("Width") {
-                        Slider(value: $settings.panelWidth,
-                               in: Double(PanelLayout.minimum.width)...Double(PanelLayout.maximum.width))
-                    }
-                    LabeledContent("Height") {
-                        Slider(value: $settings.panelHeight,
-                               in: Double(PanelLayout.minimum.height)...Double(PanelLayout.maximum.height))
-                    }
-                    LabeledContent("Position") {
-                        Button("Move Back to the Notch") { controller?.returnToNotch() }
-                            .controlSize(.small)
-                    }
-                } header: {
-                    Text("Size & position")
-                } footer: {
-                    Text("Drag the closed island anywhere on the screen; drop it on the notch to put it back. To resize, open it and pull its sides, bottom or corners. A bigger panel shows more: more deadlines and clipboard items, larger artwork and a taller note.")
-                }
-                Section {
-                    Toggle("Glow", isOn: $settings.glowEnabled)
-                    Picker("Glow colour", selection: $settings.glowColor) {
-                        ForEach(SillSettings.glowColors.indices, id: \.self) { index in
-                            Text(L(SillSettings.glowColors[index].name)).tag(index)
-                        }
-                    }
-                    .disabled(!settings.glowEnabled && settings.colorScheme == 0)
-                    Picker("Sill's colours", selection: $settings.colorScheme) {
-                        Text("Classic black").tag(0)
-                        Text("Match the glow colour").tag(1)
-                    }
-                    Toggle("Trackpad feedback", isOn: $settings.haptics)
-                    Toggle("Show chords from a MIDI keyboard", isOn: $settings.midiChords)
-                } header: {
-                    Text("Look")
-                } footer: {
-                    Text("Match the glow colour gives the open panel, icons and bars the same mood as the glow. While music plays, the music page still takes its colours from the album cover. Trackpad feedback is a light tick when you swipe pages or open the island (Force Touch trackpads). MIDI chords: play a connected keyboard and the closed island names the chord; it only listens, so FL Studio keeps using the keyboard as normal.")
-                }
-            }
-            .formStyle(.grouped)
-            .tabItem { Label("Island", systemImage: "capsule") }
+            .tabItem { Label("Reminders", systemImage: "bell.badge") }.tag(1)
             Form {
                 Section {
                     Toggle("Remember after restart", isOn: $settings.clipboardRemember)
@@ -210,9 +143,9 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .tabItem { Label("Clipboard", systemImage: "doc.on.clipboard") }
+            .tabItem { Label("Clipboard", systemImage: "doc.on.clipboard") }.tag(2)
             StartSettingsView()
-                .tabItem { Label("Start", systemImage: "play.circle") }
+                .tabItem { Label("Start", systemImage: "play.circle") }.tag(3)
         }
         .padding(.top, 6)
         .frame(width: 560, height: 560)
@@ -237,24 +170,6 @@ struct SettingsView: View {
                 case 0: keepAwake.set(.off)
                 case -1: keepAwake.set(.indefinitely)
                 default: keepAwake.turnOn(forHours: Double(tag))
-                }
-            }
-        )
-    }
-
-    private var presetBinding: Binding<Int> {
-        Binding(get: { settings.panelPreset },
-                set: { if SillSettings.panelSizes.indices.contains($0) { settings.setPanelSize(SillSettings.presetSize($0)) } })
-    }
-
-    private func pageBinding(_ page: Int) -> Binding<Bool> {
-        Binding(
-            get: { !settings.hiddenPages.contains(page) },
-            set: { visible in
-                if visible {
-                    settings.hiddenPages.remove(page)
-                } else {
-                    settings.hiddenPages.insert(page)
                 }
             }
         )

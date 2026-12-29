@@ -146,6 +146,13 @@ final class NotchController {
         }
     }
 
+    /// Opens the island for a few seconds, wherever the pointer is, so you
+    /// can see what you changed.
+    func preview() {
+        forcedExpandUntil = Date().addingTimeInterval(6)
+        animate { setState(.expanded) }
+    }
+
     func diagnostics() -> String {
         guard let viewModel else { return "Sill: not started" }
         let g = viewModel.geometry
@@ -167,7 +174,7 @@ final class NotchController {
         media error: \(viewModel.media.lastError ?? "none")
         battery: \(viewModel.battery.percentage.map(String.init) ?? "n/a")
         swipe accumulator: x=\(scrollAccumulatorX) y=\(scrollAccumulatorY) (either crosses ±36 to trigger; whichever's larger wins — Y is expand/collapse, X is page switch while expanded)
-        expanded page: \(viewModel.expandedPage) (0 = media, 1 = status, 2 = timer, 3 = utility) — visible pages: \(viewModel.visiblePages)
+        expanded page: \(viewModel.expandedPage) (0 = media, 1 = status, 2 = timer, 3 = utility) — visible pages: \(viewModel.visiblePages), order: \(settings.pageOrder), opens on: \(settings.openOnLastPage ? "last" : "first")
         staged files: \(viewModel.stagedFiles.count)
         login item: \(LoginItem.status.rawValue) (0 not registered, 1 enabled, 2 needs approval, 3 not found) — in Applications: \(LoginItem.isInApplicationsFolder)
         eye breaks: \(settings.eyeBreaks ? "on" : "off"), haptics: \(settings.haptics ? "on" : "off")
@@ -271,12 +278,10 @@ final class NotchController {
 
     private func setState(_ new: NotchState) {
         guard let viewModel, viewModel.state != new else { return }
-        // Always reopen on the media page — remembering the last-viewed page
-        // across an open/close cycle would mean occasionally landing on the
-        // battery page with no idea why.
+        // Opens on the first page, or the page you used last if you chose
+        // that in Customize.
         if new == .expanded {
-            // First VISIBLE page — media unless it's been hidden in Settings.
-            viewModel.expandedPage = viewModel.visiblePages.first ?? 0
+            viewModel.expandedPage = settings.openingPage
             Haptics.tick()
         }
         viewModel.state = new
@@ -700,6 +705,7 @@ final class NotchController {
             guard pages.count > 1 else { return }
             let position = pages.firstIndex(of: viewModel.expandedPage) ?? 0
             viewModel.expandedPage = pages[(position + direction + pages.count) % pages.count]
+            settings.lastPage = viewModel.expandedPage
             Haptics.tick()
             return
         }
@@ -1065,7 +1071,7 @@ final class NotchController {
     // MARK: - Displays & full screen
 
     private func startDisplayTracking() {
-        // Settings → Display changed: move now. (`$` publishes before the
+        // Customize → Position changed: move now. (`$` publishes before the
         // value is stored, so act on the next run-loop turn.)
         settings.$displayMode.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.screensChanged() }

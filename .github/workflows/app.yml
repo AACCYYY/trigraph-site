@@ -47,7 +47,7 @@ jobs:
           lipo -archs Sill.app/Contents/MacOS/Sill
           plutil -lint Sill.app/Contents/Info.plist
           codesign --verify --strict --verbose=2 Sill.app
-          hdiutil verify Sill-1.5.dmg
+          hdiutil verify Sill-1.6.dmg
           ! strings Sill.app/Contents/MacOS/Sill | grep -iE "open-meteo|nordvpn|really hurt|managebac"
       - name: Run it
         run: |
@@ -62,62 +62,11 @@ jobs:
           ./Sill.app/Contents/MacOS/Sill -AppleLanguages '(tr)' & P=$!; sleep 6; screencapture -x shots/tr-welcome.png; kill $P; wait $P 2>/dev/null || true
           defaults write dev.pages.getsill sillWelcomed -bool true
           run normal 20
-      - name: Photograph Settings (test copies only, after the disk image is made)
+      - name: Send the pictures back
+        if: always()
         run: |
-          rm -rf /tmp/t && mkdir /tmp/t && cp -R Package.swift Sources make-app.sh Resources /tmp/t && cd /tmp/t
-          python3 - <<'PY'
-          p='Sources/Sill/main.swift'; s=open(p).read()
-          a='guard controller == nil else { return }'; assert s.count(a)==1
-          s=s.replace(a, a+'\n        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.openSettings() }')
-          open(p,'w').write(s)
-          # No permission dialog over the window, and one project to show.
-          p='Sources/Sill/CalendarDeadlines.swift'; s=open(p).read()
-          a='private func requestAccess(to type: EKEntityType, _ done: @escaping (Bool) -> Void) {'; assert a in s
-          s=s.replace(a, a+'\n        if ProcessInfo.processInfo.environment["SILL_SHOT"] != nil { done(false); return }')
-          open(p,'w').write(s)
-          p='Sources/Sill/main.swift'; s=open(p).read()
-          s=s.replace('{ self.openSettings() }','{ if StartProjects.shared.projects.isEmpty { _ = StartProjects.shared.addProject() }; self.openSettings() }')
-          open(p,'w').write(s)
-          PY
-          shot() { swift build -c release 2>&1 | tail -3; cp "$(swift build -c release --show-bin-path)/Sill" Sill.app/Contents/MacOS/Sill
-            codesign --force --sign - Sill.app
-            SILL_SHOT=1 ./Sill.app/Contents/MacOS/Sill $ARGS & P=$!; sleep 9; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill $P; }
-          ./make-app.sh | tail -2
-          shot settings-general
-          ARGS="-AppleLanguages (tr)"; set -f; shot tr-settings
-          python3 - <<'PY'
-          p='Sources/Sill/SettingsView.swift'; s=open(p).read()
-          t='            StartSettingsView()\n                .tabItem { Label("Start", systemImage: "play.circle") }\n'; assert t in s
-          s=s.replace(t,'').replace('        TabView {\n','        TabView {\n'+t,1)
-          open(p,'w').write(s)
-          PY
-          shot settings-start
-          python3 - <<'PY'
-          p='Sources/Sill/SettingsView.swift'; s=open(p).read()
-          end='            .tabItem { Label("Island", systemImage: "capsule") }\n'
-          j=s.index(end)+len(end); i=s.rindex('\n            Form {\n',0,j)+1
-          t=s[i:j]; s=s[:i]+s[j:]
-          s=s.replace('        TabView {\n','        TabView {\n'+t,1)
-          open(p,'w').write(s)
-          PY
-          shot tr-island
-          python3 - <<'PY'
-          p='Sources/Sill/SettingsView.swift'; s=open(p).read()
-          assert s.count('                SupportSection()\n')==1
-          s=s.replace('                SupportSection()\n','')
-          k='            Form {\n                Section {\n                    Toggle("Open Sill at login"'; assert s.count(k)==1
-          g=s.index(k); s=s[:g]+s[g:].replace('            Form {\n','            Form {\n                SupportSection()\n',1)
-          e='            .tabItem { Label("General", systemImage: "gearshape") }\n'
-          j=s.index(e)+len(e); t=s[g:s.index(e)+len(e)]; 
-          s=s[:g]+s[j:]
-          s=s.replace('        TabView {\n','        TabView {\n'+t,1); open(p,'w').write(s)
-          p='Sources/Sill/UpdateChecker.swift'; s=open(p).read()
-          s=s.replace('private(set) var available: String?','private(set) var available: String? = "1.6"').replace('        checkIfDue()\n    }\n\n    private func checkIfDue','    }\n\n    private func checkIfDue'); open(p,'w').write(s)
-          PY
-          shot tr-about
-          ARGS=""; shot settings-about
           cd "$GITHUB_WORKSPACE/shots"
-          for n in theme-0 theme-1 theme-2 theme-3 theme-4 theme-5 theme-timer theme-notes theme-media theme-pill theme-notch tr-1 tr-island; do
+          for n in en-custom-0 en-custom-1 en-custom-2 en-custom-3 en-settings-0 en-settings-1 tr-custom-0 tr-custom-1 custom-dragged order-timer-first order-moved-open peek-date-time peek-battery-nothing pill-time pill-date pill-battery own-yellow own-teal; do
             [ -f $n.png ] || continue
             sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
             echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
@@ -125,8 +74,8 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Sill-1.5-${{ matrix.os }}
-          path: Sill-1.5.dmg
+          name: Sill-1.6-${{ matrix.os }}
+          path: Sill-1.6.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:

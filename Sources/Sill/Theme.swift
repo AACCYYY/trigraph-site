@@ -16,6 +16,14 @@ struct Theme {
         self.top = color(top); self.middle = color(middle); self.bottom = color(bottom); self.accent = color(accent)
     }
 
+    /// The same recipe for a hue you picked yourself.
+    init(hue: Double) {
+        top = Color(hue: hue, saturation: 0.68, brightness: 0.42)
+        middle = Color(hue: hue, saturation: 0.72, brightness: 0.27)
+        bottom = Color(hue: hue, saturation: 0.7, brightness: 0.1)
+        accent = Color(hue: hue, saturation: 0.4, brightness: 1)
+    }
+
     /// In the order of `SillSettings.glowColors`.
     static let all: [Theme] = [
         Theme(0x24406B, 0x3B2860, 0x2A1026, accent: 0xDCD0FF),   // Prism: blue into violet into rose
@@ -29,7 +37,9 @@ struct Theme {
     /// nil for the classic look.
     static var current: Theme? {
         let settings = SillSettings.shared
-        guard settings.colorScheme == 1, all.indices.contains(settings.glowColor) else { return nil }
+        guard settings.colorScheme == 1 else { return nil }
+        if settings.glowColor == SillSettings.customColor { return Theme(hue: settings.customHue) }
+        guard all.indices.contains(settings.glowColor) else { return nil }
         return all[settings.glowColor]
     }
 
