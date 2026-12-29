@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.7</span>
     </div>
   </header>
 
@@ -18574,7 +18574,7 @@ function texCompact(tex) {
     // with characters). For W = Rⱼ·P a polynomial: d(S·yʲ) = (S′P + (j/k)·S·P′)·yʲ/P removes degree ≥ n − 1; the rest A·yʲ/P dx (deg A ≤ n − 2)
     // is holomorphic at the finite branch points and has no residue at the single point at infinity, so it is elementary only if exact,
     // i.e. A = 0 (the classes xⁱyʲ/P dx, i ≤ n − 2, are independent in de Rham cohomology).
-    function integrateRoot(str, x) {
+    function integrateRoot(str, x, parseOnly) {
       var M = typeof math !== "undefined" ? math : require("mathjs"), root; try { root = M.parse(str); } catch (e) { return null; }
       var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
       var ratOf = function (n) { n = strip(n); var pz = parse(n.toString(), x, true); return pz && !pz.P && C.r1z(pz.B) ? pz.R : null; };
@@ -18588,7 +18588,7 @@ function texCompact(tex) {
         if (P && !C.p1eq(P, pn)) bad = true; P = pn; roots.push(kk); });
       if (bad || !P || !roots.length) return null; k = roots.reduce(function (a, b) { var g = function (u, v) { while (v) { var t = u % v; u = v; v = t; } return u; }; return a / g(a, b) * b; }, 1);
       if (k < 3 || k > 12) return null; var n = C.p1deg(P); if (n < 1) return null;
-      var gq = function (u, v) { while (v) { var t = u % v; u = v; v = t; } return u; }; if (gq(n, k) !== 1) return null;
+      var gq = function (u, v) { while (v) { var t = u % v; u = v; v = t; } return u; }; if (!parseOnly && gq(n, k) !== 1) return null;
       if (C.p1deg(C.p1gcd(P, pdt(P))) > 0) return null;
       // elements of ℚ(x)[y]/(yᵏ − P): arrays of k rational functions
       var Pr = { n: P, d: [q1] }, zero = function () { var o = []; for (var i = 0; i < k; i++) o.push(C.R0); return o; };
@@ -18611,6 +18611,7 @@ function texCompact(tex) {
             case "pow": { var e2 = Number(M.evaluate(nd.args[1].toString())); if (!Number.isInteger(e2) || Math.abs(e2) > 20) return null; var r = zero(); r[0] = C.R1; for (var i = 0; i < Math.abs(e2); i++) r = mul(r, A); return e2 < 0 ? inv(r) : r; } } }
         return null; };
       var f; try { f = conv(root); } catch (e) { f = null; } if (!f) return null;
+      if (parseOnly) return { P: P, k: k, f: f };
       var Fs = [], ratPart = C.r1z(f[0]) ? null : "(" + pstr(C.p1t(f[0].n), x) + ")/(" + pstr(C.p1t(f[0].d), x) + ")", Ps = pstr(P, x), dP = pdt(P), whyN = null;
       var rootStr = function (j) { return "((" + Ps + ")^(" + j + "/" + k + "))"; };
       for (var j = 1; j < k; j++) { if (C.r1z(f[j])) continue; var Wr = C.r1mul(f[j], Pr); if (C.p1deg(C.p1t(Wr.d)) > 0) return null;
@@ -18757,24 +18758,32 @@ function texCompact(tex) {
       var hasX = function (q) { var h = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === x) h = true; }); return h; };
       root = M.parse(root.transform(function (q) { var b0 = q.type === "OperatorNode" && q.fn === "pow" ? strip(q.args[0]) : null; if (b0 && b0.type === "SymbolNode" && b0.name === "e") return new M.FunctionNode("exp", [q.args[1]]); return q; }).toString());
       var exps = []; root.traverse(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "exp" && hasX(q)) exps.push(q); });
-      if (!exps.length || !/sqrt\(|\^\s*\(?\s*-?\s*\(?\s*\d+\s*\)?\s*\/\s*\(?\s*2\b/.test(str)) return null;
-      var uS = strip(exps[0].args[0]).toString(), uR = parse(uS, x, true); if (!uR || uR.P || !C.r1z(uR.B) || C.p1deg(C.p1t(uR.R.d)) > 0) return null;
-      var uP = C.p1scale(C.p1t(uR.R.n), C.qinv(C.p1t(uR.R.d)[0])); if (C.p1deg(uP) < 1) return null;
+      if (!exps.length || !/sqrt\(|cbrt\(|nth[rR]oot\(|\^\s*\(?\s*-?\s*\(?\s*\d+\s*\)?\s*\/\s*\(?\s*\d+/.test(str)) return null;
+      var uS = strip(exps[0].args[0]).toString(), uR = parse(uS, x, true); if (!uR || uR.P || !C.r1z(uR.B)) return null;
+      var uQ = uR.R, uConst = C.p1deg(C.p1t(uQ.n)) < 1 && C.p1deg(C.p1t(uQ.d)) < 1; if (uConst) return null;
       if (exps.some(function (q) { var r0 = parse(strip(q.args[0]).toString(), x, true); return !r0 || r0.P || !C.r1eq(r0.R, uR.R); })) return null;
       var sub = function (v) { return root.transform(function (q) { return exps.indexOf(q) >= 0 ? new M.SymbolNode(v) : q; }); };
       var withE = function (v) { return sub("EeZ").transform(function (q) { return q.type === "SymbolNode" && q.name === "EeZ" ? new M.ConstantNode(v) : q; }).toString(); };
       var f0s = withE(0), f1s, f2s = withE(2); try { f1s = M.derivative(sub("EeZ"), "EeZ").toString(); } catch (e) { f1s = "(" + withE(1) + ")-(" + f0s + ")"; }
       // linear in θ: f(2) = f0 + 2·f1 at sample points
       try { var ok = true; [0.37, 1.3, 2.9].forEach(function (x0) { var sc = {}; sc[x] = x0; var a0 = M.evaluate(f0s, sc), a1 = M.evaluate(f1s, sc), a2 = M.evaluate(f2s, sc); if (typeof a0 !== "number" || typeof a1 !== "number" || typeof a2 !== "number" || Math.abs(a0 + 2 * a1 - a2) > 1e-9 * (1 + Math.abs(a2))) ok = false; }); if (!ok) return null; } catch (e) { return null; }
-      var w = parse(f1s, x, true); if (!w) { var mg = mergeRoots(f1s); if (mg) w = parse(mg, x, true); } if (!w || !w.P) return null; var P = w.P;
+      // f1 = Σⱼ Wⱼ·yʲ on yᵏ = P (k = 2 via √, k ≥ 3 via ᵏ√ or fractional powers)
+      var w = parse(f1s, x, true); if (!w) { var mg = mergeRoots(f1s); if (mg) w = parse(mg, x, true); }
+      var P, k, W; if (w && w.P) { P = w.P; k = 2; W = [w.R, w.B]; } else { var wr = null; try { wr = integrateRoot(f1s, x, true); } catch (e) { wr = null; } if (!wr) return null; P = wr.P; k = wr.k; W = wr.f; }
       if (C.p1deg(P) < 1 || C.p1deg(C.p1gcd(P, pdt(P))) > 0) return null;
-      var du = { n: pdt(uP), d: [q1] }, Pr = { n: P, d: [q1] }, fB = C.r1add(du, C.r1mul({ n: pdt(P), d: [q1] }, C.r1inv(C.r1mul(C.r1q(Q(2n)), Pr))));
-      var A0 = ratRDE(du, w.R), B0 = ratRDE(fB, w.B); if (A0 === null || B0 === null) return null;
-      var Ps = pstr(P, x), ex = "exp(" + pstr(uP, x) + ")", f0z = false; try { f0z = M.simplify(f0s).toString() === "0"; } catch (e) { }
+      var r1d = function (R) { return C.r1div({ n: C.p1sub(C.p1mul(pdt(R.n), R.d), C.p1mul(R.n, pdt(R.d))), d: [q1] }, { n: C.p1mul(R.d, R.d), d: [q1] }); };
+      var du = r1d(uQ), Pr = { n: P, d: [q1] }, lP = C.r1mul({ n: pdt(P), d: [q1] }, C.r1inv(Pr)), Bs = [], failJ = -1;
+      for (var j = 0; j < k; j++) { if (C.r1z(W[j])) { Bs.push(C.R0); continue; } var fj = C.r1add(du, C.r1mul(lP, C.r1q(Q(BigInt(j), BigInt(k))))), sj = ratRDE(fj, W[j]); if (sj === null) return null; if (sj === false) { failJ = j; break; } Bs.push(sj); }
+      var A0 = failJ === 0 ? false : Bs[0] || C.R0, B0 = failJ > 0 ? false : (k === 2 ? Bs[1] || C.R0 : C.R0);
+      var rootJ = function (j) { return k === 2 ? (j === 1 ? "sqrt(" + pstr(P, x) + ")" : "1") : "((" + pstr(P, x) + ")^(" + j + "/" + k + "))"; };
+      var uPs = "(" + pstr(C.p1t(uQ.n), x) + ")/(" + pstr(C.p1t(uQ.d), x) + ")", uP = C.p1deg(C.p1t(uQ.d)) < 1 ? C.p1scale(C.p1t(uQ.n), C.qinv(C.p1t(uQ.d)[0])) : null;
+      var Ps = pstr(P, x), ex = "exp(" + (uP ? pstr(uP, x) : uPs) + ")", f0z = false; try { f0z = M.simplify(f0s).toString() === "0"; } catch (e) { }
       var rs = function (R) { return "(" + pstr(C.p1t(R.n), x) + ")/(" + pstr(C.p1t(R.d), x) + ")"; };
       var pr = function (t) { return t.replace(/\*/g, "").replace(/\((-?\d+(?:\/\d+)?)\)/g, "$1").split("+-").join("-").replace(new RegExp("(^|[^\\d\\/])1" + x + "(?![A-Za-z0-9_])", "g"), "$1" + x); };
-      if (A0 === false || B0 === false) return { elem: false, ratPart: null, why: "θ = e^(" + pr(pstr(uP, x)) + ") is transcendental over K = ℚ(" + x + ", √(" + pr(Ps) + ")), so ∫θ·(A + B√P) dx is elementary only if S′ + u′·S = A + B√P has a solution S = A₀ + B₀√P in K (Risch's theorem, exponential case over the algebraic field); " + (B0 === false ? "B₀′ + (u′ + P′/(2P))·B₀ = B" : "A₀′ + u′·A₀ = A") + " has no rational solution (normal denominator and degree bound)" + (f0z ? "" : "; the part without θ cannot cancel it, as the powers of θ are independent") };
-      var parts = []; if (!C.r1z(A0)) parts.push(rs(A0)); if (!C.r1z(B0)) parts.push(rs(B0) + "*sqrt(" + Ps + ")");
+      var rad = k === 2 ? "√(" + pr(Ps) + ")" : "(" + pr(Ps) + ")^(1/" + k + ")";
+      if (failJ >= 0 && k > 2) return { elem: false, ratPart: null, why: "θ = e^(" + pr(uP ? pstr(uP, x) : uPs) + ") is transcendental over K = ℚ(" + x + ", y), y = " + rad + ", so ∫θ·Σ Wⱼyʲ dx is elementary only if S′ + u′·S = Σ Wⱼyʲ has a solution S = Σ Sⱼyʲ in K (Risch's theorem, exponential case; the conjugations y ↦ ζy split it by j): for j = " + failJ + ", Sⱼ′ + (u′ + (" + failJ + "/" + k + ")·P′/P)·Sⱼ = Wⱼ has no rational solution (normal denominator and degree bound)" + (f0z ? "" : "; the part without θ cannot cancel it, as the powers of θ are independent") };
+      if (A0 === false || B0 === false) return { elem: false, ratPart: null, why: "θ = e^(" + pr(uP ? pstr(uP, x) : uPs) + ") is transcendental over K = ℚ(" + x + ", √(" + pr(Ps) + ")), so ∫θ·(A + B√P) dx is elementary only if S′ + u′·S = A + B√P has a solution S = A₀ + B₀√P in K (Risch's theorem, exponential case over the algebraic field); " + (B0 === false ? "B₀′ + (u′ + P′/(2P))·B₀ = B" : "A₀′ + u′·A₀ = A") + " has no rational solution (normal denominator and degree bound)" + (f0z ? "" : "; the part without θ cannot cancel it, as the powers of θ are independent") };
+      var parts = []; Bs.forEach(function (Bj, j) { if (!C.r1z(Bj)) parts.push(rs(Bj) + (j ? "*" + rootJ(j) : "")); });
       return { elem: true, cert: true, F: parts.length ? "(" + parts.join("+") + ")*" + ex : "0", ratPart: f0z ? null : f0s };
     }
     return { integrate: integrate, integrateSplit: integrateSplit, integrateRoot: integrateRoot, binomial: binomial, expAlg: expAlg, ratRDE: ratRDE, integrateMerged: integrateMerged, mergeRoots: mergeRoots, unmerge: unmerge, parse: parse, reduce: reduce, pell: pell };
@@ -18785,6 +18794,13 @@ function texCompact(tex) {
 
   // the closed form of ∫f (elementary, or with Li, Ei, li, erf, Si/Ci when Risch proves it non-elementary): one monomial's special
   // form, or by parts on the top logarithm of a tower down to one. Used by the integral rows and the differential-equation solvers.
+  // LaTeX of an expression with exact big integers: mathjs would print them as rounded floats (1.0902·10¹²), so they ride through as symbols
+  function exactLat(str) {
+    var big = [], s1 = String(str).replace(/\d{12,}/g, function (m0) { big.push(m0); return "BgZq" + String.fromCharCode(97 + big.length - 1) + "Zq"; });
+    var out = null; try { out = DE.lat(DE.simp(s1)); } catch (e) { out = null; } if (!out || /\d\.\d{5,}|\d[eE][+-]?\d|\\cdot10/.test(out)) { try { out = DE.lat(s1); } catch (e2) { out = null; } }
+    if (out) big.forEach(function (b, k) { out = out.split("BgZq" + String.fromCharCode(97 + k) + "Zq").join(b).split("\\mathrm{BgZq" + String.fromCharCode(97 + k) + "Zq}").join(b); });
+    return out;
+  }
   function rischClosed(body, v) {
     var cfI = function (s0, dep) { if (dep > 6) return null; try { s0 = math.simplify(s0).toString(); } catch (eS0) { } if (s0 === "0") return { F: "0", elem: true };
       // transcendental constants (e^{c}, ln q) split off: Σ κ·∫g
@@ -30944,7 +30960,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 if (latF) {
                   rsIds.forEach(function (id, k0) { var E = SMTW.RS[id], tex = "\\operatorname{rsl}";
                     if (E && E.kind === "atan") { try { tex = "\\arctan\\left(" + DE.lat(DE.simp(toX("(" + E.Bs + ")/(" + E.As + ")"))) + "\\right)"; } catch (eA) { } }
-                    else if (E) { var vl = "v"; try { vl = DE.lat(DE.simp(toX(E.vStr))).replace(/\\?\balpha\b/g, "\\alpha"); } catch (eV) { } tex = "\\sum_{\\alpha:\\," + (E.Rtex || "R(\\alpha)") + "=0}\\alpha\\ln\\left|" + vl + "\\right|"; }
+                    else if (E) { var vl = "v"; try { vl = exactLat(toX(E.vStr)).replace(/\\?\balpha\b/g, "\\alpha"); } catch (eV) { } tex = "\\sum_{\\alpha:\\," + (E.Rtex || "R(\\alpha)") + "=0}\\alpha\\ln\\left|" + vl + "\\right|"; }
                     latF = latF.split("QrsZ" + String.fromCharCode(97 + k0)).join(tex); });
                   latF = latF.replace(/\\operatorname\{Ei\}\\left\(\s*\\ln\\left\(([^\\]*?)\\right\)\s*\\right\)/g, function (m0, u0) { return "\\operatorname{li}\\left(" + u0 + "\\right)"; }).replace(/e\^\{0\}\s*(\\cdot\s*)?/g, "").replace(/e\^\{1\}/g, "e").replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; }).replace(/\+\s*-/g, "-");
                   row.odeLatex = q.dep + "\\left(" + x + "\\right)=" + latF + (pure ? "+" + consts[0] : ""); row.odeText = null; row.odeNumFallback = false;
@@ -43618,7 +43634,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                     var Rl = [], n = E.Rtex ? -1 : E.R.length - 1; if (E.Rtex) Rl.push(E.Rtex);
                     for (var i = n; i >= 0; i--) { var c = E.R[i]; if (c[0] === 0n) continue; var cs = c[1] === 1n ? String(c[0] < 0n ? -c[0] : c[0]) : "\\frac{" + (c[0] < 0n ? -c[0] : c[0]) + "}{" + c[1] + "}", one = cs === "1" && i > 0;
                       Rl.push((c[0] < 0n ? "-" : (Rl.length ? "+" : "")) + (one ? "" : cs) + (i ? "\\alpha" + (i > 1 ? "^{" + i + "}" : "") : "")); }
-                    var vl = "v"; try { vl = DE.lat(DE.simp(E.vStr)).replace(/\\?\balpha\b/g, "\\alpha"); } catch (eV) { try { vl = DE.lat(E.vStr).replace(/\\?\balpha\b/g, "\\alpha"); } catch (eV2) { } }
+                    var vl = "v"; try { vl = exactLat(E.vStr).replace(/\\?\balpha\b/g, "\\alpha"); } catch (eV) { try { vl = DE.lat(E.vStr).replace(/\\?\balpha\b/g, "\\alpha"); } catch (eV2) { } }
                     latR = latR.split("QrsZ" + String.fromCharCode(97 + k0)).join("\\sum_{\\alpha:\\," + Rl.join("") + "=0}\\alpha\\ln\\left|" + vl + "\\right|"); });
                   latR = latR.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; });
                   latR = latR.replace(/e\^\{([^{}]*)\}\^\{/g, "\\left(e^{$1}\\right)^{");
@@ -57178,6 +57194,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["y'=x^{2}\\left(x^{3}+1\\right)^{-\\frac{2}{3}}","\\sqrt[3]"],
 ["y'=e^{x}\\sqrt{x}","\\operatorname{erfi}"],
 ["A_{14}\\left(x\\right)=\\int e^{x}\\sqrt{x}\\,dx","\\operatorname{erfi}"],
+["y'=e^{\\frac{1}{x}}\\frac{x^{3}-x^{2}-1}{x^{2}\\sqrt{x^{2}+1}}","e^{\\frac{1}{x}}"],
+["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
 ["\\Lambda\\left(t\\right)=\\int_{0}^{\\infty}\\frac{x^{t-1}}{1+x}dx","\\sin\\left(\\pi t\\right)"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
