@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26 # the macOS 26 SDK gives Settings the current Mac look
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +30,8 @@ jobs:
           grep -q "ALL PASSED" shots/selftest.log
       - name: Check the files
         run: |
+          vtool -show-build Sill.app/Contents/MacOS/Sill
+          vtool -show-build Sill.app/Contents/MacOS/Sill | grep -qE "sdk 26"
           lipo -archs Sill.app/Contents/MacOS/Sill
           plutil -lint Sill.app/Contents/Info.plist
           codesign --verify --strict --verbose=2 Sill.app
@@ -47,6 +49,41 @@ jobs:
           run welcome 8
           defaults write dev.pages.getsill sillWelcomed -bool true
           run normal 20
+      - name: Photograph Settings (test copies only, after the disk image is made)
+        run: |
+          rm -rf /tmp/t && mkdir /tmp/t && cp -R Package.swift Sources make-app.sh Resources /tmp/t && cd /tmp/t
+          python3 - <<'PY'
+          p='Sources/Sill/main.swift'; s=open(p).read()
+          a='guard controller == nil else { return }'; assert s.count(a)==1
+          s=s.replace(a, a+'\n        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.openSettings() }')
+          open(p,'w').write(s)
+          # No permission dialog over the window, and one project to show.
+          p='Sources/Sill/CalendarDeadlines.swift'; s=open(p).read()
+          a='private func requestAccess(to type: EKEntityType, _ done: @escaping (Bool) -> Void) {'; assert a in s
+          s=s.replace(a, a+'\n        if ProcessInfo.processInfo.environment["SILL_SHOT"] != nil { done(false); return }')
+          open(p,'w').write(s)
+          p='Sources/Sill/main.swift'; s=open(p).read()
+          s=s.replace('{ self.openSettings() }','{ if StartProjects.shared.projects.isEmpty { _ = StartProjects.shared.addProject() }; self.openSettings() }')
+          open(p,'w').write(s)
+          PY
+          shot() { swift build -c release 2>&1 | tail -3; cp "$(swift build -c release --show-bin-path)/Sill" Sill.app/Contents/MacOS/Sill
+            codesign --force --sign - Sill.app
+            SILL_SHOT=1 ./Sill.app/Contents/MacOS/Sill & P=$!; sleep 9; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill $P; }
+          ./make-app.sh | tail -2
+          shot settings-general
+          python3 - <<'PY'
+          p='Sources/Sill/SettingsView.swift'; s=open(p).read()
+          t='            StartSettingsView()\n                .tabItem { Label("Start", systemImage: "play.circle") }\n'; assert t in s
+          s=s.replace(t,'').replace('        TabView {\n','        TabView {\n'+t,1)
+          open(p,'w').write(s)
+          PY
+          shot settings-start
+          cd "$GITHUB_WORKSPACE/shots"
+          for n in settings-general settings-start; do
+            sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
+            echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
+            base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $n /"; echo
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Sill-1.1

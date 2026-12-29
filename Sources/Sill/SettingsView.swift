@@ -73,6 +73,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("On a display without a notch, the island sits at the top centre. Keep awake stops the screen from sleeping (also in the menu-bar menu, where a coffee cup shows while it's on); it switches itself off when Sill quits.")
                 }
+                SupportSection()
             }
             .formStyle(.grouped)
             .tabItem { Label("General", systemImage: "gearshape") }
@@ -194,11 +195,9 @@ struct SettingsView: View {
             .tabItem { Label("Clipboard", systemImage: "doc.on.clipboard") }
             StartSettingsView()
                 .tabItem { Label("Start", systemImage: "play.circle") }
-            SupportView()
-                .tabItem { Label("Support", systemImage: "heart") }
         }
         .padding(.top, 6)
-        .frame(width: 500, height: 560)
+        .frame(width: 560, height: 560)
         .onAppear {
             refreshLoginState()
         }
