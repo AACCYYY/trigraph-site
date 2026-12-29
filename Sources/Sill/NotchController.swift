@@ -98,6 +98,7 @@ final class NotchController {
     private var drag: Drag?
     private var dragMonitor: Any?
     private var releasedTicks = 0
+    private var lastScrollEventAt: TimeInterval = 0
     private let snapPreview = SnapPreview()
     /// The side the panel will cover if it's let go now.
     private var snapTarget: FreePlacement.Side?
@@ -686,7 +687,10 @@ final class NotchController {
         // A fresh gesture (fingers just touched the trackpad) restarts both
         // accumulators, so one continuous swipe can't rack up enough distance
         // in one direction, overshoot, and then also trigger the reverse.
-        if event.phase.contains(.began) {
+        // A pause also starts a new swipe.
+        let pause = event.timestamp - lastScrollEventAt
+        lastScrollEventAt = event.timestamp
+        if event.phase.contains(.began) || pause > 0.35 {
             scrollAccumulatorX = 0
             scrollAccumulatorY = 0
         }
