@@ -403,6 +403,9 @@ final class NotchController {
     private func startDragTracking() {
         dragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
             guard let self, let panel = self.panel, event.window === panel else { return event }
+            #if SILLTEST
+            print("EVENT", event.type.rawValue, event.locationInWindow, event.clickCount, "drag", self.drag.map { "\($0.kind) \($0.active)" } ?? "-")
+            #endif
             switch event.type {
             case .leftMouseDown:
                 self.drag = self.dragStarting(at: NSEvent.mouseLocation)
