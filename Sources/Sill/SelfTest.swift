@@ -66,11 +66,18 @@ final class SelfTest {
     func run() {
         let s = SillSettings.shared
         ui { c.returnToNotch() }; pause(1)
+        check(BatteryMonitor.health(design: 4382, nominal: 3900, rawMax: 3850, max: 100) == 89, "battery health on Apple chips")
+        check(BatteryMonitor.health(design: 5000, nominal: nil, rawMax: nil, max: 4500) == 90, "battery health on Intel")
+        check(BatteryMonitor.health(design: 4382, nominal: nil, rawMax: nil, max: 100) == nil, "no made-up battery health")
+        check(BatteryMonitor.health(design: nil, nominal: 4000, rawMax: nil, max: nil) == nil && BatteryMonitor.health(design: 4000, nominal: 4100, rawMax: nil, max: nil) == 100, "battery health limits")
+        pause(1); let memory = ui { vm.systemMonitor.memoryUsagePercent } ?? -1
+        check((5...97).contains(memory), "memory is believable: \(memory)%")
+        let quick = ProcessInfo.processInfo.environment["SILL_QUICK"] == "1"
         if ProcessInfo.processInfo.environment["SILL_PAGES"] != nil {
             ui { vm.testFill(); s.setPanelSize(CGSize(width: 296, height: 150)) }
             for t in ["Buy oat milk", "IA draft, paragraph three"] { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string); pause(1.3) }
-            for page in 0..<5 { open(page); shot("tr-\(page)") }
-            ui { s.setPanelSize(CGSize(width: 560, height: 360)) }; open(1); shot("tr-big")
+            for page in 0..<5 where !quick { open(page); shot("tr-\(page)") }
+            ui { s.setPanelSize(CGSize(width: 560, height: 360)) }; if !quick { open(1); shot("tr-big") }
             ui { s.setPanelSize(CGSize(width: 296, height: 150)) }; close()
             // Every colour scheme, on a page with a lot on it.
             ui { s.colorScheme = 1 }
@@ -90,6 +97,7 @@ final class SelfTest {
         dragMouse(NSPoint(x: rect.midX + 10, y: rect.midY), NSPoint(x: 400, y: 620))
         clickTest("free"); clickTest("free2")
         dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: 800, y: 200)); clickTest("free-low")
+        if quick { print(failures == 0 ? "ALL PASSED (short run)" : "\(failures) FAILED"); fflush(stdout); exit(failures == 0 ? 0 : 1) }
 close(); ui { c.returnToNotch() }; pause(0.5)
         fflush(stdout)
         print("may post events:", CGPreflightPostEventAccess())
@@ -210,12 +218,6 @@ close(); ui { c.returnToNotch() }; pause(0.5)
         check(ui { vm.quickNote.text } == "hi", "the tall note takes typing: '\(ui { vm.quickNote.text })'")
         shot("note"); ui { vm.quickNote.text = ""; s.setPanelSize(CGSize(width: 480, height: 270)) }
         close()
-        check(BatteryMonitor.health(design: 4382, nominal: 3900, rawMax: 3850, max: 100) == 89, "battery health on Apple chips")
-        check(BatteryMonitor.health(design: 5000, nominal: nil, rawMax: nil, max: 4500) == 90, "battery health on Intel")
-        check(BatteryMonitor.health(design: 4382, nominal: nil, rawMax: nil, max: 100) == nil, "no made-up battery health")
-        check(BatteryMonitor.health(design: nil, nominal: 4000, rawMax: nil, max: nil) == nil && BatteryMonitor.health(design: 4000, nominal: 4100, rawMax: nil, max: nil) == 100, "battery health limits")
-        pause(1); let memory = ui { vm.systemMonitor.memoryUsagePercent } ?? -1
-        check((5...97).contains(memory), "memory is believable: \(memory)%")
         // Every corner: opens fully on screen.
         for (i, p) in [NSPoint(x: 3, y: 5), NSPoint(x: screen.frame.maxX - 3, y: 5), NSPoint(x: 3, y: screen.frame.maxY - 60), NSPoint(x: screen.frame.maxX - 3, y: screen.frame.maxY - 60)].enumerated() {
             dragMouse(NSPoint(x: rect.midX, y: rect.midY), p); let pill = rect; let okPill = inside()
