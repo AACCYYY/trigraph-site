@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.9</span>
     </div>
   </header>
 
@@ -22886,6 +22886,18 @@ function texCompact(tex) {
     return { lat: "\\frac{" + pLatex(Nq, v) + "}{" + pLatex(Dq, v) + "}", cancelled: G.length > 1 };
   }
   // a power of a ln written after it, \ln|u|^{2}, reads as ln(|u|²): written \ln^{2}|u| (balanced |…| / (…) groups)
+  // \frac{A\cdot 3}{4} → \frac{3}{4}A: a rational coefficient in front, as written by hand (brace-aware)
+  function fracCoefFront(t) {
+    var out = "", i = 0, grp = function (k) { if (t.charAt(k) !== "{") return null; var d = 0; for (var q = k; q < t.length; q++) { var c = t.charAt(q); if (c === "{") d++; else if (c === "}") { d--; if (!d) return q; } } return null; };
+    while (i < t.length) { var k = t.indexOf("\\frac{", i); if (k < 0) { out += t.slice(i); break; }
+      var e1 = grp(k + 5), e2 = e1 !== null ? grp(e1 + 1) : null; if (e2 === null) { out += t.slice(i); break; }
+      var num = t.slice(k + 6, e1), den = t.slice(e1 + 2, e2), m = /^([\s\S]*?)\s*\\cdot\s*(-?\d+)\s*$/.exec(num), m2 = /^\s*(\d+)\s*\\cdot\s*([\s\S]*)$/.exec(num);
+      if (/^\s*\d+\s*$/.test(den) && (m || m2) && (m ? m[1] : m2[2]).trim()) { var cN = m ? m[2] : m2[1], body = (m ? m[1] : m2[2]).trim(), neg = cN.charAt(0) === "-";
+        out += t.slice(i, k) + (neg ? "-" : "") + "\\frac{" + cN.replace("-", "") + "}{" + den.trim() + "}" + body; }
+      else out += t.slice(i, k) + "\\frac{" + fracCoefFront(num) + "}{" + fracCoefFront(den) + "}";
+      i = e2 + 1; }
+    return out.replace(/-\\left\((\d+\s*[A-Za-z])\\right\)/g, "-$1");
+  }
   function lnPowFix(t) {
     var out = "", i = 0;
     while (i < t.length) {
@@ -27771,12 +27783,12 @@ function texCompact(tex) {
         if (dep) break;
         t = t.slice(0, ab) + "\\left|" + t.slice(st, k2) + "\\right|" + t.slice(k2 + 7);
       }
-      return lnPowFix(t).replace(/([A-Za-z])\\_\{?(\d+)\}?/g, "$1_{$2}")
+      return fracCoefFront(lnPowFix(t).replace(/([A-Za-z])\\_\{?(\d+)\}?/g, "$1_{$2}")
         .replace(/\\operatorname\{besselj\}\\left\(\s*([^,]+?),\s*/g, "J_{$1}\\left(").replace(/\\operatorname\{bessely\}\\left\(\s*([^,]+?),\s*/g, "Y_{$1}\\left(").replace(/\\operatorname\{besseli\}\\left\(\s*([^,]+?),\s*/g, "I_{$1}\\left(").replace(/\\operatorname\{besselk\}\\left\(\s*([^,]+?),\s*/g, "K_{$1}\\left(")
         .replace(/\\operatorname\{msi\}/g, "\\operatorname{Si}").replace(/\\operatorname\{mci\}/g, "\\operatorname{Ci}").replace(/\\operatorname\{mei\}/g, "\\operatorname{Ei}").replace(/\\(?:operatorname|mathrm)\{mhyp1f1\}/g, "{}_{1}F_{1}").replace(/\{\}_\{1\}F_\{1\}\\left\(([^,()]+),([^,()]+),/g, "{}_{1}F_{1}\\left($1;$2;").replace(/\\operatorname\{mli\}/g, "\\operatorname{li}")
         .replace(/\\operatorname\{mpolylog\}\\left\(\s*([^,]+?),\s*/g, "\\operatorname{Li}_{$1}\\left(").replace(/\\operatorname\{mpolygamma\}\\left\(\s*([^,]+?),\s*/g, "\\psi^{($1)}\\left(")
         .replace(/\\operatorname\{mairyaip\}/g, "\\operatorname{Ai}'").replace(/\\operatorname\{mairybip\}/g, "\\operatorname{Bi}'").replace(/\\operatorname\{mairyai\}/g, "\\operatorname{Ai}").replace(/\\operatorname\{mairybi\}/g, "\\operatorname{Bi}")
-        .replace(/\\log\\left\(/g, "\\ln\\left(").replace(/\\operatorname\{lnp\}/g, "\\ln").replace(/(^|[^a-zA-Z\\{])(erf|erfc)\\left\(/g, "$1\\operatorname{$2}\\left(").replace(/\\mathrm\{(erf|erfc)\}/g, "\\operatorname{$1}");
+        .replace(/\\log\\left\(/g, "\\ln\\left(").replace(/\\operatorname\{lnp\}/g, "\\ln").replace(/(^|[^a-zA-Z\\{])(erf|erfc)\\left\(/g, "$1\\operatorname{$2}\\left(").replace(/\\mathrm\{(erf|erfc)\}/g, "\\operatorname{$1}"));
     }
     // ---------- every explicit v = F(…) with E = 0 (v inside any operation): inverse steps, ± for even powers and |·|,
     // both inverse branches of sin/cos/cosh/sec/csc, the quadratic formula when v appears more than once.
