@@ -47,8 +47,28 @@ final class SelfTest {
         if vm.state != .collapsed { warp(NSPoint(x: 30, y: 300)); pause(1.2) } }
     func inside() -> Bool { screen.frame.contains(rect) && ui({ c.testPanel.frame }).contains(rect) }
 
+    func clickTest(_ n: String) {
+        close()
+        // Another app takes over, as in real use.
+        ui { NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }?.activate(options: []); c.testPanel.resignKey(); c.testPanel.orderOut(nil); c.testPanel.orderFrontRegardless() }; pause(0.6)
+        warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.5)
+        for hold in [0.05] {
+            let k = ui { c.testPanel.isKeyWindow }, st = ui { vm.state }
+            send(.leftMouseDown); pause(hold); send(.leftMouseUp); pause(0.8)
+            print("CLICK", n, "hold", hold, "from", st, "key", k, "->", ui { vm.state }, "ignores", ui { c.testPanel.ignoresMouseEvents }, "page", ui { vm.expandedPage })
+        }
+        check(ui { vm.state } == .expanded, "first click opens it: \(n)")
+        fflush(stdout)
+    }
     func run() {
         let s = SillSettings.shared
+        ui { c.returnToNotch() }; pause(1)
+        clickTest("docked"); clickTest("docked2")
+        dragMouse(NSPoint(x: rect.midX + 10, y: rect.midY), NSPoint(x: 400, y: 620))
+        clickTest("free"); clickTest("free2")
+        dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: 800, y: 200)); clickTest("free-low")
+close(); ui { c.returnToNotch() }; pause(0.5)
+        fflush(stdout)
         print("may post events:", CGPreflightPostEventAccess())
         ui { vm.testFill() }
         for t in ["Meeting notes for Thursday", "https://getsill.pages.dev", "lorem ipsum dolor sit amet", "x² + y² = 1", "Buy oat milk", "IA draft, paragraph three"] {

@@ -118,6 +118,9 @@ final class CalendarDeadlines: ObservableObject {
     /// macOS 14 replaced `requestAccess` with full-access requests; the old
     /// call is refused without a prompt in apps built with a current SDK.
     private func requestAccess(to type: EKEntityType, _ done: @escaping (Bool) -> Void) {
+        #if SILLTEST
+        done(false); return // no permission dialog in front of the test
+        #else
         if #available(macOS 14.0, *) {
             if type == .event {
                 store.requestFullAccessToEvents { granted, _ in done(granted) }
@@ -127,6 +130,7 @@ final class CalendarDeadlines: ObservableObject {
         } else {
             store.requestAccess(to: type) { granted, _ in done(granted) }
         }
+        #endif
     }
 
     private static func hasAccess(_ type: EKEntityType) -> Bool {
