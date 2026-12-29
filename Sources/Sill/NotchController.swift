@@ -367,6 +367,11 @@ final class NotchController {
         }
         updateResizeHint(mouse)
 
+        let hovered = viewModel.stagedFile(at: mouse)
+        if viewModel.hoveredFile != hovered {
+            withAnimation(.easeOut(duration: 0.12)) { viewModel.hoveredFile = hovered }
+        }
+
         // The actual click-through mechanism. Overriding hitTest on our content
         // view only decides which of OUR subviews claim a click within this
         // window — it does not make the window transparent to clicks at the
@@ -447,8 +452,8 @@ final class NotchController {
         let rect = viewModel.islandScreenRect
         guard rect.insetBy(dx: -7, dy: -7).contains(mouse) else { return nil }
         guard viewModel.state == .expanded else {
-            // Files on the shelf are dragged out from the left end.
-            if !viewModel.stagedFiles.isEmpty, mouse.x < rect.minX + 54 * viewModel.compactScale { return nil }
+            // Files on the shelf are dragged out, not the island.
+            if viewModel.stagedFile(at: mouse) != nil { return nil }
             return Drag(kind: .move, startMouse: mouse, startRect: rect)
         }
         let edges = ResizeEdges.at(mouse, in: rect, docked: !viewModel.geometry.isFree)
@@ -465,6 +470,7 @@ final class NotchController {
         if !drag.active {
             guard hypot(dx, dy) > 5 else { return false }
             drag.active = true
+            viewModel.hoveredFile = nil
             Haptics.tick()
         }
         self.drag = drag

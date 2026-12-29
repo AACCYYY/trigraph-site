@@ -7,7 +7,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26 # the macOS 26 SDK gives Settings the current Mac look
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -24,7 +24,7 @@ jobs:
           defaults write Sill sillWelcomed -bool true
           osascript -e 'tell application "Finder" to close every window' || true
           "$B" > shots/selftest.log 2>&1 & P=$!
-          for i in $(seq 240); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          for i in $(seq 420); do kill -0 $P 2>/dev/null || break; sleep 1; done
           kill $P 2>/dev/null && echo TIMEOUT >> shots/selftest.log
           cat shots/selftest.log
           grep -q "ALL PASSED" shots/selftest.log
@@ -35,7 +35,7 @@ jobs:
           lipo -archs Sill.app/Contents/MacOS/Sill
           plutil -lint Sill.app/Contents/Info.plist
           codesign --verify --strict --verbose=2 Sill.app
-          hdiutil verify Sill-1.1.dmg
+          hdiutil verify Sill-1.2.dmg
           ! strings Sill.app/Contents/MacOS/Sill | grep -iE "open-meteo|nordvpn|really hurt|managebac"
       - name: Run it
         run: |
@@ -88,15 +88,15 @@ jobs:
           PY
           shot settings-island
           cd "$GITHUB_WORKSPACE/shots"
-          for n in settings-general settings-start settings-island big-1 note std-0 min-1 free-idle free-open tall-0 docked-resized; do
+          for n in settings-general shelf-notch-1 shelf-notch-5 shelf-notch-12 shelf-notch-34 shelf-notch-name shelf-free-5 shelf-free-12 shelf-free-34 shelf-free-name shelf-low-name; do
             sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
             echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
             base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $n /"; echo
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Sill-1.1
-          path: Sill-1.1.dmg
+          name: Sill-1.2
+          path: Sill-1.2.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -58,6 +58,7 @@ struct NotchView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             island.offset(x: viewModel.islandOffset.x, y: viewModel.islandOffset.y)
+            fileNameTag
         }
         .frame(width: NotchGeometry.canvasSize.width,
                height: NotchGeometry.canvasSize.height,
@@ -414,86 +415,114 @@ struct NotchView: View {
         }
     }
 
-    /// The file shelf: the newest files' icons on the left (each one can be
-    /// dragged back out; right-click for Open / Show in Finder / Remove),
-    /// a "+N" for older ones and a clear-all button on the right. Shown in
-    /// place of both the idle-blank and peek states, since files you put
-    /// there on purpose take priority over ambient hover content.
-    @ViewBuilder
+    /// The file shelf: an icon for every file (drag it back out; right-click
+    /// for Open / Show in Finder / Remove; point at it for its name) and a
+    /// clear-all button. Shown in place of both the idle-blank and peek
+    /// states, since files you put there on purpose take priority over
+    /// ambient hover content.
     private func stagedShelfBadge(_ files: [URL]) -> some View {
-        let shown = Array(files.suffix(NotchViewModel.visibleStagedIcons))
-        let hidden = Array(files.dropLast(shown.count))
-
-        HStack(spacing: 4) {
-            ForEach(shown, id: \.self) { url in
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                    .resizable()
-                    .frame(width: 16, height: 16)
-                    .help(url.lastPathComponent)
-                    .onDrag {
-                        NSItemProvider(contentsOf: url) ?? NSItemProvider()
-                    }
-                    .contextMenu {
-                        Button("Open") { NSWorkspace.shared.open(url) }
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                        Button("AirDrop…") { airDrop([url]) }
-                        if files.count > 1 {
-                            Button("AirDrop All \(files.count) Files…") { airDrop(files) }
-                        }
-                        if FileConverter.kind(of: url) == .audio {
-                            Button("Analyse (Loudness, BPM, Key)…") { analyseStaged(url) }
-                        }
-                        let conversions = FileConverter.conversions(for: url)
-                        if !conversions.isEmpty {
-                            Menu("Convert") {
-                                ForEach(conversions, id: \.self) { conversion in
-                                    Button(conversion.title) { convertStaged(url, conversion) }
-                                }
-                            }
-                        }
-                        let images = files.filter { FileConverter.kind(of: $0) == .image }
-                        if images.count > 1 {
-                            Button("Combine \(images.count) Images into PDF") { combineStagedImages(images) }
-                        }
-                        Divider()
-                        Button("Remove from Shelf") { removeStaged(url) }
-                    }
+        let shelf = viewModel.shelf
+        let width = compactSize.width, middle = compactSize.height / 2
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(files.enumerated()), id: \.element) { index, url in
+                stagedIcon(url, files: files, size: shelf.icon, hovered: viewModel.hoveredFile == index)
+                    .position(x: shelf.centerX(index, width: width), y: middle)
             }
+
+            if isFree {
+                // Something to drag the island by.
+                HStack(spacing: 3) {
+                    ForEach(0..<2, id: \.self) { _ in
+                        Capsule().fill(.white.opacity(0.3)).frame(width: 2, height: 12)
+                    }
+                }
+                .position(x: width / 2, y: middle)
+            }
+
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                    viewModel.stagedFiles.removeAll()
+                }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: ShelfLayout.clearButton))
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            .buttonStyle(PressScaleButtonStyle())
+            .accessibilityLabel(files.count == 1 ? "Clear" : "Clear all \(files.count) files")
+            .position(x: shelf.clearX(width: width), y: middle)
         }
-        .padding(.leading, 8)
+        .frame(width: width, height: compactSize.height)
+    }
 
-        // The hardware notch is opaque; nothing may be drawn here.
-        Spacer(minLength: viewModel.geometry.notchGap)
-
-        if !hidden.isEmpty {
-            Text("+\(hidden.count)")
-                .font(.system(size: 10, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.7))
-                .lineLimit(1)
-                .help("\(hidden.count) more on the shelf — right-click to find them")
-                .contextMenu {
-                    ForEach(hidden, id: \.self) { url in
-                        Button("Show “\(url.lastPathComponent)” in Finder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([url])
+    private func stagedIcon(_ url: URL, files: [URL], size: CGFloat, hovered: Bool) -> some View {
+        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+            .resizable()
+            .frame(width: size, height: size)
+            .scaleEffect(hovered ? 1.25 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: hovered)
+            .accessibilityLabel(url.lastPathComponent)
+            .onDrag {
+                NSItemProvider(contentsOf: url) ?? NSItemProvider()
+            }
+            .contextMenu {
+                Button("Open") { NSWorkspace.shared.open(url) }
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                Button("AirDrop…") { airDrop([url]) }
+                if files.count > 1 {
+                    Button("AirDrop All \(files.count) Files…") { airDrop(files) }
+                }
+                if FileConverter.kind(of: url) == .audio {
+                    Button("Analyse (Loudness, BPM, Key)…") { analyseStaged(url) }
+                }
+                let conversions = FileConverter.conversions(for: url)
+                if !conversions.isEmpty {
+                    Menu("Convert") {
+                        ForEach(conversions, id: \.self) { conversion in
+                            Button(conversion.title) { convertStaged(url, conversion) }
                         }
                     }
                 }
-                .padding(.trailing, 4)
-        }
-
-        Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                viewModel.stagedFiles.removeAll()
+                let images = files.filter { FileConverter.kind(of: $0) == .image }
+                if images.count > 1 {
+                    Button("Combine \(images.count) Images into PDF") { combineStagedImages(images) }
+                }
+                Divider()
+                Button("Remove from Shelf") { removeStaged(url) }
             }
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 13))
-                .foregroundStyle(.white.opacity(0.6))
+    }
+
+    /// The name of the shelf file under the pointer, right next to its icon.
+    /// Drawn here because macOS doesn't show ordinary tooltips for an app
+    /// that isn't in front, which Sill never is.
+    @ViewBuilder
+    private var fileNameTag: some View {
+        if viewModel.isShowingShelf, let index = viewModel.hoveredFile, viewModel.stagedFiles.indices.contains(index) {
+            let name = viewModel.stagedFiles[index].lastPathComponent
+            let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+            let width = min(340, ceil((name as NSString).size(withAttributes: [.font: font]).width) + 24)
+            let island = viewModel.islandOffset
+            let icon = island.x + viewModel.shelf.centerX(index, width: compactSize.width) * viewModel.compactScale
+            // Kept on the screen, for an island near its edge.
+            let screen = viewModel.geometry.screenFrame, windowX = viewModel.geometry.windowOrigin.x
+            let lowest = max(0, screen.minX - windowX) + 6 + width / 2
+            let highest = min(NotchGeometry.canvasSize.width, screen.maxX - windowX) - 6 - width / 2
+            let above = viewModel.geometry.free?.growsUp ?? false
+            Text(name)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 10)
+                .frame(width: width, height: 24)
+                .background(Capsule().fill(Color(white: 0.13)))
+                .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 0.8))
+                .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                .position(x: min(max(icon, lowest), highest),
+                          y: above ? island.y - 18 : island.y + size.height + 18)
+                .allowsHitTesting(false)
+                .transition(.opacity)
         }
-        .buttonStyle(PressScaleButtonStyle())
-        .help(files.count == 1 ? "Clear" : "Clear all \(files.count) files")
-        .padding(.trailing, 8)
     }
 
     /// Apple's own AirDrop sheet (the same one Finder's Share menu opens),

@@ -36,9 +36,30 @@ final class NotchViewModel: ObservableObject {
     @Published var stagedFiles: [URL] = []
 
     /// Most files the shelf holds at once — dropping more pushes the oldest
-    /// out. Only the newest two are drawn as icons; the rest show as "+N".
-    static let maxStagedFiles = 12
-    static let visibleStagedIcons = 2
+    /// out. Every file on it has its own icon (see `ShelfLayout`).
+    static let maxStagedFiles = 30
+
+    var shelf: ShelfLayout { ShelfLayout(count: stagedFiles.count) }
+
+    /// The shelf file under the pointer, whose name is showing.
+    @Published var hoveredFile: Int?
+
+    /// True while a pop-up has taken the closed island's place.
+    var isShowingPopup: Bool {
+        volumeHUD != nil || chordHUD != nil || deadlineHUD != nil || joinHUD != nil || mailHUD != nil
+            || downloadHUD != nil || confirmationHUD != nil || eyeBreakHUDEndsAt != nil
+    }
+
+    var isShowingShelf: Bool {
+        !stagedFiles.isEmpty && (state == .peeking || (state == .collapsed && !isShowingPopup))
+    }
+
+    /// The shelf file at a point on the screen.
+    func stagedFile(at point: NSPoint) -> Int? {
+        let rect = islandScreenRect
+        guard isShowingShelf, rect.insetBy(dx: 0, dy: -2).contains(point) else { return nil }
+        return shelf.index(at: (point.x - rect.minX) / compactScale, width: rect.width / compactScale)
+    }
 
     /// Adds dropped files to the shelf (newest last), ignoring duplicates.
     func stage(_ urls: [URL]) {
@@ -168,17 +189,6 @@ final class NotchViewModel: ObservableObject {
     /// Media now only shows once you hover (peek) or click/swipe (expanded);
     /// at rest this is pixel-identical to the stock, untouched notch. A
     /// staged file is the one deliberate exception — see `stagedFiles`.
-    /// Audited against its actual content: 8pt padding + 16pt file icon on
-    /// the left, 8pt padding + an ~18pt clear button on the right — 50pt
-    /// minimum before any margin, so this carries a real ~15pt of slack
-    /// rather than the unaudited 34 an earlier pass shipped with.
-    private static let stagedFileExtraWidth: CGFloat = 66
-
-    /// Two or more files on the shelf: two icons on the left (8pt padding +
-    /// 16 + 4 gap + 16 = 44pt) and "+N" plus the clear button on the right
-    /// (~14pt text + 4 + 13pt button + 8pt padding = 39pt). The wider side
-    /// needs 44pt, so 52pt per side (104 total) leaves ~8pt of slack.
-    private static let stagedShelfExtraWidth: CGFloat = 104
 
     /// Second deliberate exception to bare-collapsed, alongside a staged
     /// file: a running focus session is something the person explicitly
@@ -189,13 +199,17 @@ final class NotchViewModel: ObservableObject {
     /// the edge.
     private static let timerExtraWidth: CGFloat = 84
 
+    /// Space in the middle of a full shelf, away from the notch, to grab
+    /// the island by (everything else on it is a file).
+    static let gripWidth: CGFloat = 26
+
     var collapsedSize: CGSize {
         let n = geometry.notchSize
         let extra: CGFloat
-        if stagedFiles.count >= 2 {
-            extra = Self.stagedShelfExtraWidth
-        } else if !stagedFiles.isEmpty {
-            extra = Self.stagedFileExtraWidth
+        if !stagedFiles.isEmpty {
+            // Away from the notch the middle only holds the grip.
+            let middle = geometry.isFree ? Self.gripWidth : n.width
+            return CGSize(width: middle + shelf.side * 2, height: max(n.height, 30))
         } else if pomodoro.isRunning {
             extra = Self.timerExtraWidth
         } else {
@@ -216,7 +230,7 @@ final class NotchViewModel: ObservableObject {
     private static let peekExtraWidth: CGFloat = 124
 
     var peekSize: CGSize {
-        CGSize(width: geometry.notchSize.width + Self.peekExtraWidth,
+        CGSize(width: stagedFiles.isEmpty ? geometry.notchSize.width + Self.peekExtraWidth : collapsedSize.width,
                height: collapsedSize.height + 4)
     }
 

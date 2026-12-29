@@ -13,6 +13,8 @@ final class SelfTest {
     func check(_ ok: Bool, _ what: String) { print(ok ? "PASS" : "FAIL", what); if !ok { failures += 1 }; fflush(stdout) }
     var vm: NotchViewModel { c.testModel }
     var rect: NSRect { ui { c.testModel.islandScreenRect } }
+    /// Only from inside `ui`.
+    func rect0() -> NSRect { c.testModel.islandScreenRect }
     var screen: NSScreen { NSScreen.screens[0] }
 
     func warp(_ p: NSPoint) {
@@ -84,6 +86,44 @@ close(); ui { c.returnToNotch() }; pause(0.5)
         }
         ui { s.setPanelSize(CGSize(width: 296, height: 150)) }
         close(); check(vm.state == .collapsed, "closes when the pointer leaves")
+
+        // The shelf: every file has an icon, names on hover.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("shelf")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let kinds = ["pdf", "png", "docx", "txt", "mp3", "zip", "swift", "html"]
+        let files = (1...34).map { i -> URL in
+            let u = dir.appendingPathComponent(i == 3 ? "History essay with a really quite unreasonably long name, final final version two.docx" : "File \(i).\(kinds[i % 8])")
+            try? Data([1]).write(to: u); return u }
+        func shelfTest(_ place: String) {
+            for n in [1, 2, 5, 12, 20, 34] {
+                close(); ui { vm.stagedFiles = []; vm.stage(Array(files.prefix(n))) }; pause(0.7)
+                if [1, 5, 12, 34].contains(n) { shot("shelf-\(place)-\(n)") }
+                let count = min(n, 30), l = ui { vm.shelf }
+                check(ui { vm.stagedFiles.count } == count && l.left + l.right == count && inside(), "shelf \(place) \(n): icon \(l.icon) in \(rect.width)")
+                let idle = rect.width; var ok = true
+                for i in Set([0, l.left - 1, count - 1]) {
+                    let x = rect.minX + ui { vm.shelf.centerX(i, width: rect0() .width / vm.compactScale) * vm.compactScale }
+                    warp(NSPoint(x: x, y: rect.midY)); pause(0.35)
+                    if ui({ vm.hoveredFile }) != i { ok = false; print("hover", i, "gave", ui { vm.hoveredFile } as Any) }
+                }
+                check(ok && abs(rect.width - idle) < 1, "names on hover, bar keeps its width")
+                let gap = ui { l.centerX(l.left, width: rect0().width / vm.compactScale) - l.centerX(l.left - 1, width: rect0().width / vm.compactScale) } - l.icon
+                if l.right > 0 { check(gap >= ui { vm.geometry.isFree ? 20 : vm.geometry.notchSize.width }, "icons stay clear of the middle (\(gap))") }
+                if n == 5 { warp(NSPoint(x: rect.minX + ui { l.centerX(2, width: rect0().width / vm.compactScale) * vm.compactScale }, y: rect.midY)); pause(0.4)
+                    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); let r = rect.insetBy(dx: -110, dy: -45)
+                    p.arguments = ["-x", "-R\(Int(r.minX)),\(Int(screen.frame.maxY - r.maxY)),\(Int(r.width)),\(Int(r.height))", "shots/shelf-\(place)-name.png"]; try? p.run(); p.waitUntilExit() }
+            }
+        }
+        shelfTest("notch")
+        ui { vm.stagedFiles = [] }; close()
+        dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: 500, y: 500)); close()
+        shelfTest("free")
+        ui { vm.stagedFiles = []; vm.stage(Array(files.prefix(6))) }; pause(0.5); close()
+        let still = rect
+        dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: rect.midX - 150, y: 180)); close()
+        check(abs(rect.midX - still.midX + 150) < 3, "a full bar moves by its grip"); shot("shelf-low")
+        warp(NSPoint(x: rect.minX + 16, y: rect.midY)); pause(0.4); shot("shelf-low-name")
+        ui { vm.stagedFiles = [] ; c.returnToNotch() }; pause(0.5); close()
 
         // Drag off the notch.
         dragMouse(NSPoint(x: rect.midX + 10, y: rect.midY), NSPoint(x: 400, y: 620))
