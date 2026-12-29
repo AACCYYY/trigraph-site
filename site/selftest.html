@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.6</span>
     </div>
   </header>
 
@@ -19020,15 +19020,27 @@ function texCompact(tex) {
         for (var i2 = 0; i2 < rt.m; i2++) if (!F.isz(cs[i2])) terms.push({ b: rt.r, k: rt.m - i2, c: cs[i2] }); });
       return { poly: dm.q, terms: terms };
     }
-    function Acc() { this.t = {}; }
+    // rational functions over the field: { n, d } low → high, kept reduced
+    var RF = { z: function () { return { n: [], d: [F.one] }; }, red: function (a) { var g = P.gcd(a.n, a.d); if (g.length > 1) { a = { n: P.dm(a.n, g).q, d: P.dm(a.d, g).q }; } var l = a.d[a.d.length - 1]; if (!F.isz(l)) a = { n: P.scale(a.n, F.inv(l)), d: P.scale(a.d, F.inv(l)) }; return a; },
+      add: function (a, b) { if (!a.n.length) return b; if (!b.n.length) return a; return RF.red({ n: P.add(P.mul(a.n, b.d), P.mul(b.n, a.d)), d: P.mul(a.d, b.d) }); },
+      pow: function (rho, k, c) {   // c·(t − ρ)^k, k may be negative
+        var p = [F.one]; for (var i = 0; i < Math.abs(k); i++) p = P.mul(p, [F.neg(rho), F.one]); return k >= 0 ? { n: P.scale(p, c), d: [F.one] } : RF.red({ n: [c], d: p }); },
+      str: function (a, v) { var ps = function (p) { var o = []; p.forEach(function (u, i) { if (!F.isz(u)) o.push(F.str(u) + (i ? "*" + v + (i > 1 ? "^" + i : "") : "")); }); return o.length ? "(" + o.join("+") + ")" : "0"; };
+        if (!a.n.length) return "0"; return a.d.length === 1 ? ps(P.scale(a.n, F.inv(a.d[0]))) : ps(a.n) + "/" + ps(a.d); } };
+    function Acc() { this.t = {}; this.rat = RF.z(); this.lr = {}; }
     Acc.prototype.add = function (key, c, str) { if (F.isz(c)) return; if (this.t[key]) this.t[key].c = F.add(this.t[key].c, c); else this.t[key] = { c: c, s: str }; };
-    Acc.prototype.str = function () { var o = []; for (var k in this.t) { var e = this.t[k]; if (F.isz(e.c)) continue; o.push(F.str(e.c) + "*" + e.s); } return o.length ? o.join("+") : "0"; };
+    Acc.prototype.addRat = function (rf) { this.rat = RF.add(this.rat, rf); };
+    Acc.prototype.addLR = function (key, logStr, rf) { if (!this.lr[key]) this.lr[key] = { s: logStr, f: RF.z() }; this.lr[key].f = RF.add(this.lr[key].f, rf); };
+    Acc.prototype.merge = function (o, m) { var k, cm = F.q(Q(BigInt(m))); for (k in o.t) this.add(k, F.mul(o.t[k].c, cm), o.t[k].s); this.addRat({ n: P.scale(o.rat.n, cm), d: o.rat.d }); for (k in o.lr) this.addLR(k, o.lr[k].s, { n: P.scale(o.lr[k].f.n, cm), d: o.lr[k].f.d }); };
+    Acc.prototype.str = function (v) { var o = [], k; for (k in this.t) { var e = this.t[k]; if (F.isz(e.c)) continue; o.push(F.str(e.c) + "*" + e.s); }
+      for (k in this.lr) { var w = this.lr[k]; if (w.f.n.length) o.push(RF.str(w.f, v) + "*" + w.s); } if (this.rat.n.length) o.push(RF.str(this.rat, v)); return o.length ? o.join("+") : "0"; };
     var lg = function (v, g) { return F.isReal(g) ? "log(abs(" + F.minus(v, g) + "))" : "log(" + F.minus(v, g) + ")"; };
     // ∫ N/Dn dt into acc (cl: a constant factor, such as the logarithm of a constant)
     function ratInt(N, Dn, v, cands, acc, cl) {
       var fac = P.split(Dn, cands); if (!fac) return false; var R = pf(N, Dn, fac), pre = cl ? cl + "*" : "";
-      R.poly.forEach(function (u, i) { acc.add(pre + "p" + (i + 1), F.scale(u, Q(1n, BigInt(i + 1))), pre + v + "^" + (i + 1)); });
-      R.terms.forEach(function (t) { if (t.k === 1) acc.add(pre + "L" + F.str(t.b), t.c, pre + lg(v, t.b)); else acc.add(pre + "R" + F.str(t.b) + "^" + (t.k - 1), F.scale(t.c, Q(-1n, BigInt(t.k - 1))), pre + "1/" + F.minus(v, t.b) + "^" + (t.k - 1)); });
+      var rf = RF.z(); R.poly.forEach(function (u, i) { rf = RF.add(rf, RF.pow(F.z, i + 1, F.scale(u, Q(1n, BigInt(i + 1))))); });
+      R.terms.forEach(function (t) { if (t.k === 1) acc.add(pre + "L" + F.str(t.b), t.c, pre + lg(v, t.b)); else rf = RF.add(rf, RF.pow(t.b, 1 - t.k, F.scale(t.c, Q(-1n, BigInt(t.k - 1))))); });
+      if (cl) { if (rf.n.length) acc.add("cl" + cl + RF.str(rf, v), F.one, cl + "*" + RF.str(rf, v)); } else acc.addRat(rf);
       return true;
     }
     // ∫ N(t)/Dn(t)·ln(t − ρ) dt into acc, with s = t − ρ
@@ -19036,9 +19048,9 @@ function texCompact(tex) {
       var Ns = P.shift(N, rho), Ds = P.shift(Dn, rho), cs = cands.map(function (g) { return F.sub(g, rho); }), fac = P.split(Ds, cs); if (!fac) return false;
       var R = pf(Ns, Ds, fac), s = F.minus(v, rho), real = F.isReal(rho), ls = lg(v, rho), K = "λ" + F.str(rho);
       R.poly.forEach(function (u, n) { if (F.isz(u)) return;   // ∫ sⁿ ln s ds = s^{n+1} ln s/(n+1) − s^{n+1}/(n+1)²
-        acc.add(K + "s" + (n + 1), F.scale(u, Q(1n, BigInt(n + 1))), s + "^" + (n + 1) + "*" + ls); acc.add("S" + F.str(rho) + "^" + (n + 1), F.scale(u, Q(-1n, BigInt((n + 1) * (n + 1)))), s + "^" + (n + 1)); });
+        acc.addLR(K, ls, RF.pow(rho, n + 1, F.scale(u, Q(1n, BigInt(n + 1))))); acc.addRat(RF.pow(rho, n + 1, F.scale(u, Q(-1n, BigInt((n + 1) * (n + 1)))))); });
       for (var i = 0; i < R.terms.length; i++) { var t = R.terms[i], m = t.k;
-        if (F.isz(t.b)) { if (m === 1) acc.add(K + "²", F.scale(t.c, Q(1n, 2n)), ls + "^2"); else { acc.add(K + "/" + (m - 1), F.scale(t.c, Q(-1n, BigInt(m - 1))), ls + "/" + s + "^" + (m - 1)); acc.add("S" + F.str(rho) + "^-" + (m - 1), F.scale(t.c, Q(-1n, BigInt((m - 1) * (m - 1)))), "1/" + s + "^" + (m - 1)); } continue; }
+        if (F.isz(t.b)) { if (m === 1) acc.add(K + "²", F.scale(t.c, Q(1n, 2n)), ls + "^2"); else { acc.addLR(K, ls, RF.pow(rho, 1 - m, F.scale(t.c, Q(-1n, BigInt(m - 1))))); acc.addRat(RF.pow(rho, 1 - m, F.scale(t.c, Q(-1n, BigInt((m - 1) * (m - 1)))))); } continue; }
         var g2 = F.add(rho, t.b);   // s − β = t − (ρ + β)
         if (m === 1) {
           if (real && F.isReal(t.b)) {   // ln|s|·ln|s − β| − ln|β|·ln|s| + Re Li₂(s/β)
@@ -19047,7 +19059,7 @@ function texCompact(tex) {
           else acc.add("LC" + F.str(rho) + "/" + F.str(t.b), t.c, "(log(" + s + ")*log(1-" + s + "/" + F.str(t.b) + ")+mcli2(" + s + "/" + F.str(t.b) + "))");
           continue; }
         // −ln s/((m−1)(s − β)^{m−1}) + 1/(m−1)·∫ ds/(s (s − β)^{m−1})
-        acc.add(K + "/" + F.str(g2) + "^" + (m - 1), F.scale(t.c, Q(-1n, BigInt(m - 1))), ls + "/" + F.minus(v, g2) + "^" + (m - 1));
+        acc.addLR(K, ls, RF.pow(g2, 1 - m, F.scale(t.c, Q(-1n, BigInt(m - 1)))));
         var Dd = [F.neg(rho), F.one]; for (var q = 0; q < m - 1; q++) Dd = P.mul(Dd, [F.neg(g2), F.one]);
         if (!ratInt([F.scale(t.c, Q(1n, BigInt(m - 1)))], Dd, v, cands, acc, "")) return false; }
       return true;
@@ -19065,6 +19077,12 @@ function texCompact(tex) {
       for (var n = 0; n < BN.length; n++) { fact *= (n + 1); if (BN[n] !== 0) s = cx.add(s, [wp[0] * BN[n] / fact, wp[1] * BN[n] / fact]); wp = cx.mul(wp, w); }
       return s;
     }
+    // √u in the field: u rational, or u = a + b√d with a² − d·b² a rational square: √u = √((a + r)/2) + sgn(b)·√((a − r)/2) (or with √d·…)
+    function sqrtF(u) { if (F.isz(u)) return F.z; if (F.isRat(u)) return F.sqrtQ(u["1"]); var ks = Object.keys(u).filter(function (k) { return k !== "1"; }); if (ks.length !== 1) return null;
+      var a = u["1"] || q0, b = u[ks[0]], d = Q(BigInt(ks[0])), n2 = C.qsub(C.qmul(a, a), C.qmul(d, C.qmul(b, b))); if (n2[0] < 0n) return null; var rr = F.sqrtQ(n2); if (!F.isRat(rr) && !F.isz(rr)) return null; var r0 = rr["1"] || q0;
+      var tryS = function (r) { var X = C.qdiv(C.qadd(a, r), Q(2n)), Y = C.qdiv(C.qsub(a, r), Q(2n)), s1 = F.add(F.sqrtQ(X), F.scale(F.sqrtQ(Y), b[0] < 0n ? Q(-1n) : q1));
+        if (F.isz(F.sub(F.mul(s1, s1), u))) return s1; var s2 = F.sub(F.sqrtQ(X), F.sqrtQ(Y)); if (F.isz(F.sub(F.mul(s2, s2), u))) return s2; var s3 = F.add(F.sqrtQ(X), F.sqrtQ(Y)); if (F.isz(F.sub(F.mul(s3, s3), u))) return s3; return null; };
+      return tryS(r0) || tryS(C.qneg(r0)); }
     function logSqrt(str, x) {
       var M = typeof math !== "undefined" ? math : require("mathjs"), root; try { root = M.parse(str); } catch (e) { return null; }
       var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
@@ -19108,10 +19126,15 @@ function texCompact(tex) {
       // candidate t-roots: 0, ±1, ±i, and t = μ ± √(μ² ± 1) for each rational root ξ of the x-polynomials
       var I = F.sqrtQ(Q(-1n)), cands = [F.z, F.one, m1, I, F.neg(I)], seenXi = {};
       for (var pi = 0; pi < xPolys.length; pi++) { var rp; try { rp = M.rationalize(xPolys[pi], {}, true); } catch (e) { continue; }
-        var roots = [], addR = function (cf) { if (!cf || !cf.length) return; var qp = cf.map(qOfNum); if (qp.some(function (z) { return !z; })) return; roots = roots.concat(C.p1ratRoots(qp).roots); };
+        var roots = [], quads = [], addR = function (cf) { if (!cf || !cf.length) return; var qp = cf.map(qOfNum); if (qp.some(function (z) { return !z; })) return; var rr = C.p1ratRoots(qp); roots = roots.concat(rr.roots);
+            var rest = C.p1t(rr.rest); if (C.p1deg(rest) === 2) quads.push(C.p1monic(rest));
+            else if (C.p1deg(rest) > 2) { var TWq = typeof SMTW !== "undefined" ? SMTW : null; try { if (!TWq) TWq = require("./tower.js"); } catch (e) { TWq = null; } var fq = TWq ? TWq.factorQ(C.p1monic(rest)) : null; (fq || []).forEach(function (f0) { if (C.p1deg(f0) === 2) quads.push(C.p1monic(f0)); }); } };
         addR(rp.coefficients); if (rp.denominator) { try { addR(M.rationalize(rp.denominator.toString(), {}, true).coefficients); } catch (e) { } }
-        roots.forEach(function (xi) { var key = C.qstr(xi); if (seenXi[key]) return; seenXi[key] = 1;
-          var mu = F.div(F.q(C.qadd(xi, sh)), kap), mu2 = F.mul(mu, mu); if (!F.isRat(mu2)) return; var sd = F.sqrtQ(C.qadd(mu2["1"] || q0, sg > 0 ? q1 : C.qneg(q1)));
+        var xis = roots.map(function (z) { return F.q(z); });
+        // irreducible quadratic factors: ξ = (−p ± √Δ)/2
+        quads.forEach(function (qq) { var Dl = C.qsub(C.qmul(qq[1], qq[1]), C.qmul(Q(4n), qq[0])), sd = F.scale(F.sqrtQ(Dl), Q(1n, 2n)), mid = F.q(C.qneg(C.qdiv(qq[1], Q(2n)))); xis.push(F.add(mid, sd)); xis.push(F.sub(mid, sd)); }); quads = [];
+        xis.forEach(function (xi) { var key = F.str(xi); if (seenXi[key]) return; seenXi[key] = 1;
+          var mu = F.div(F.add(xi, F.q(sh)), kap), m2 = F.add(F.mul(mu, mu), F.q(sg > 0 ? q1 : C.qneg(q1))), sd = sqrtF(m2); if (!sd) return;
           cands.push(F.add(mu, sd)); cands.push(F.sub(mu, sd)); }); }
       var fN = P.split(PV.n, cands), fD = P.split(PV.d, cands); if (!fN || !fD) return null;
       var tv = "QzT", lcR = F.div(fN.lc, fD.lc); if (!F.isReal(lcR)) return null;
@@ -19119,9 +19142,9 @@ function texCompact(tex) {
       if (AV.n.length && !ratInt(AV.n, AV.d, tv, cands, accA, "")) return null;
       if (BV.n.length) { var lcf = F.f(lcR)[0]; if (Math.abs(Math.abs(lcf) - 1) > 1e-15 && !ratInt(BV.n, BV.d, tv, cands, accB, "log(abs(" + F.str(lcR) + "))")) return null;
         var mult = []; fN.roots.forEach(function (r) { mult.push({ r: r.r, m: r.m }); }); fD.roots.forEach(function (r) { mult.push({ r: r.r, m: -r.m }); });
-        for (var i = 0; i < mult.length; i++) { var sub = new Acc(); if (!logInt(BV.n, BV.d, mult[i].r, tv, cands, sub)) return null; for (var k in sub.t) accB.add(k, F.scale(sub.t[k].c, Q(BigInt(mult[i].m))), sub.t[k].s); } }
+        for (var i = 0; i < mult.length; i++) { var sub = new Acc(); if (!logInt(BV.n, BV.d, mult[i].r, tv, cands, sub)) return null; accB.merge(sub, mult[i].m); } }
       var cf = function (e, s) { if (s === "0") return null; return (e && !C.qeq(acp, q1) ? "sqrt(" + C.qstr(acp) + ")*" : "") + "(" + s + ")"; };
-      var parts = [cf(AV.e, accA.str()), cf(BV.e, accB.str())].filter(function (z) { return z; }); if (!parts.length) return null;
+      var parts = [cf(AV.e, accA.str(tv)), cf(BV.e, accB.str(tv))].filter(function (z) { return z; }); if (!parts.length) return null;
       var Ft = parts.join("+"); if (/mcli2\(|sqrt\(-/.test(Ft)) Ft = "re(" + Ft + ")";
       var tX = "((sqrt(" + C.qstr(a) + ")*(" + x + "+" + C.qstr(sh) + ")+sqrt(" + sq + "))/sqrt(" + C.qstr(acp) + "))";
       return { F: Ft.split(tv).join(tX), Ft: Ft, tv: tv, tX: tX, elem: false, D: Object.keys(kap).join(",") };
@@ -28155,7 +28178,7 @@ function texCompact(tex) {
       }
       return fracCoefFront(lnPowFix(t).replace(/([A-Za-z])\\_\{?(\d+)\}?/g, "$1_{$2}")
         .replace(/\\operatorname\{besselj\}\\left\(\s*([^,]+?),\s*/g, "J_{$1}\\left(").replace(/\\operatorname\{bessely\}\\left\(\s*([^,]+?),\s*/g, "Y_{$1}\\left(").replace(/\\operatorname\{besseli\}\\left\(\s*([^,]+?),\s*/g, "I_{$1}\\left(").replace(/\\operatorname\{besselk\}\\left\(\s*([^,]+?),\s*/g, "K_{$1}\\left(")
-        .replace(/\\operatorname\{msi\}/g, "\\operatorname{Si}").replace(/\\operatorname\{mci\}/g, "\\operatorname{Ci}").replace(/\\operatorname\{mei\}/g, "\\operatorname{Ei}").replace(/\\(?:operatorname|mathrm)\{mhyp1f1\}/g, "{}_{1}F_{1}").replace(/\\(?:operatorname|mathrm)\{mcli2\}/g, "\\operatorname{Li}_{2}").replace(/\\sqrt\{-1\}/g, "i").replace(/\{\}_\{1\}F_\{1\}\\left\(([^,()]+),([^,()]+),/g, "{}_{1}F_{1}\\left($1;$2;").replace(/\\operatorname\{mli\}/g, "\\operatorname{li}")
+        .replace(/\\operatorname\{msi\}/g, "\\operatorname{Si}").replace(/\\operatorname\{mci\}/g, "\\operatorname{Ci}").replace(/\\operatorname\{mei\}/g, "\\operatorname{Ei}").replace(/\\(?:operatorname|mathrm)\{mhyp1f1\}/g, "{}_{1}F_{1}").replace(/\\(?:operatorname|mathrm)\{mcli2\}/g, "\\operatorname{Li}_{2}").replace(/\\sqrt\{-1\}/g, "i").replace(/\\sqrt\{-(\d+)\}/g, "i\\sqrt{$1}").replace(/\{\}_\{1\}F_\{1\}\\left\(([^,()]+),([^,()]+),/g, "{}_{1}F_{1}\\left($1;$2;").replace(/\\operatorname\{mli\}/g, "\\operatorname{li}")
         .replace(/\\operatorname\{mpolylog\}\\left\(\s*([^,]+?),\s*/g, "\\operatorname{Li}_{$1}\\left(").replace(/\\operatorname\{mpolygamma\}\\left\(\s*([^,]+?),\s*/g, "\\psi^{($1)}\\left(")
         .replace(/\\operatorname\{mairyaip\}/g, "\\operatorname{Ai}'").replace(/\\operatorname\{mairybip\}/g, "\\operatorname{Bi}'").replace(/\\operatorname\{mairyai\}/g, "\\operatorname{Ai}").replace(/\\operatorname\{mairybi\}/g, "\\operatorname{Bi}")
         .replace(/\\log\\left\(/g, "\\ln\\left(").replace(/\\operatorname\{lnp\}/g, "\\ln").replace(/(^|[^a-zA-Z\\{])(erf|erfc)\\left\(/g, "$1\\operatorname{$2}\\left(").replace(/\\mathrm\{(erf|erfc)\}/g, "\\operatorname{$1}"));
@@ -57643,6 +57666,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["A_{21}\\left(x\\right)=\\int\\frac{\\ln x}{\\sqrt{2x^{2}+1}}dx","\\operatorname{Li}_{2}"],
 ["A_{22}\\left(x\\right)=\\int\\frac{\\ln x}{\\sqrt{2x^{2}-1}}dx","\\Re"],
 ["A_{23}\\left(x\\right)=\\int\\frac{\\ln x}{\\sqrt{2x^{2}+2x+1}}dx","\\operatorname{Li}_{2}"],
+["A_{24}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{2}+2\\right)}{\\sqrt{2x^{2}+1}}dx","i\\sqrt{3}"],
 ["y'=e^{-2x}x^{\\frac{2}{3}}","{}_{1}F_{1}"],
 ["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
