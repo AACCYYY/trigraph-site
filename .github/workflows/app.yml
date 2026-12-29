@@ -43,10 +43,18 @@ jobs:
           a='guard controller == nil else { return }'; assert s.count(a)==1
           s=s.replace(a, a+'\n        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.openSettings() }')
           open(p,'w').write(s)
+          # No permission dialog over the window, and one project to show.
+          p='Sources/Sill/CalendarDeadlines.swift'; s=open(p).read()
+          a='private func requestAccess(to type: EKEntityType, _ done: @escaping (Bool) -> Void) {'; assert a in s
+          s=s.replace(a, a+'\n        if ProcessInfo.processInfo.environment["SILL_SHOT"] != nil { done(false); return }')
+          open(p,'w').write(s)
+          p='Sources/Sill/main.swift'; s=open(p).read()
+          s=s.replace('{ self.openSettings() }','{ if StartProjects.shared.projects.isEmpty { _ = StartProjects.shared.addProject() }; self.openSettings() }')
+          open(p,'w').write(s)
           PY
           shot() { swift build -c release 2>&1 | tail -3; cp "$(swift build -c release --show-bin-path)/Sill" Sill.app/Contents/MacOS/Sill
             codesign --force --sign - Sill.app
-            ./Sill.app/Contents/MacOS/Sill & P=$!; sleep 9; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill $P; }
+            SILL_SHOT=1 ./Sill.app/Contents/MacOS/Sill & P=$!; sleep 9; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill $P; }
           ./make-app.sh | tail -2
           shot settings-general
           python3 - <<'PY'

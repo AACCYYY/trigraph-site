@@ -179,7 +179,7 @@ struct SettingsView: View {
                 .tabItem { Label("Start", systemImage: "play.circle") }
         }
         .padding(.top, 6)
-        .frame(width: 460, height: 560)
+        .frame(width: 560, height: 560)
         .onAppear {
             refreshLoginState()
         }
