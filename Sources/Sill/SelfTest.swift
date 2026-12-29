@@ -70,7 +70,7 @@ final class SelfTest {
         check(BatteryMonitor.health(design: 5000, nominal: nil, rawMax: nil, max: 4500) == 90, "battery health on Intel")
         check(BatteryMonitor.health(design: 4382, nominal: nil, rawMax: nil, max: 100) == nil, "no made-up battery health")
         check(BatteryMonitor.health(design: nil, nominal: 4000, rawMax: nil, max: nil) == nil && BatteryMonitor.health(design: 4000, nominal: 4100, rawMax: nil, max: nil) == 100, "battery health limits")
-        pause(1); let memory = ui { vm.systemMonitor.memoryUsagePercent } ?? -1
+        ui { vm.systemMonitor.start() }; pause(1); let memory = ui { vm.systemMonitor.memoryUsagePercent } ?? -1
         check((5...97).contains(memory), "memory is believable: \(memory)%")
         let quick = ProcessInfo.processInfo.environment["SILL_QUICK"] == "1"
         if ProcessInfo.processInfo.environment["SILL_PAGES"] != nil {
