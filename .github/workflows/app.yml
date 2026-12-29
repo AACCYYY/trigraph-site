@@ -41,7 +41,7 @@ jobs:
           lipo -archs Sill.app/Contents/MacOS/Sill
           plutil -lint Sill.app/Contents/Info.plist
           codesign --verify --strict --verbose=2 Sill.app
-          hdiutil verify Sill-1.4.dmg
+          hdiutil verify Sill-1.4.1.dmg
           ! strings Sill.app/Contents/MacOS/Sill | grep -iE "open-meteo|nordvpn|really hurt|managebac"
       - name: Run it
         run: |
@@ -118,8 +118,8 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Sill-1.4
-          path: Sill-1.4.dmg
+          name: Sill-1.4.1
+          path: Sill-1.4.1.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:

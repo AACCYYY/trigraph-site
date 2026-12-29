@@ -116,15 +116,21 @@ final class BatteryMonitor: ObservableObject {
             cycleCount = nil
         }
 
-        if let maxRef = IORegistryEntryCreateCFProperty(service, "MaxCapacity" as CFString, kCFAllocatorDefault, 0),
-           let designRef = IORegistryEntryCreateCFProperty(service, "DesignCapacity" as CFString, kCFAllocatorDefault, 0),
-           let maxCap = maxRef.takeRetainedValue() as? Int,
-           let designCap = designRef.takeRetainedValue() as? Int,
-           designCap > 0 {
-            maxCapacityPercent = Int((Double(maxCap) / Double(designCap) * 100).rounded())
-        } else {
-            maxCapacityPercent = nil
+        func read(_ key: String) -> Int? {
+            IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Int
         }
+        maxCapacityPercent = Self.health(design: read("DesignCapacity"), nominal: read("NominalChargeCapacity"),
+                                         rawMax: read("AppleRawMaxCapacity"), max: read("MaxCapacity"))
+    }
+
+    /// Battery health in percent, or nil rather than a number that can't be
+    /// right. On Apple chips `MaxCapacity` is itself a percentage (always
+    /// 100), so the real capacity, in mAh, comes from the other two keys.
+    static func health(design: Int?, nominal: Int?, rawMax: Int?, max: Int?) -> Int? {
+        guard let design, design > 0 else { return nil }
+        guard let capacity = [nominal, rawMax, max].compactMap({ $0 }).first(where: { $0 > 100 }) else { return nil }
+        let percent = Int((Double(capacity) / Double(design) * 100).rounded())
+        return percent < 10 ? nil : min(percent, 100)
     }
 
     private func read() {

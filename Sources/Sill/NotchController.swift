@@ -152,6 +152,7 @@ final class NotchController {
         let np = viewModel.media.nowPlaying
         return """
         Sill diagnostics
+        version: \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "test"), language: \(Bundle.main.preferredLocalizations.first ?? "?")
         macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)
         screens: \(NSScreen.screens.count)
         screen frame: \(NSStringFromRect(g.screenFrame))

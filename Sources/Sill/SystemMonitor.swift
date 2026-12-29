@@ -98,16 +98,14 @@ final class SystemMonitor: ObservableObject {
         guard result == KERN_SUCCESS else { return }
 
         let pageSize = UInt64(vm_kernel_page_size)
-        let active = UInt64(stats.active_count) * pageSize
-        let inactive = UInt64(stats.inactive_count) * pageSize
-        let wired = UInt64(stats.wire_count) * pageSize
-        let compressed = UInt64(stats.compressor_page_count) * pageSize
-        let free = UInt64(stats.free_count) * pageSize
-
-        let used = active + inactive + wired + compressed
-        let total = used + free
+        // The same sum as "Memory Used" in Activity Monitor: what apps hold,
+        // what the system has locked, and what's compressed. Files macOS keeps
+        // in spare memory don't count, because it hands that back on demand.
+        let apps = UInt64(stats.internal_page_count) - min(UInt64(stats.purgeable_count), UInt64(stats.internal_page_count))
+        let used = (apps + UInt64(stats.wire_count) + UInt64(stats.compressor_page_count)) * pageSize
+        let total = ProcessInfo.processInfo.physicalMemory
         guard total > 0 else { return }
 
-        memoryUsagePercent = Int((Double(used) / Double(total) * 100).rounded())
+        memoryUsagePercent = min(100, Int((Double(used) / Double(total) * 100).rounded()))
     }
 }
