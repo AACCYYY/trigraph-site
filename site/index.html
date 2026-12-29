@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.5</span>
     </div>
   </header>
 
@@ -18763,6 +18763,7 @@ function texCompact(tex) {
               if (hit) return new math.FunctionNode("log", [hit]); } } return q; }).toString(); } catch (eAb) { } }
     if (!r) { try { var p1 = SMRI.parseF(body, v); if (p1) { var i1 = SMRI.integrate(p1.kind, p1.u, p1.f); if (i1 && !i1.elem) { var sp1 = SMRI.special(p1.kind, p1.u, p1.f, v);
       if (sp1) { sp1 = sp1.replace(/INTRAT\(([^()]*(?:\([^()]*(?:\([^()]*\))*[^()]*\))*[^()]*)\)/g, function (m0, r0) { var Fq = casAntideriv(r0, v); if (!Fq) throw new Error("rat"); return "(" + Fq + ")"; }); r = { F: sp1, elem: false }; } } } } catch (e2) { r = null; } }
+    if (!r) { try { var Fa = rischAnti(body, v); if (Fa) r = { F: Fa, elem: true }; } catch (eRa2) { } }
     return r;
   }
   var RISCHV = {};
@@ -18773,6 +18774,7 @@ function texCompact(tex) {
     if (!F && !verdict) try { var tw = SMTW.integrateStr(body, v, true); if (tw && tw.elem && !/rsl\(/.test(tw.F)) F = plus(tw.F, tw.rests); else if (tw && !tw.elem) verdict = tw.why; } catch (e2) { }
     if (!F && !verdict && /sqrt\(|cbrt\(|nth[rR]oot\(|\^\s*\(?\s*-?\s*\(?\s*\d+\s*\)?\s*\/\s*\(?\s*\d+/.test(body)) try { var he = SMHE.integrate(body, v) || SMHE.integrateSplit(body, v) || SMHE.integrateRoot(body, v) || SMHE.binomial(body, v) || SMHE.integrateMerged(body, v);
       if (he && he.elem && !/rsl\(/.test(he.F)) F = plus(he.F, he.ratPart ? [he.ratPart] : []); else if (he && !he.elem) verdict = he.why; } catch (e3) { }
+    if (!F && !verdict && /sqrt\(/.test(body)) try { var mgS = SMHE.mergeRoots(body), mgR = mgS ? SMHE.mergeRoots.last.slice() : null, mgF = mgS ? casAntideriv(mgS, v) : null; if (mgF) F = SMHE.unmerge(mgF, v, mgR); } catch (e3b) { }
     if (F) {   // F′ = f at sample points
       try { var cF = math.compile(F), cf = math.compile(body), ok = 0, badN = 0; [0.37, 0.83, 1.31, 1.97, 2.71, 3.6, -0.61, -1.43].forEach(function (x0) { var sc = {}, ev = function (t) { sc[v] = t; var r = cF.evaluate(sc); return typeof r === "number" ? r : NaN; };
           var h = 1e-5 * (1 + Math.abs(x0)), d = (ev(x0 + h) - ev(x0 - h)) / (2 * h); sc[v] = x0; var fv = cf.evaluate(sc); if (typeof fv !== "number" || !isFinite(fv) || !isFinite(d)) return; if (Math.abs(d - fv) <= 1e-5 * (1 + Math.abs(fv))) ok++; else badN++; });
@@ -27540,6 +27542,8 @@ function texCompact(tex) {
     }
     // K·e^{ax²+bx} (erf/erfi) when nothing else integrates it
     function anti(f, v, depth) { var r0 = anti0(f, v, depth); if (r0 === null && !depth) { try { r0 = gaussAnti(f, v); } catch (eG) { r0 = null; } }
+      // a decimal the integrand does not have (an exponent 0.3333…): the exact Risch / Chebyshev answer instead
+      if (r0 !== null && !depth && /\d\.\d{5,}/.test(String(r0)) && !/\d\.\d{5,}/.test(f)) { try { var Rx = rischAnti(f, v); if (Rx && !/\d\.\d{5,}/.test(simp(Rx))) r0 = simp(Rx); } catch (eRx) { } }
       if (r0 === null && !depth) { try { var Rf = rischAnti(f, v); if (Rf) r0 = simp(Rf); } catch (eR) { r0 = null; } }   // Risch (towers, radicals): the same answers as the integral rows
       return r0; }
     function anti0(f, v, depth) {
