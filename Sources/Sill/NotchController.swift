@@ -37,6 +37,12 @@ final class NotchPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
+/// Lets the very first click work while another app is in front. Without
+/// it macOS 26 spends that click on giving the panel focus.
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class NotchController {
     private var panel: NotchPanel?
     private var container: PassthroughContainerView?
@@ -91,6 +97,7 @@ final class NotchController {
     }
     private var drag: Drag?
     private var dragMonitor: Any?
+    private var releasedTicks = 0
     /// A click that ended a drag must not also open or close the island.
     private var ignoreTapUntil: Date = .distantPast
     private var showingResizeCursor = false
@@ -220,7 +227,7 @@ final class NotchController {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
 
         let root = NotchView(viewModel: viewModel, onTap: { [weak self] in self?.toggle() })
-        let host = NSHostingView(rootView: root)
+        let host = FirstClickHostingView(rootView: root)
         host.frame = NSRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
 
@@ -318,9 +325,13 @@ final class NotchController {
         // Mid-press: stay put and keep receiving the mouse.
         if drag != nil {
             // Safety net, in case the mouse-up never reached us.
-            if NSEvent.pressedMouseButtons & 1 == 0 { endDrag() }
+            // (Not at once: this can run just before a mouse-up that's
+            // already on its way, which must still be seen as a drag's.)
+            releasedTicks = NSEvent.pressedMouseButtons & 1 == 0 ? releasedTicks + 1 : 0
+            if releasedTicks > 6 { endDrag() }
             return
         }
+        releasedTicks = 0
         let mouse = NSEvent.mouseLocation
 
         // "Follow the pointer" display mode: move the island to the display
@@ -408,6 +419,9 @@ final class NotchController {
             #endif
             switch event.type {
             case .leftMouseDown:
+                // Focus first, so this click counts (see FirstClickHostingView).
+                if !panel.isKeyWindow { panel.makeKey() }
+                self.releasedTicks = 0
                 self.drag = self.dragStarting(at: NSEvent.mouseLocation)
                 // Pulling an edge is never also a click on what's under it.
                 if case .resize = self.drag?.kind { return nil }

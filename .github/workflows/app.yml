@@ -15,5 +15,5 @@ jobs:
           mkdir -p shots
           swift build -c debug --build-path .build-test -Xswiftc -DSILLTEST 2>&1 | grep -E "error" | head
           defaults write Sill sillWelcomed -bool true
-          ONLYCLICK=1 .build-test/debug/Sill 2>&1 | tee shots/l.log
-          for n in $(ls shots | grep click); do sips -Z 700 -s format jpeg shots/$n --out /tmp/x.jpg >/dev/null; base64 -i /tmp/x.jpg | fold -w 4000 | sed "s/^/B64 $n /"; done
+          .build-test/debug/Sill 2>&1 | tee shots/l.log
+          for n in $(ls shots | grep -E "^(big-1|note|std-0|min-1|free-idle|free-open|tall-0|docked-resized).png"); do sips -Z 700 -s format jpeg shots/$n --out /tmp/x.jpg >/dev/null; base64 -i /tmp/x.jpg | fold -w 4000 | sed "s/^/B64 $n /"; done
