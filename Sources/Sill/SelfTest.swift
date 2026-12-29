@@ -145,6 +145,7 @@ close(); ui { c.returnToNotch() }; pause(0.5)
         }
         func swipeTest(_ name: String, _ x: Int32, _ y: Int32, pageX: Int32, pageY: Int32) {
             close(); warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.4)
+            if name == "right" { check(screen.frame.maxX - ui { vm.screenRect(for: vm.compact(vm.collapsedSize)) }.maxX < 6, "pill sits flush at the side") }
             swipe(-x, -y); check(ui { vm.state } != .expanded, "\(name): the wrong way doesn't open it")
             swipe(x, y); check(ui { vm.state } == .expanded, "\(name): opens away from the edge")
             swipe(pageX, pageY); check(ui { vm.expandedPage } == 1 && ui { vm.state } == .expanded, "\(name): pages the other way")

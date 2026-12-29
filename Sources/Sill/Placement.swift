@@ -25,8 +25,8 @@ struct FreePlacement: Equatable {
     /// `pill` is where the closed island sits.
     func edge(of pill: NSRect, in area: NSRect) -> Edge {
         if let side { return side == .left ? .left : .right }
-        if pill.minX - area.minX < 30 { return .left }
-        if area.maxX - pill.maxX < 30 { return .right }
+        if pill.minX - area.minX < 48 { return .left }
+        if area.maxX - pill.maxX < 48 { return .right }
         return growsUp ? .bottom : .top
     }
 

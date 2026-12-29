@@ -626,8 +626,17 @@ final class NotchController {
                 return
             }
         }
-        free.save(on: screen)
-        place(NotchGeometry.free(free, on: screen))
+        // Let go against a side of the screen, the closed pill sits right at
+        // that edge rather than where the middle of the island happened to be.
+        var home = free
+        if free.side == nil {
+            let rect = viewModel.islandScreenRect, area = viewModel.geometry.freeArea
+            let half = viewModel.compact(viewModel.collapsedSize).width / 2 + FreePlacement.margin
+            if rect.minX - area.minX < 12 { home.centerX = area.minX + half }
+            else if area.maxX - rect.maxX < 12 { home.centerX = area.maxX - half }
+        }
+        home.save(on: screen)
+        place(NotchGeometry.free(home, on: screen))
         Log.debug("moved to \(free)")
     }
 
