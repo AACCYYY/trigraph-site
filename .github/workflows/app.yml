@@ -6,8 +6,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26 # the macOS 26 SDK gives Settings the current Mac look
-    timeout-minutes: 60
+    runs-on: macos-26-intel # the macOS 26 SDK gives Settings the current Mac look
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -25,14 +25,14 @@ jobs:
           defaults write Sill sillWelcomed -bool true
           osascript -e 'tell application "Finder" to close every window' || true
           "$B" > shots/selftest.log 2>&1 & P=$!
-          for i in $(seq 420); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          for i in $(seq 1800); do kill -0 $P 2>/dev/null || break; sleep 1; done
           kill $P 2>/dev/null && echo TIMEOUT >> shots/selftest.log
           cat shots/selftest.log
           grep -q "ALL PASSED" shots/selftest.log
           # Every page once more, in Turkish.
           cp -R Resources/tr.lproj Resources/en.lproj .build-test/debug/
           SILL_PAGES=1 "$B" -AppleLanguages '(tr)' > shots/turkish.log 2>&1 & P=$!
-          for i in $(seq 150); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          for i in $(seq 900); do kill -0 $P 2>/dev/null || break; sleep 1; done
           kill $P 2>/dev/null || true; cat shots/turkish.log; grep -q "TURKISH OK" shots/turkish.log
       - name: Check the files
         run: |
