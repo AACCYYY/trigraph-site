@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.8</span>
     </div>
   </header>
 
@@ -1402,9 +1402,9 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     Ai: "mairyai", Bi: "mairybi", airyai: "mairyai", airybi: "mairybi", airyaiprime: "mairyaip", airybiprime: "mairybip", legendre: "mlegendre", chebyshev: "mchebyshev", hermite: "mhermite",
     ellipticK: "mellipticK", ellipticE: "mellipticE",
     siegeltheta: "msiegeltheta", jacobitheta: "mjacobitheta", hardyz: "mhardyz",
-    Si: "msi", Ci: "mci", Ei: "mei", li: "mli", polygamma: "mpolygamma", polylog: "mpolylog"
+    Si: "msi", Ci: "mci", Ei: "mei", li: "mli", polygamma: "mpolygamma", polylog: "mpolylog", kummer: "mhyp1f1"
   };
-  var MULTI = { polygamma: 1, polylog: 1, frame: 1, invNorm: 1, invnorm: 1, pdv: 1, min: 1, max: 1, mod: 1, log: 1, round: 1, gcd: 1, lcm: 1, nCr: 1, nPr: 1, choose: 1, nroot: 1, dot: 1, cross: 1, comp: 1, angle: 1, proj: 1,
+  var MULTI = { polygamma: 1, polylog: 1, kummer: 1, frame: 1, invNorm: 1, invnorm: 1, pdv: 1, min: 1, max: 1, mod: 1, log: 1, round: 1, gcd: 1, lcm: 1, nCr: 1, nPr: 1, choose: 1, nroot: 1, dot: 1, cross: 1, comp: 1, angle: 1, proj: 1,
     vgrad: 1, vdiv: 1, vcurl: 1, vlap: 1,
     normalpdf: 1, normalcdf: 1, binompdf: 1, binomcdf: 1, poissonpdf: 1, poissoncdf: 1,
     uniformpdf: 1, exppdf: 1, solve: 1, Beta: 1, dirac: 1, besselj: 1, bessely: 1, besseli: 1, besselk: 1, legendre: 1, chebyshev: 1, hermite: 1, jacobitheta: 1,
@@ -11775,6 +11775,7 @@ function texCompact(tex) {
   function h_msi(x) { return SF.Si(realOf(x, "Si")); }
   function h_mci(x) { return SF.Ci(realOf(x, "Ci")); }
   function h_mei(x) { return SF.Ei(realOf(x, "Ei")); }
+  function h_mhyp1f1(a, b, z) { return SMRI.hyp1f1(realOf(a, "1F1"), realOf(b, "1F1"), realOf(z, "1F1")); }
   function h_mli(x) { return SF.li(realOf(x, "li")); }
   function h_mpolygamma(n, x) { var nv = realOf(n, "polygamma"), xv = realOf(x, "polygamma"); if (nv === 0) return h_mdigamma(xv); return SF.polygamma(nv, xv); }
   function h_mpolylog(sv, z) { var r = SF.polylog(realOf(sv, "Li"), realOf(z, "Li")); return Array.isArray(r) ? math.complex(r[0], r[1]) : r; }
@@ -13746,7 +13747,7 @@ function texCompact(tex) {
                 mellipticK: h_ellipticK, mellipticE: h_ellipticE,
                 dgauss__: function (u) { var x = rnum(u); return Math.exp(-x * x / (2 * DGEPS * DGEPS)) / (DGEPS * Math.sqrt(2 * Math.PI)); },
                 iverson: function (b) { return b === true || b === 1 ? 1 : b === false || b === 0 ? 0 : NaN; },
-                msi: h_msi, mci: h_mci, mei: h_mei, mli: h_mli, mpolygamma: h_mpolygamma, mpolylog: h_mpolylog,
+                msi: h_msi, mci: h_mci, mei: h_mei, mhyp1f1: h_mhyp1f1, mli: h_mli, mpolygamma: h_mpolygamma, mpolylog: h_mpolylog,
                 msiegeltheta: h_riemannSiegelTheta, mjacobitheta: h_jacobiTheta, mhardyz: h_hardyZ,
                 ntaylor: h_ntaylor, nfourier: h_nfourier,
                 npdf: h_npdf, ncdf: h_ncdf, bpdf: h_bpdf, bcdf: h_bcdf, popdf: h_popdf, pocdf: h_pocdf,
@@ -17443,6 +17444,50 @@ function texCompact(tex) {
       var edT = ctex(ed, true), preT = pre ? "e^{" + (edT === "" ? "1" : edT === "-" ? "-1" : unp(edT)) + "}" : "", body = sgnJoin(tx).replace(/\+-/g, "-");
       return { F: "re(" + pre + "(" + parts.join("+") + "))", nonelem: nonel, tex: "\\operatorname{Re}\\left[" + (preT ? preT + "\\left(" + body + "\\right)" : body) + "\\right]" };
     };
+
+    // ∫ Σ cᵢ·x^{aᵢ}·e^{px+q} dx with rational, non-integer aᵢ: ∫ x^a e^{px} dx = x^{a+1}/(a+1)·₁F₁(a+1; a+2; px) (term by term from the series of
+    // e^{px}; Kummer's function M = ₁F₁ is entire in its last argument), for a ≠ −1, −2, …; a = −1 is Ei(px)
+    R.specialPowExp = function (str, x) {
+      var M = typeof math !== "undefined" ? math : require("mathjs"), root; try { root = M.parse(str); } catch (e) { return null; }
+      var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
+      root = M.parse(root.transform(function (q) { var b0 = q.type === "OperatorNode" && q.fn === "pow" ? strip(q.args[0]) : null; if (b0 && b0.type === "SymbolNode" && b0.name === "e") return new M.FunctionNode("exp", [q.args[1]]); return q; }).toString());
+      root = M.parse(root.transform(function (q) { if (q.type === "OperatorNode" && q.fn === "divide") { var dd = strip(q.args[1]); if (dd.type === "FunctionNode" && dd.fn && dd.fn.name === "exp") return M.parse("(" + q.args[0].toString() + ")*exp(-(" + dd.args[0].toString() + "))"); } return q; }).toString());
+      var g = function (u, v) { u = Math.abs(u); v = Math.abs(v); while (v) { var t = u % v; u = v; v = t; } return u || 1; }, fr = function (a, b) { if (b < 0) { a = -a; b = -b; } var d = g(a, b); return [a / d, b / d]; };
+      var fadd = function (A, B) { return fr(A[0] * B[1] + B[0] * A[1], A[1] * B[1]); }, fmul = function (A, B) { return fr(A[0] * B[0], A[1] * B[1]); };
+      var numQ = function (nd) { var pure = true; nd.traverse(function (z) { if (z.type === "SymbolNode") pure = false; }); if (!pure) return null; var v; try { v = M.evaluate(nd.toString()); } catch (e) { return null; } if (typeof v !== "number" || !isFinite(v)) return null; for (var d = 1; d <= 720; d++) { var n0 = Math.round(v * d); if (Math.abs(n0 / d - v) < 1e-12 * (1 + Math.abs(v)) && Math.abs(n0) < 1e9) return fr(n0, d); } return null; };
+      var ex = null, bad = false;
+      var term = function (nd, T) { nd = strip(nd); var q = numQ(nd); if (q) { T.c = fmul(T.c, q); return T; }
+        if (nd.type === "SymbolNode" && nd.name === x) { T.a = fadd(T.a, [1, 1]); return T; }
+        if (nd.type === "OperatorNode" && nd.fn === "unaryMinus") { T.c = fmul(T.c, [-1, 1]); return term(nd.args[0], T); }
+        if (nd.type === "OperatorNode" && nd.fn === "multiply") return term(nd.args[0], T) && term(nd.args[1], T);
+        if (nd.type === "OperatorNode" && nd.fn === "divide") { var D = { c: [1, 1], a: [0, 1], e: 0 }; if (!term(nd.args[0], T) || !term(nd.args[1], D) || !D.c[0] || D.e) return null; T.c = fmul(T.c, fr(D.c[1], D.c[0])); T.a = fadd(T.a, [-D.a[0], D.a[1]]); return T; }
+        if (nd.type === "FunctionNode" && nd.fn && nd.fn.name === "exp" && nd.args.length === 1) { var as = strip(nd.args[0]).toString(); if (ex !== null && ex !== as) { bad = true; return null; } ex = as; T.e++; return T; }
+        var bs = null, pw = null;
+        if (nd.type === "FunctionNode" && nd.fn && nd.fn.name === "sqrt") { bs = nd.args[0]; pw = [1, 2]; }
+        else if (nd.type === "FunctionNode" && nd.fn && nd.fn.name === "cbrt") { bs = nd.args[0]; pw = [1, 3]; }
+        else if (nd.type === "FunctionNode" && nd.fn && /^nth[rR]oot$/.test(nd.fn.name) && nd.args.length === 2) { var kq = numQ(nd.args[1]); if (!kq || kq[1] !== 1) return null; bs = nd.args[0]; pw = [1, kq[0]]; }
+        else if (nd.type === "OperatorNode" && nd.fn === "pow") { pw = numQ(nd.args[1]); bs = nd.args[0]; if (!pw) return null; }
+        if (!bs) return null; var sb = strip(bs); if (sb.type === "SymbolNode" && sb.name === x) { T.a = fadd(T.a, pw); return T; }
+        var S = { c: [1, 1], a: [0, 1], e: 0 }; if (pw[1] !== 1 || !term(sb, S) || S.e) return null; var cc = [1, 1]; for (var i = 0; i < Math.abs(pw[0]); i++) cc = fmul(cc, S.c); if (pw[0] < 0) cc = fr(cc[1], cc[0]);
+        T.c = fmul(T.c, cc); T.a = fadd(T.a, fmul(S.a, [pw[0], 1])); return T; };
+      var terms = [], walk = function (n, sg) { n = strip(n); if (n.type === "OperatorNode" && (n.fn === "add" || n.fn === "subtract") && n.args.length === 2) { walk(n.args[0], sg); walk(n.args[1], n.fn === "subtract" ? -sg : sg); return; } terms.push({ n: n, sg: sg }); };
+      walk(root, 1); var Ts = [];
+      for (var i = 0; i < terms.length; i++) { var z0 = numQ(terms[i].n); if (z0 && z0[0] === 0) continue; var T = term(terms[i].n, { c: [terms[i].sg, 1], a: [0, 1], e: 0 }); if (!T || bad || T.e !== 1) return null; if (T.c[0]) Ts.push(T); }
+      if (!ex || !Ts.length || Ts.every(function (T) { return T.a[1] === 1; })) return null;
+      var L = ratOfStr(ex, x); if (!L || L.d.length !== 1 || C.p1t(L.n).length !== 2) return null; var p = C.qdiv(L.n[1], L.d[0]), q0c = C.qdiv(L.n[0] || q0, L.d[0]);
+      var ps = C.qstr(p), parts = [], fs = function (A) { return A[1] === 1 ? "(" + A[0] + ")" : "(" + A[0] + "/" + A[1] + ")"; };
+      Ts.forEach(function (T) { var a1 = fadd(T.a, [1, 1]);
+        if (a1[0] === 0) { parts.push(fs(T.c) + "*mei(" + ps + "*" + x + ")"); return; }
+        if (a1[1] === 1 && a1[0] < 0) { bad = true; return; }
+        var a2 = fadd(a1, [1, 1]); parts.push(fs(fmul(T.c, fr(a1[1], a1[0]))) + "*" + x + "^" + fs(a1) + "*mhyp1f1(" + fs(a1) + "," + fs(a2) + "," + ps + "*" + x + ")"); });
+      if (bad || !parts.length) return null;
+      return { F: (C.qz(q0c) ? "" : "exp(" + C.qstr(q0c) + ")*") + "(" + parts.join("+") + ")", nonelem: true };
+    };
+    R.hyp1f1 = function (a, b, z) {   // Kummer's M(a, b, z) = Σ (a)ₖ/(b)ₖ·zᵏ/k!; for z < 0 through M(a, b, z) = e^z·M(b − a, b, −z)
+      if (!isFinite(a) || !isFinite(b) || !isFinite(z) || (b <= 0 && b === Math.round(b))) return NaN;
+      if (z < 0) return Math.exp(z) * R.hyp1f1(b - a, b, -z);
+      var t = 1, s = 1; for (var k = 0; k < 5000; k++) { t *= (a + k) / (b + k) * z / (k + 1); s += t; if (Math.abs(t) < 1e-17 * Math.abs(s) && k > z) break; if (!isFinite(s)) break; } return s;
+    };
     R.special = function (kind, u, f, x) {
       try {
         if (kind === "log") { if (!(u.d.length === 1 && C.p1t(u.n).length === 2 && C.qz(u.n[0]) && C.qeq(C.qdiv(u.n[1], u.d[0]), q1))) return null; return specialLog(f, x); }
@@ -18841,6 +18886,8 @@ function texCompact(tex) {
           rischClosed.inSub = true; var rt = null; try { try { rischAnti(Gs, tq); } catch (eA) { } rt = rischClosed(Gs, tq); } finally { rischClosed.inSub = false; }
           if (rt && rt.F) { var Fb = math.parse(rt.F).transform(function (q) { var b1 = q.type === "OperatorNode" && q.fn === "pow" ? q.args[0] : null; while (b1 && b1.type === "ParenthesisNode") b1 = b1.content; if (b1 && b1.type === "SymbolNode" && b1.name === tq && q.args[1].toString() === "2") return math.parse("(" + lin.s + ")"); return q; }).transform(function (q) { if (q.type === "SymbolNode" && q.name === tq) return math.parse("sqrt(" + lin.s + ")"); return q; }).toString(); r = { F: Fb, elem: rt.elem, linSub: true };
             var vG = RISCHV[Gs + "|" + tq]; if (vG && vG.why && !RISCHV[body + "|" + v]) RISCHV[body + "|" + v] = { F: null, why: "after t = √(" + lin.s.replace(/\*/g, "·") + "): " + vG.why.replace(/\bLrT\b/g, "t") }; } } } catch (eLs) { rischClosed.inSub = false; } }
+    // Σ cᵢ x^{aᵢ}·e^{px+q}, aᵢ non-integer (after √(ax + b) has had its turn: erf/erfi read better): Kummer's ₁F₁
+    if (!r) { try { var spe = SMRI.specialPowExp(body, v); if (spe && spe.F) r = { F: spe.F, elem: false, linSub: true, powExp: true }; } catch (eSpe) { } }
     return r;
   }
   var RISCHV = {};
@@ -27622,6 +27669,10 @@ function texCompact(tex) {
       // a decimal the integrand does not have (an exponent 0.3333…): the exact Risch / Chebyshev answer instead
       if (r0 !== null && !depth && /\d\.\d{5,}/.test(String(r0)) && !/\d\.\d{5,}/.test(f)) { try { var Rx = rischAnti(f, v); if (Rx && !/\d\.\d{5,}/.test(simp(Rx))) r0 = simp(Rx); } catch (eRx) { } }
       if (r0 === null && !depth) { try { var Rf = rischAnti(f, v); if (Rf) r0 = simp(Rf); } catch (eR) { r0 = null; } }   // Risch (towers, radicals): the same answers as the integral rows
+      // proved non-elementary: the same special-function closed form as the integral rows (Ei, li, Liₙ, erf, Si/Ci, ₁F₁), checked F′ = f
+      if (r0 === null && !depth) { try { var Rc = rischClosed(f, v); if (Rc && Rc.F && !/complex\(|rsl\(/.test(Rc.F)) { var cF0 = math.compile(Rc.F), cf0 = math.compile(f), okc = 0, badc = 0;
+          [0.37, 0.83, 1.31, 1.97, 2.71, 3.6].forEach(function (x0) { var sc = {}, ev = function (t) { sc[v] = t; var rr = cF0.evaluate(sc); return typeof rr === "number" ? rr : NaN; }, h = 1e-5 * (1 + x0), d = (ev(x0 + h) - ev(x0 - h)) / (2 * h); sc[v] = x0; var fv = cf0.evaluate(sc); if (typeof fv !== "number" || !isFinite(fv) || !isFinite(d)) return; if (Math.abs(d - fv) <= 1e-5 * (1 + Math.abs(fv))) okc++; else badc++; });
+          if (okc >= 3 && !badc) r0 = simp(Rc.F); } } catch (eRc) { r0 = null; } }
       return r0; }
     function anti0(f, v, depth) {
       depth = depth || 0;
@@ -27722,7 +27773,7 @@ function texCompact(tex) {
       }
       return lnPowFix(t).replace(/([A-Za-z])\\_\{?(\d+)\}?/g, "$1_{$2}")
         .replace(/\\operatorname\{besselj\}\\left\(\s*([^,]+?),\s*/g, "J_{$1}\\left(").replace(/\\operatorname\{bessely\}\\left\(\s*([^,]+?),\s*/g, "Y_{$1}\\left(").replace(/\\operatorname\{besseli\}\\left\(\s*([^,]+?),\s*/g, "I_{$1}\\left(").replace(/\\operatorname\{besselk\}\\left\(\s*([^,]+?),\s*/g, "K_{$1}\\left(")
-        .replace(/\\operatorname\{msi\}/g, "\\operatorname{Si}").replace(/\\operatorname\{mci\}/g, "\\operatorname{Ci}").replace(/\\operatorname\{mei\}/g, "\\operatorname{Ei}").replace(/\\operatorname\{mli\}/g, "\\operatorname{li}")
+        .replace(/\\operatorname\{msi\}/g, "\\operatorname{Si}").replace(/\\operatorname\{mci\}/g, "\\operatorname{Ci}").replace(/\\operatorname\{mei\}/g, "\\operatorname{Ei}").replace(/\\(?:operatorname|mathrm)\{mhyp1f1\}/g, "{}_{1}F_{1}").replace(/\{\}_\{1\}F_\{1\}\\left\(([^,()]+),([^,()]+),/g, "{}_{1}F_{1}\\left($1;$2;").replace(/\\operatorname\{mli\}/g, "\\operatorname{li}")
         .replace(/\\operatorname\{mpolylog\}\\left\(\s*([^,]+?),\s*/g, "\\operatorname{Li}_{$1}\\left(").replace(/\\operatorname\{mpolygamma\}\\left\(\s*([^,]+?),\s*/g, "\\psi^{($1)}\\left(")
         .replace(/\\operatorname\{mairyaip\}/g, "\\operatorname{Ai}'").replace(/\\operatorname\{mairybip\}/g, "\\operatorname{Bi}'").replace(/\\operatorname\{mairyai\}/g, "\\operatorname{Ai}").replace(/\\operatorname\{mairybi\}/g, "\\operatorname{Bi}")
         .replace(/\\log\\left\(/g, "\\ln\\left(").replace(/\\operatorname\{lnp\}/g, "\\ln").replace(/(^|[^a-zA-Z\\{])(erf|erfc)\\left\(/g, "$1\\operatorname{$2}\\left(").replace(/\\mathrm\{(erf|erfc)\}/g, "\\operatorname{$1}");
@@ -31024,6 +31075,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var mx = {}; mx[x] = x1; var my = { y: y1 }, both = { y: y1 }; both[x] = x1;
     // F = g(x)h(y) ⇔ F = F(x, y₁)·F(x₁, y)/F(x₁, y₁): g = F(x, y₁)/F(x₁, y₁), h = F(x₁, y)
     var g = DE.simp("(" + DE.sub(F, my) + ")/(" + DE.sub(F, both) + ")"), h = DE.simp(DE.sub(F, mx));
+    if (!/(^|[^A-Za-z_])y(?![A-Za-z0-9_])/.test(F)) { g = F; h = "1"; }   // y′ = g(x): no constant moved over to the y side
     try {   // a product/quotient whose factors each hold only x or only y: split it as written (no constants moved across)
       var gx = [], hy = [], okF = true;
       (function fl(n, inv) {
@@ -39338,6 +39390,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     msi: [{ p: ["x"], k: "int", v: "t", lo: "0", hi: "x", f: "sin(t)/t", dom: [], nm: "Si(x) = ∫₀ˣ sin(t)/t dt" }],
     mci: [{ p: ["x"], k: "expr", f: "gamma+log(x)+nsum1", sum: null, dom: ["x>0"], nm: "Ci(x) = γ + ln x + ∫₀ˣ (cos t − 1)/t dt (x > 0)", intf: { v: "t", lo: "0", hi: "x", f: "(cos(t)-1)/t" } }],
     mei: [{ p: ["x"], k: "expr", f: "gamma+log(abs(x))+nsum1", sum: { v: "k", lo: "1", hi: "Infinity", f: "x^k/(k*factorial(k))" }, dom: ["x!=0"], nm: "Ei(x) = γ + ln|x| + Σₖ₌₁^∞ xᵏ/(k·k!) (x ≠ 0; equal to −PV∫₋ₓ^∞ e^(−t)/t dt)" }],
+    mhyp1f1: [{ p: ["a", "b", "z"], k: "expr", f: "nsum1", sum: { v: "k", lo: "0", hi: "Infinity", f: "gamma(a+k)/gamma(a)*gamma(b)/gamma(b+k)*z^k/factorial(k)" }, dom: ["b>0"], nm: "₁F₁(a; b; z) = Σₖ₌₀^∞ (a)ₖ/(b)ₖ · zᵏ/k! (Kummer's confluent hypergeometric function; entire in z)" }],
     mli: [{ p: ["x"], k: "expr", f: "mei(log(x))", dom: ["x>0", "x!=1"], nm: "li(x) = Ei(ln x) = PV∫₀ˣ dt/ln t (x > 0, x ≠ 1)" }],
     mpolygamma: [{ p: ["n", "x"], k: "expr", f: "(-1)^(n+1)*factorial(n)*nsum1", sum: { v: "k", lo: "0", hi: "Infinity", f: "1/(x+k)^(n+1)" }, dom: ["n==round(n)", "n>=1", "x>0"], nm: "ψ⁽ⁿ⁾(x) = (−1)^(n+1) n! Σₖ₌₀^∞ 1/(x + k)^(n+1) (integer n ≥ 1, x > 0); ψ⁽⁰⁾ = ψ" }],
     mpolylog: [{ p: ["s", "z"], k: "known", known: function (A) {
@@ -39489,6 +39542,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (nm === "mpolylog" && n.args.length === 2) { var sv = Number(math.evaluate(n.args[0].toString()));
         var inner = sv - 1 >= 2 ? "mpolylog(" + (sv - 1) + "," + As + ")" : sv - 1 === 1 ? "(-log(abs(1-" + As + ")))" : "(" + As + "/(1-" + As + "))"; return P(inner + "/" + As + "*" + dA); }
       if (nm === "mei") return P("exp(" + As + ")/" + As + "*" + dA);
+      if (nm === "mhyp1f1" && n.args.length === 3) { var ha = S(n.args[0]), hb = S(n.args[1]); return P("(" + ha + ")/(" + hb + ")*mhyp1f1((" + ha + ")+1,(" + hb + ")+1," + As + ")*" + dA); }
       if (nm === "msi") return P("sin(" + As + ")/" + As + "*" + dA);
       if (nm === "mci") { var w0 = A0; while (w0.type === "ParenthesisNode") w0 = w0.content; if (w0.type === "FunctionNode" && w0.fn && w0.fn.name === "abs") { var ww = w0.args[0]; return P("cos(" + S(ww) + ")/" + S(ww) + "*" + S(dSF(ww, v))); } return P("cos(" + As + ")/" + As + "*" + dA); }
       if (nm === "erf") return P("2/sqrt(pi)*exp(-" + As + "^2)*" + dA);
@@ -43742,7 +43796,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 var latA = null; try { latA = DE.lat(DE.simp(rcA.F)); } catch (eLA) { latA = null; }
                 if (agA >= 3 && !bdA && latA && !/undefined|NaN/.test(latA)) { latA = latA.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; }).replace(/\+\s*-/g, "-");
                   row.odeLatex = "=" + latA + "+C"; row.odeText = null; row.odeNumFallback = false;
-                  row.odeNote = "not elementary — proved " + (/^θ = e\^/.test(rz.why) ? "by Risch's algorithm: " : /^Chebyshev/.test(rz.why) ? "by " : "(Risch–Trager): ") + rz.why + "; in closed form with special functions after the substitution t = √(ax + b) · F′ = f checked at " + agA + " points"; return; } } } catch (eAl) { }
+                  row.odeNote = "not elementary — proved " + (/^θ = e\^/.test(rz.why) ? "by Risch's algorithm: " : /^Chebyshev/.test(rz.why) ? "by " : "(Risch–Trager): ") + rz.why + "; in closed form with special functions " + (rcA.powExp ? "(∫ x^a e^{px} dx = x^{a+1}/(a+1)·₁F₁(a+1; a+2; px), Kummer's function)" : "after the substitution t = √(ax + b)") + " · F′ = f checked at " + agA + " points"; return; } } } catch (eAl) { }
           }
           // e^{px+q}·(a sin + b cos)(kx+m)·(1 or ln x), proved non-elementary: Re(e^{q+im}·∫R(x)e^{(p+ik)x}…) with Ei of complex argument
           if (!ast && body && rz && !rz.elem && /\bexp\(|\be\)?\s*\^/.test(body) && /\b(sin|cos)\(/.test(body)) {
@@ -46523,6 +46577,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       { t: "Si", d: "sine integral Si(x)", y: "Si(" },
       { t: "Ci", d: "cosine integral Ci(x), x > 0", y: "Ci(" },
       { t: "Ei", d: "exponential integral Ei(x), x \u2260 0", y: "Ei(" },
+      { t: "kummer", d: "Kummer's confluent hypergeometric \u2081F\u2081(a; b; z) = \u03A3 (a)\u2096/(b)\u2096 z\u1D4F/k!", y: "kummer(" },
       { t: "li", d: "logarithmic integral li(x), x > 0", y: "li(" },
       { t: "polygamma", d: "polygamma \u03C8\u207D\u207F\u207E(x) \u2014 polygamma(n, x)", y: "polygamma(" },
       { t: "Li\u209B", d: "polylogarithm Li\u209B(z) \u2014 type Li_s(z) or polylog(s, z); real for z \u2264 1", y: "polylog(" },
@@ -46628,7 +46683,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var key = { "\u03B6": "zeta", "\u0393": "Gamma", erf: "erf", erfc: "merfc", erfi: "erfi", Beta: "mbeta", digamma: "mdigamma", lambertw: "mlambertw", sinc: "msinc", heaviside: "mheaviside",
       besselj: "besselj", bessely: "bessely", besseli: "besseli", besselk: "besselk", Ai: "mairyai", Bi: "mairybi", airyaiprime: "mairyaip", airybiprime: "mairybip", erfinv: "merfinv",
       legendre: "mlegendre", chebyshev: "mchebyshev", hermite: "mhermite", ellipticK: "mellipticK", ellipticE: "mellipticE", siegeltheta: "msiegeltheta", jacobitheta: "mjacobitheta",
-      hardyz: "mhardyz", primepi: "primepi", totient: "totient", Si: "msi", Ci: "mci", Ei: "mei", li: "mli", polygamma: "mpolygamma", "Li\u209B": "mpolylog" };
+      hardyz: "mhardyz", primepi: "primepi", totient: "totient", Si: "msi", Ci: "mci", Ei: "mei", li: "mli", polygamma: "mpolygamma", "Li\u209B": "mpolylog", kummer: "mhyp1f1" };
     var extra = { dirac: "δ is the distribution with ∫ δ(x) f(x) dx = f(0) for continuous f" };
     LIB.forEach(function (cg) { (cg.items || []).forEach(function (it) {
       var d = SPECDEF[key[it.t]], tx = d ? d.map(function (f) { return f.nm; }).join("; ") : extra[it.t];
@@ -57195,6 +57250,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["y'=e^{x}\\sqrt{x}","\\operatorname{erfi}"],
 ["A_{14}\\left(x\\right)=\\int e^{x}\\sqrt{x}\\,dx","\\operatorname{erfi}"],
 ["y'=e^{\\frac{1}{x}}\\frac{x^{3}-x^{2}-1}{x^{2}\\sqrt{x^{2}+1}}","e^{\\frac{1}{x}}"],
+["A_{16}\\left(x\\right)=\\int e^{x}\\sqrt[3]{x}\\,dx","{}_{1}F_{1}"],
+["y'=e^{-2x}x^{\\frac{2}{3}}","{}_{1}F_{1}"],
 ["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
 ["\\Lambda\\left(t\\right)=\\int_{0}^{\\infty}\\frac{x^{t-1}}{1+x}dx","\\sin\\left(\\pi t\\right)"],
