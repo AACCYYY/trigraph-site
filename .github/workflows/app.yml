@@ -95,7 +95,7 @@ jobs:
           g=s.index(k); s=s[:g]+s[g:].replace('            Form {\n','            Form {\n                SupportSection()\n',1)
           e='            .tabItem { Label("General", systemImage: "gearshape") }\n'
           j=s.index(e)+len(e); t=s[g:s.index(e)+len(e)]; 
-          s=s[:s.index(k)]+s[s.index(e)+len(e):]
+          s=s[:g]+s[j:]
           s=s.replace('        TabView {\n','        TabView {\n'+t,1); open(p,'w').write(s)
           p='Sources/Sill/UpdateChecker.swift'; s=open(p).read()
           s=s.replace('private(set) var available: String?','private(set) var available: String? = "1.4"').replace('        checkIfDue()\n    }\n\n    private func checkIfDue','    }\n\n    private func checkIfDue'); open(p,'w').write(s)
