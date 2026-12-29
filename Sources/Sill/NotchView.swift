@@ -6,6 +6,13 @@ struct NotchView: View {
     @ObservedObject var viewModel: NotchViewModel
     var onTap: () -> Void
     @Environment(\.displayScale) private var displayScale
+    /// Set on the copies of this view that lay out one page in a box.
+    private var boxArea: CGSize?
+
+    init(viewModel: NotchViewModel, onTap: @escaping () -> Void) {
+        self.viewModel = viewModel
+        self.onTap = onTap
+    }
 
     /// Text typed into the Spotify search field on the media page.
     @State private var spotifySearchQuery: String = ""
@@ -60,8 +67,8 @@ struct NotchView: View {
             island.offset(x: viewModel.islandOffset.x, y: viewModel.islandOffset.y)
             fileNameTag
         }
-        .frame(width: NotchGeometry.canvasSize.width,
-               height: NotchGeometry.canvasSize.height,
+        .frame(width: viewModel.geometry.canvas.width,
+               height: viewModel.geometry.canvas.height,
                alignment: .topLeading)
         .ignoresSafeArea()
         // Applied once here rather than repeated on 15+ individual `Image`
@@ -313,7 +320,10 @@ struct NotchView: View {
     @ViewBuilder
     private var content: some View {
         if viewModel.state == .expanded {
-            expanded.transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            Group {
+                if viewModel.side != nil { everyPage } else { expanded }
+            }
+            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: openingAnchor)))
         } else {
             compactContent
                 .frame(width: compactSize.width, height: compactSize.height)
@@ -504,9 +514,9 @@ struct NotchView: View {
             let island = viewModel.islandOffset
             let icon = island.x + viewModel.shelf.centerX(index, width: compactSize.width) * viewModel.compactScale
             // Kept on the screen, for an island near its edge.
-            let screen = viewModel.geometry.screenFrame, windowX = viewModel.geometry.windowOrigin.x
+            let screen = viewModel.geometry.screenFrame, windowX = viewModel.geometry.canvas.minX
             let lowest = max(0, screen.minX - windowX) + 6 + width / 2
-            let highest = min(NotchGeometry.canvasSize.width, screen.maxX - windowX) - 6 - width / 2
+            let highest = min(viewModel.geometry.canvas.width, screen.maxX - windowX) - 6 - width / 2
             let above = viewModel.geometry.free?.growsUp ?? false
             Text(name)
                 .font(.system(size: 12, weight: .medium))
@@ -979,7 +989,10 @@ struct NotchView: View {
                     }
                 }
 
-            HStack(spacing: 0) {
+            // At a side of the screen the pages run up and down, because
+            // swiping sideways opens and closes the panel there.
+            let vertical = viewModel.edge.isSide
+            ZStack(alignment: .leading) {
                 ForEach(Array(strip.enumerated()), id: \.offset) { slot, page in
                     pageView(page)
                         .frame(width: pageWidth, alignment: .leading)
@@ -988,10 +1001,11 @@ struct NotchView: View {
                         .frame(minHeight: pageArea.height)
                         .opacity(visualPageIndex == slot ? 1 : 0)
                         .allowsHitTesting(visualPageIndex == slot)
+                        .offset(x: vertical ? 0 : CGFloat(slot - visualPageIndex) * pageWidth,
+                                y: vertical ? CGFloat(slot - visualPageIndex) * pageArea.height : 0)
                 }
             }
             .frame(width: pageWidth, alignment: .leading)
-            .offset(x: -CGFloat(visualPageIndex) * pageWidth)
             .scaleEffect(pageTransitionPulse ? 0.97 : 1.0)
             .onAppear {
                 visualPageIndex = (pages.firstIndex(of: viewModel.expandedPage) ?? 0) + 1
@@ -1061,9 +1075,70 @@ struct NotchView: View {
         .frame(width: base.width * scale, height: base.height * scale, alignment: .topLeading)
     }
 
+    private var openingAnchor: UnitPoint {
+        switch viewModel.edge {
+        case .top: return .top
+        case .bottom: return .bottom
+        case .left: return .leading
+        case .right: return .trailing
+        }
+    }
+
+    /// The panel when it covers a side of the screen: every page at once,
+    /// each in its own box. Spare height goes to the pages that can use it.
+    private var everyPage: some View {
+        let panel = viewModel.panel, logical = panel.logical
+        let pages = viewModel.visiblePages
+        let weights: [CGFloat] = [1.1, 1.4, 1.0, 1.8, 0.6]
+        let total = pages.reduce(0) { $0 + weights[$1] }
+        let spare = max(0, logical.height - PanelLayout.dragBar - 10 - CGFloat(pages.count) * PanelLayout.boxedPage)
+        return VStack(spacing: 8) {
+            ZStack {
+                Capsule().fill(.white.opacity(0.28)).frame(width: 34, height: 3.5)
+                HStack {
+                    if viewModel.side == .left { Spacer() }
+                    Button(action: onTap) {
+                        Image(systemName: viewModel.side == .left ? "chevron.left" : "chevron.right")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(width: 26, height: PanelLayout.dragBar)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleButtonStyle())
+                    .accessibilityLabel("Close")
+                    if viewModel.side == .right { Spacer() }
+                }
+                .padding(.horizontal, 10)
+            }
+            .frame(height: PanelLayout.dragBar)
+
+            ForEach(pages, id: \.self) { page in
+                let height = 84 + spare * weights[page] / total
+                let width = logical.width - 40
+                boxed(page, in: CGSize(width: width, height: height))
+                    .frame(width: width, height: height)
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.055)))
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: logical.width, height: logical.height, alignment: .top)
+        .environment(\.displayScale, displayScale * max(1, panel.scale))
+        .scaleEffect(panel.scale, anchor: .topLeading)
+        .frame(width: panel.size.width, height: panel.size.height, alignment: .topLeading)
+    }
+
+    /// One page, laid out for a box of its own.
+    private func boxed(_ page: Int, in area: CGSize) -> some View {
+        var copy = self
+        copy.boxArea = area
+        return copy.pageView(page)
+    }
+
     /// The room one page has, before `scale`: the panel minus the top
     /// inset, side and bottom padding, and the row of page dots.
     private var pageArea: CGSize {
+        if let boxArea { return boxArea }
         let panel = viewModel.panel
         return CGSize(width: panel.logical.width - 22,
                       height: max(0, panel.logical.height - viewModel.panelTopInset / panel.scale - 27.5))

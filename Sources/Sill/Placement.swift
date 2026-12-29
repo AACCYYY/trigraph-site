@@ -10,6 +10,25 @@ struct FreePlacement: Equatable {
     var centerX: CGFloat
     var edgeY: CGFloat
     var growsUp: Bool
+    /// Set while the open panel covers this side of the screen, like a
+    /// window tiled there. The closed pill waits at that edge.
+    var side: Side? = nil
+
+    enum Side: String { case left, right }
+
+    /// The edge the island belongs to: it opens away from it, and closes
+    /// towards it.
+    enum Edge { case top, bottom, left, right
+        var isSide: Bool { self == .left || self == .right }
+    }
+
+    /// `pill` is where the closed island sits.
+    func edge(of pill: NSRect, in area: NSRect) -> Edge {
+        if let side { return side == .left ? .left : .right }
+        if pill.minX - area.minX < 30 { return .left }
+        if area.maxX - pill.maxX < 30 { return .right }
+        return growsUp ? .bottom : .top
+    }
 
     /// Gap kept between the island and the edges of the screen.
     static let margin: CGFloat = 4
@@ -49,13 +68,13 @@ struct FreePlacement: Equatable {
 
     private static let key = "sillSetting.freePlacement"
 
-    struct Saved { var x, y: Double; var growsUp: Bool; var display: Int }
+    struct Saved { var x, y: Double; var growsUp: Bool; var display: Int; var side: Side? }
 
     static var saved: Saved? {
         guard let d = UserDefaults.standard.dictionary(forKey: key),
               let x = d["x"] as? Double, let y = d["y"] as? Double,
               let up = d["up"] as? Bool, let display = d["display"] as? Int else { return nil }
-        return Saved(x: x, y: y, growsUp: up, display: display)
+        return Saved(x: x, y: y, growsUp: up, display: display, side: (d["side"] as? String).flatMap(Side.init))
     }
 
     static func clearSaved() { UserDefaults.standard.removeObject(forKey: key) }
@@ -68,6 +87,7 @@ struct FreePlacement: Equatable {
             "y": Double((edgeY - area.minY) / area.height),
             "up": growsUp,
             "display": Self.displayID(of: screen),
+            "side": side?.rawValue ?? "",
         ] as [String: Any], forKey: Self.key)
     }
 
@@ -75,6 +95,7 @@ struct FreePlacement: Equatable {
         centerX = area.minX + area.width * CGFloat(saved.x)
         edgeY = area.minY + area.height * CGFloat(saved.y)
         growsUp = saved.growsUp
+        side = saved.side
     }
 
     static func displayID(of screen: NSScreen) -> Int {
@@ -92,8 +113,13 @@ struct ResizeEdges: OptionSet, Equatable {
 
     /// The edges under `point`, for an open panel at `rect`. Corners are a
     /// little bigger than the sides because they're what people aim for.
-    static func at(_ point: NSPoint, in rect: NSRect, docked: Bool) -> ResizeEdges {
+    static func at(_ point: NSPoint, in rect: NSRect, docked: Bool, side: FreePlacement.Side? = nil) -> ResizeEdges {
         guard rect.insetBy(dx: -7, dy: -7).contains(point) else { return [] }
+        // Covering a side of the screen, only the inner edge moves.
+        if let side {
+            if side == .left { return point.x > rect.maxX - 8 ? .right : [] }
+            return point.x < rect.minX + 8 ? .left : []
+        }
         var edges: ResizeEdges = []
         if point.x < rect.minX + 7 { edges.insert(.left) }
         if point.x > rect.maxX - 7 { edges.insert(.right) }
@@ -137,20 +163,35 @@ struct PanelLayout: Equatable {
     static let base = CGSize(width: 296, height: 150)
     static let minimum = CGSize(width: 252, height: 120)
     static let maximum = CGSize(width: 620, height: 400)
+    /// Away from the notch it stretches like any window.
+    static let freeMaximumWidth: CGFloat = 1100
     private static let minScale: CGFloat = 0.85
     /// Height every page fits in (82), plus the dots and padding (27.5).
     private static let pageHeight: CGFloat = 109.5
     /// Height of the drag bar on a panel away from the notch.
     static let dragBar: CGFloat = 16
 
-    /// `notch` is the height the notch takes up, or nil away from it.
+    /// Room one page takes in a panel that shows them all: 84 for the page,
+    /// 20 for the padding of its box and 8 below it.
+    static let boxedPage: CGFloat = 112
+
+    /// A panel covering a side of the screen, with every page on it at once.
+    init(side size: CGSize, pages: Int) {
+        self.size = size
+        let fit = min(size.width / 322, size.height / (Self.dragBar + 10 + CGFloat(max(pages, 1)) * Self.boxedPage))
+        scale = min(max(fit, Self.minScale), 1.3)
+    }
+
+    /// `notch` is the height the notch takes up, or nil away from it;
+    /// `screen` is the room there is.
     init(width: CGFloat, height: CGFloat, screen: CGSize, notch: CGFloat?) {
         let inset = notch ?? 0
         let needed = Self.pageHeight + (notch == nil ? Self.dragBar : 0)
         let minW = (Self.base.width * Self.minScale).rounded(.up)
         let minH = (needed * Self.minScale + inset).rounded(.up)
-        let maxW = max(minW, min(Self.maximum.width, screen.width - 40))
-        let maxH = max(minH, min(Self.maximum.height, screen.height / 2 - 20))
+        let free = notch == nil
+        let maxW = max(minW, min(free ? Self.freeMaximumWidth : Self.maximum.width, screen.width - 40))
+        let maxH = max(minH, free ? screen.height - 2 * FreePlacement.margin : min(Self.maximum.height, screen.height / 2 - 20))
         size = CGSize(width: min(max(width, minW), maxW).rounded(),
                       height: min(max(height, minH), maxH).rounded())
         let fit = min(size.width / Self.base.width, (size.height - inset) / needed)

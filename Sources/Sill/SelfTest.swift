@@ -138,6 +138,59 @@ close(); ui { c.returnToNotch() }; pause(0.5)
         warp(NSPoint(x: rect.minX + 16, y: rect.midY)); pause(0.4); shot("shelf-low-name")
         ui { vm.stagedFiles = [] ; c.returnToNotch() }; pause(0.5); close()
 
+        // Swipes: away from the edge opens, towards it closes.
+        func swipe(_ x: Int32, _ y: Int32) {
+            for _ in 0..<5 { CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0)?.post(tap: .cghidEventTap); pause(0.03) }
+            pause(0.9)
+        }
+        func swipeTest(_ name: String, _ x: Int32, _ y: Int32, pageX: Int32, pageY: Int32) {
+            close(); warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.4)
+            swipe(-x, -y); check(ui { vm.state } != .expanded, "\(name): the wrong way doesn't open it")
+            swipe(x, y); check(ui { vm.state } == .expanded, "\(name): opens away from the edge")
+            swipe(pageX, pageY); check(ui { vm.expandedPage } == 1 && ui { vm.state } == .expanded, "\(name): pages the other way")
+            if name == "right" { shot("side-page") }
+            warp(NSPoint(x: rect.midX, y: rect.midY)); swipe(-x, -y); check(ui { vm.state } != .expanded, "\(name): closes towards the edge")
+        }
+        ui { s.setPanelSize(CGSize(width: 296, height: 150)) }
+        swipeTest("notch", 0, 14, pageX: -14, pageY: 0)
+        close(); dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: screen.frame.maxX - 6, y: 420)); swipeTest("right", -14, 0, pageX: 0, pageY: -14)
+        close(); dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: 6, y: 420)); swipeTest("left", 14, 0, pageX: 0, pageY: -14)
+        close(); dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: 512, y: 40)); swipeTest("bottom", 0, -14, pageX: -14, pageY: 0)
+
+        // Stretch it large at the right side: it clicks in and covers it.
+        close(); dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: screen.frame.maxX - 6, y: 600)); open(0)
+        let small = rect
+        func half(_ side: FreePlacement.Side) -> NSRect { ui { vm.geometry.tile(side, fraction: 0.5) } }
+        // slowly, stopping before letting go, to see the drop area
+        func pull(_ a: NSPoint, _ b: NSPoint, _ name: String?) {
+            warp(a); pause(0.25); send(.leftMouseDown)
+            for i in 1...20 { let f = CGFloat(i) / 20
+                CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: CGPoint(x: a.x + (b.x - a.x) * f, y: screen.frame.maxY - (a.y + (b.y - a.y) * f)), mouseButton: .left)?.post(tap: .cghidEventTap); pause(0.04) }
+            pause(0.5); if let name { whole(name) }; send(.leftMouseUp); pause(0.9)
+        }
+        func whole(_ name: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "shots/\(name).png"]; try? p.run(); p.waitUntilExit() }
+        pull(NSPoint(x: small.minX + 3, y: small.minY + 3), NSPoint(x: small.minX - 120, y: small.minY - 80), nil)
+        check(ui { vm.side } == nil && abs(rect.width - small.width - 123) < 5 && abs(rect.maxX - small.maxX) < 2, "stretches at the edge without snapping \(rect)")
+        let mid = rect
+        pull(NSPoint(x: mid.minX + 3, y: mid.minY + 3), NSPoint(x: mid.minX - 60, y: 60), "snap-offer")
+        check(ui { vm.side } == .right && rect == half(.right), "large at the right edge: covers that side \(rect)"); check(inside(), "side panel is all on screen"); whole("snap-right")
+        warp(NSPoint(x: 100, y: 300)); pause(1.5); check(ui { vm.state } == .expanded, "a side panel stays open like a window")
+        let wide = rect
+        pull(NSPoint(x: wide.minX + 2, y: wide.midY), NSPoint(x: wide.minX + 122, y: wide.midY), nil)
+        check(abs(rect.width - wide.width + 120) < 5 && rect.maxX == wide.maxX && ui { vm.side } == .right, "its inner edge resizes it \(rect.size)"); whole("snap-narrow")
+        ui { c.testReload() }; pause(0.8); check(ui { vm.side } == .right, "the side is remembered")
+        warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.4); check(rect.width < 300, "closes to a pill \(rect)"); swipe(-14, 0); check(ui { vm.state } == .expanded && rect.height > 500, "swipe left opens it from the right")
+        swipe(14, 0); check(ui { vm.state } != .expanded, "swipe right closes it")
+        warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.4); swipe(-14, 0)
+        // Off the side, and over to the other one.
+        pull(NSPoint(x: rect.midX, y: rect.maxY - 9), NSPoint(x: 420, y: 500), nil)
+        check(ui { vm.side } == nil && abs(rect.width - mid.width) < 5, "pulled off, it's its own size again \(rect.size)")
+        pull(NSPoint(x: rect.midX, y: rect.maxY - 9), NSPoint(x: 2, y: 420), "snap-offer-left")
+        check(ui { vm.side } == .left && rect == half(.left), "dragged to the left edge: covers that side"); whole("snap-left")
+        ui { s.hiddenPages = [4, 2] }; pause(0.6); whole("snap-three-pages"); ui { s.hiddenPages = [] }; pause(0.4)
+        warp(NSPoint(x: rect.midX, y: rect.midY)); swipe(-14, 0); check(ui { vm.state } != .expanded, "swipe left closes the left side")
+        ui { c.returnToNotch(); s.setPanelSize(CGSize(width: 296, height: 150)) }; pause(0.6); close(); check(ui { !vm.geometry.isFree && vm.side == nil }, "back to the notch")
+
         // Drag off the notch.
         dragMouse(NSPoint(x: rect.midX + 10, y: rect.midY), NSPoint(x: 400, y: 620))
         check(vm.geometry.isFree, "dragging off the notch frees it")
@@ -168,6 +221,7 @@ close(); ui { c.returnToNotch() }; pause(0.5)
         check(ui { vm.quickNote.text } == "hi", "the tall note takes typing: '\(ui { vm.quickNote.text })'")
         shot("note"); ui { vm.quickNote.text = ""; s.setPanelSize(CGSize(width: 480, height: 270)) }
         close()
+        ui { s.setPanelSize(CGSize(width: 480, height: 270)) }
         // Every corner: opens fully on screen.
         for (i, p) in [NSPoint(x: 3, y: 5), NSPoint(x: screen.frame.maxX - 3, y: 5), NSPoint(x: 3, y: screen.frame.maxY - 60), NSPoint(x: screen.frame.maxX - 3, y: screen.frame.maxY - 60)].enumerated() {
             dragMouse(NSPoint(x: rect.midX, y: rect.midY), p); let pill = rect; let okPill = inside()

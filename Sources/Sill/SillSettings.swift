@@ -104,6 +104,9 @@ final class SillSettings: ObservableObject {
         ("Small", 0.9), ("Standard", 1.0), ("Large", 1.4), ("Extra large", 1.9),
     ]
 
+    /// How much of the screen's width a side panel covers.
+    @Published var sideWidth: Double { didSet { UserDefaults.standard.set(sideWidth, forKey: Self.prefix + "sideWidth") } }
+
     func setPanelSize(_ size: CGSize) {
         if panelWidth != Double(size.width) { panelWidth = Double(size.width) }
         if panelHeight != Double(size.height) { panelHeight = Double(size.height) }
@@ -162,6 +165,7 @@ final class SillSettings: ObservableObject {
         hideInFullScreen = load("hideInFullScreen", false)
         glowEnabled = load("glowEnabled", true)
         glowColor = UserDefaults.standard.object(forKey: Self.prefix + "glowColor") as? Int ?? 0
+        sideWidth = UserDefaults.standard.object(forKey: Self.prefix + "sideWidth") as? Double ?? 0.5
         // 1.0 saved a preset (small / standard / large) instead of a size.
         let oldScales: [Double] = [0.9, 1.0, 1.15]
         let oldIndex = UserDefaults.standard.object(forKey: Self.prefix + "panelSize") as? Int ?? 1

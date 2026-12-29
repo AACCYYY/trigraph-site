@@ -17,7 +17,20 @@ struct NotchGeometry {
     /// Where a free island may go (see `FreePlacement.area`).
     var freeArea: NSRect = .zero
 
+    /// The part of the screen a side panel covers: no menu bar, no Dock.
+    var tileArea: NSRect = .zero
+    /// The window Sill is drawn in: everywhere the island can currently
+    /// reach, plus room for its glow. Never resized while something animates.
+    var canvas: NSRect = .zero
+
     var isFree: Bool { free != nil }
+
+    /// Where the open panel goes when it covers a side of the screen.
+    func tile(_ side: FreePlacement.Side, fraction: Double = SillSettings.shared.sideWidth) -> NSRect {
+        let area = tileArea.insetBy(dx: 8, dy: 8)
+        let width = min(max(area.width * CGFloat(fraction), 324), area.width * 0.8).rounded()
+        return NSRect(x: side == .left ? area.minX : area.maxX - width, y: area.minY, width: width, height: area.height)
+    }
 
     /// Width in the middle of the closed island where nothing may be drawn:
     /// the camera housing, or just a small gap when it isn't at the notch.
@@ -32,7 +45,7 @@ struct NotchGeometry {
     static let canvasSize = CGSize(width: 760, height: 500)
 
     /// Room around a free island inside the canvas, for its glow and shadow.
-    static let canvasMargin: CGFloat = 40
+    static let canvasMargin: CGFloat = 60
 
     /// Prefer the display that actually has a notch, whatever is "main" right
     /// now. `NSScreen.main` follows the key window, so on a two-monitor setup it
@@ -76,13 +89,28 @@ struct NotchGeometry {
         return free(FreePlacement(saved, in: FreePlacement.area(of: screen)), on: screen)
     }
 
-    static func free(_ placement: FreePlacement, on screen: NSScreen) -> NotchGeometry {
-        NotchGeometry(screenFrame: screen.frame,
-                      notchSize: pillSize,
-                      notchCenterX: screen.frame.midX,
-                      hasHardwareNotch: false,
-                      free: placement,
-                      freeArea: FreePlacement.area(of: screen))
+    /// `roomy` makes the canvas the whole screen, for as long as the island
+    /// is being dragged around it.
+    static func free(_ placement: FreePlacement, on screen: NSScreen, roomy: Bool = false) -> NotchGeometry {
+        let area = FreePlacement.area(of: screen)
+        var g = NotchGeometry(screenFrame: screen.frame,
+                              notchSize: pillSize,
+                              notchCenterX: screen.frame.midX,
+                              hasHardwareNotch: false,
+                              free: placement,
+                              freeArea: area,
+                              tileArea: screen.visibleFrame.intersection(area))
+        if roomy {
+            g.canvas = screen.frame
+        } else {
+            let settings = SillSettings.shared
+            let open = placement.side.map { g.tile($0) }
+                ?? placement.rect(for: PanelLayout(width: settings.panelWidth, height: settings.panelHeight, screen: area.size, notch: nil).size, in: area)
+            // Wide enough for a full shelf and the name of a file on it.
+            let closed = placement.rect(for: CGSize(width: 700, height: 60), in: area)
+            g.canvas = open.union(closed).insetBy(dx: -canvasMargin, dy: -canvasMargin).integral
+        }
+        return g
     }
 
     /// The island's home on a display: at its notch, or the top centre.
@@ -95,7 +123,7 @@ struct NotchGeometry {
             return NotchGeometry(screenFrame: frame,
                                  notchSize: CGSize(width: 180, height: 32),
                                  notchCenterX: frame.midX,
-                                 hasHardwareNotch: false)
+                                 hasHardwareNotch: false).withCanvas()
         }
 
         let frame = screen.frame
@@ -115,7 +143,7 @@ struct NotchGeometry {
                 return NotchGeometry(screenFrame: frame,
                                      notchSize: CGSize(width: width, height: insetTop),
                                      notchCenterX: centre,
-                                     hasHardwareNotch: true)
+                                     hasHardwareNotch: true).withCanvas()
             }
 
             // Inset says notched but the aux rects are unavailable. A MacBook
@@ -124,7 +152,7 @@ struct NotchGeometry {
             return NotchGeometry(screenFrame: frame,
                                  notchSize: CGSize(width: 200, height: insetTop),
                                  notchCenterX: frame.midX,
-                                 hasHardwareNotch: true)
+                                 hasHardwareNotch: true).withCanvas()
         }
 
         // No hardware notch: synthesise one so the island still has a home.
@@ -132,26 +160,18 @@ struct NotchGeometry {
         return NotchGeometry(screenFrame: frame,
                              notchSize: CGSize(width: 180, height: 32),
                              notchCenterX: frame.midX,
-                             hasHardwareNotch: false)
+                             hasHardwareNotch: false).withCanvas()
     }
 
-    /// Origin (bottom-left, global coordinates) for the canvas window.
-    var windowOrigin: NSPoint {
-        if let free {
-            let canvas = NotchGeometry.canvasSize, margin = NotchGeometry.canvasMargin
-            // Clamped the same way the island is, so an open panel pushed
-            // in from the side of the screen is still inside the canvas.
-            let x = min(max(free.centerX - canvas.width / 2, freeArea.minX - margin),
-                        freeArea.maxX + margin - canvas.width)
-            return NSPoint(x: x, y: free.growsUp ? free.edgeY - margin : free.edgeY + margin - canvas.height)
-        }
-        return atNotchOrigin
+    /// The canvas for an island at the notch.
+    private func atNotchCanvas() -> NSRect {
+        NSRect(x: notchCenterX - NotchGeometry.canvasSize.width / 2, y: screenFrame.maxY - NotchGeometry.canvasSize.height,
+               width: NotchGeometry.canvasSize.width, height: NotchGeometry.canvasSize.height)
     }
 
-    private var atNotchOrigin: NSPoint {
-        NSPoint(
-            x: notchCenterX - NotchGeometry.canvasSize.width / 2,
-            y: screenFrame.maxY - NotchGeometry.canvasSize.height
-        )
+    fileprivate func withCanvas() -> NotchGeometry {
+        var g = self
+        g.canvas = atNotchCanvas()
+        return g
     }
 }
