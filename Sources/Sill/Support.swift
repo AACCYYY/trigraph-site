@@ -14,22 +14,19 @@ enum Support {
     }
 }
 
-/// Settings → Support.
-struct SupportView: View {
+/// Last section of Settings → General.
+struct SupportSection: View {
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
 
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("Version", value: version)
-                Button("Pay What You Want…") { Support.openShop() }
-            } header: {
-                Text("Support Sill")
-            } footer: {
-                Text("Sill is made by one person. If it's useful to you, you can pay any amount, whenever you like. Every feature works either way.")
-            }
+        Section {
+            LabeledContent("Version", value: version)
+            Button("Pay What You Want…") { Support.openShop() }
+        } header: {
+            Text("Support Sill")
+        } footer: {
+            Text("Sill is made by one person. If it's useful to you, you can pay any amount, whenever you like. Every feature works either way.")
         }
-        .formStyle(.grouped)
     }
 }
 
