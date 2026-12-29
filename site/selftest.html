@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.9</span>
     </div>
   </header>
 
@@ -19012,7 +19012,8 @@ function texCompact(tex) {
     // √u inside the tower when it is a square there (rationals by their squarefree part, a + b√δ by denesting), else null
     var sqrtIn = function (u) { u = norm(u); if (F.isz(u)) return q0;
       if (Array.isArray(u)) { var sf = sqfree(u[0] * u[1]), c = Q(sf.f, u[1]); return sf.s === 1n ? c : null; }
-      if (!isQuad(u.k)) return null; var a = u.c[0], b = u.c[1], d = deltaOf(u.k);
+      if (!isQuad(u.k)) { var L1 = LEV[u.k - 1]; for (var e = 1; e < L1.n; e++) { var ge = q1; for (var q = 0; q < e; q++) ge = F.mul(ge, gen(u.k)); var cc = norm(F.div(u, F.mul(ge, ge))); if (lvl(cc) < u.k) { var sc = sqrtIn(cc); if (sc !== null) return F.mul(sc, ge); } } return null; }
+      var a = u.c[0], b = u.c[1], d = deltaOf(u.k);
       if (F.isz(b)) { var r0 = sqrtIn(a); if (r0 !== null) return r0; var r1 = sqrtIn(F.div(a, d)); return r1 === null ? null : F.mul(r1, gen(u.k)); }
       var N = F.sub(F.mul(a, a), F.mul(F.mul(b, b), d)), rN = sqrtIn(N); if (rN === null) return null;
       for (var sgn = 1; sgn >= -1; sgn -= 2) { var x = sqrtIn(F.mul(F.add(a, sgn > 0 ? rN : F.neg(rN)), Q(1n, 2n))); if (x === null || F.isz(x)) continue;
@@ -19031,6 +19032,28 @@ function texCompact(tex) {
       if (Array.isArray(u)) { var sf = sqfree(u[0] * u[1]); return F.mul(Q(sf.f, u[1]), newQuad(Q(sf.s), "sqrt(" + sf.s + ")")); }
       return newQuad(u, "sqrt(" + F.str(u) + ")"); };
     F.sqrtQ = function (r) { return F.sqrt(r); };
+    // numeric roots of a polynomial with complex coefficients (Durand–Kerner), in a fixed order (by real part, then imaginary part)
+    var croots = function (cf) { var n = cf.length - 1; if (n < 1) return []; var cm = function (u, v) { return [u[0] * v[0] - u[1] * v[1], u[0] * v[1] + u[1] * v[0]]; }, cd = function (u, v) { var d = v[0] * v[0] + v[1] * v[1]; return [(u[0] * v[0] + u[1] * v[1]) / d, (u[1] * v[0] - u[0] * v[1]) / d]; };
+      var a = cf.map(function (c) { return cd(c, cf[n]); }), z = []; for (var i = 0; i < n; i++) z.push([Math.cos(2.4 * i + 0.4) * 1.3, Math.sin(2.4 * i + 0.4) * 1.3]);
+      for (var it = 0; it < 800; it++) { var mx = 0; for (var i2 = 0; i2 < n; i2++) { var val = [1, 0]; for (var k = n - 1; k >= 0; k--) val = [val[0] * z[i2][0] - val[1] * z[i2][1] + a[k][0], val[0] * z[i2][1] + val[1] * z[i2][0] + a[k][1]];
+          var den = [1, 0]; for (var j = 0; j < n; j++) if (j !== i2) den = cm(den, [z[i2][0] - z[j][0], z[i2][1] - z[j][1]]); var dz = cd(val, den); z[i2] = [z[i2][0] - dz[0], z[i2][1] - dz[1]]; mx = Math.max(mx, Math.hypot(dz[0], dz[1])); } if (mx < 1e-16) break; }
+      z.forEach(function (w) { if (Math.abs(w[1]) < 1e-13 * (1 + Math.abs(w[0]))) w[1] = 0; });
+      return z.sort(function (u, v) { return Math.abs(u[0] - v[0]) > 1e-9 * (1 + Math.abs(u[0])) ? u[0] - v[0] : u[1] - v[1]; }); };
+    // a root of a monic polynomial g over the current tower, as a new level (its value: mrootq(i, coefficients), the i-th root in that order)
+    F.rootLevel = function (g) { var n = g.length - 1, cf = g.map(F.f), rts = croots(cf), pick = 0; for (var i = 0; i < rts.length; i++) if (rts[i][1] === 0) { pick = i; break; }
+      LEV.push({ n: n, m: g.slice(), s: "mrootq(" + pick + "," + g.map(function (c) { return F.str(c); }).join(",") + ")", f: rts[pick], generic: true }); return gen(LEV.length); };
+    // all roots of a monic polynomial g over the tower: quadratics by the formula, rational cubics by Cardano, the rest one root at a time
+    var polyEv = function (g, x) { var v = q0; for (var i = g.length - 1; i >= 0; i--) v = F.add(F.mul(v, x), g[i]); return v; };
+    F.allRoots = function (g) { var out = [];
+      while (g.length > 2) { var n = g.length - 1;
+        if (n === 2) { var b = g[1], c = g[0], sd = F.mul(F.sqrt(F.sub(F.mul(b, b), F.mul(Q(4n), c))), Q(1n, 2n)), mid = F.mul(b, Q(-1n, 2n)); out.push(F.add(mid, sd)); out.push(F.sub(mid, sd)); return out; }
+        // easy roots first: ±γ^p and ±i·γ^p for the generators already there (x⁴ + 2 over ℚ(α): −α, ±iα)
+        var easy = null, Iu = null; for (var jj = 0; jj < LEV.length && !Iu; jj++) if (LEV[jj].n === 2 && Array.isArray(deltaOf(jj + 1)) && C.qeq(deltaOf(jj + 1), C.qneg(q1))) Iu = gen(jj + 1);
+        for (var j2 = 0; j2 < LEV.length && !easy; j2++) { var gp = q1; for (var pp = 1; pp < LEV[j2].n && !easy; pp++) { gp = F.mul(gp, gen(j2 + 1)); [gp, F.neg(gp)].concat(Iu ? [F.mul(Iu, gp), F.neg(F.mul(Iu, gp))] : []).forEach(function (cnd) { if (!easy && F.isz(polyEv(g, cnd))) easy = cnd; }); } }
+        var al = easy || ((n === 3 && g.every(function (c) { return F.isRat(c); })) ? F.cubicRoot([norm(g[0]), norm(g[1]), norm(g[2])]) : F.rootLevel(g)); out.push(al);
+        var qd = lp.dm(g, [F.neg(al), q1]); if (qd.r.length) throw new Error("root"); g = qd.q; }
+      if (g.length === 2) out.push(F.neg(F.div(g[0], g[1]))); return out; };
+    F.cpoly = croots;
     // a root of a monic irreducible cubic over ℚ, x³ + p x² + q x + r: a real root by Cardano (one real root) or the cosine form (three)
     F.cubicRoot = function (cf) {   // exact P, Q of the depressed cubic t³ + Pt + Q, x = t − p/3
       var p3 = C.qdiv(cf[2], Q(3n)), Pq = C.qsub(cf[1], C.qmul(cf[2], p3)), Qq = C.qadd(C.qsub(C.qmul(Q(2n), C.qmul(p3, C.qmul(p3, p3))), C.qmul(p3, cf[1])), cf[0]);
@@ -19125,7 +19148,8 @@ function texCompact(tex) {
       for (var n = 0; n < BN.length; n++) { fact *= (n + 1); if (BN[n] !== 0) s = cx.add(s, [wp[0] * BN[n] / fact, wp[1] * BN[n] / fact]); wp = cx.mul(wp, w); }
       return s;
     }
-    function logSqrt(str, x) {
+    function logSqrt(str, x) { try { return logSqrt0(str, x); } catch (e) { return null; } }
+    function logSqrt0(str, x) {
       var M = typeof math !== "undefined" ? math : require("mathjs"), root; try { root = M.parse(str); } catch (e) { return null; } F.reset();
       var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
       var hasX = function (q) { var h = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === x) h = true; }); return h; };
@@ -19171,13 +19195,12 @@ function texCompact(tex) {
         var roots = [], quads = [], cubics = [], addR = function (cf) { if (!cf || !cf.length) return; var qp = cf.map(qOfNum); if (qp.some(function (z) { return !z; })) return; var rr = C.p1ratRoots(qp); roots = roots.concat(rr.roots);
             var rest = C.p1t(rr.rest); if (C.p1deg(rest) === 2) quads.push(C.p1monic(rest)); else if (C.p1deg(rest) === 3) cubics.push(C.p1monic(rest));
             else if (C.p1deg(rest) > 3) { var TWq = typeof SMTW !== "undefined" ? SMTW : null; try { if (!TWq) TWq = require("./tower.js"); } catch (e) { TWq = null; } var fq = TWq ? TWq.factorQ(C.p1monic(rest)) : null;
-              (fq || []).forEach(function (f0) { if (C.p1deg(f0) === 2) quads.push(C.p1monic(f0)); else if (C.p1deg(f0) === 3) cubics.push(C.p1monic(f0)); }); } };
+              (fq || [C.p1monic(rest)]).forEach(function (f0) { if (C.p1deg(f0) === 2) quads.push(C.p1monic(f0)); else if (C.p1deg(f0) >= 3 && C.p1deg(f0) <= 6) cubics.push(C.p1monic(f0)); }); } };
         addR(rp.coefficients); if (rp.denominator) { try { addR(M.rationalize(rp.denominator.toString(), {}, true).coefficients); } catch (e) { } }
         var xis = roots.map(function (z) { return F.q(z); });
         // irreducible quadratic factors: ξ = (−p ± √Δ)/2
         // irreducible cubics: α (a new level), the other two roots from the quadratic (x³ + px² + qx + r)/(x − α)
-        cubics.forEach(function (cq) { var al = F.cubicRoot(cq), b1 = F.add(cq[2], al), c1 = F.add(cq[1], F.mul(al, b1)), dsc = F.sub(F.mul(b1, b1), F.mul(Q(4n), c1)), sd = F.mul(F.sqrt(dsc), Q(1n, 2n)), mid = F.mul(b1, Q(-1n, 2n));
-          xis.push(al); xis.push(F.add(mid, sd)); xis.push(F.sub(mid, sd)); }); cubics = [];
+        cubics.forEach(function (cq) { F.allRoots(cq.slice()).forEach(function (z0) { xis.push(z0); }); }); cubics = [];
         quads.forEach(function (qq) { var Dl = C.qsub(C.qmul(qq[1], qq[1]), C.qmul(Q(4n), qq[0])), sd = F.scale(F.sqrtQ(Dl), Q(1n, 2n)), mid = F.q(C.qneg(C.qdiv(qq[1], Q(2n)))); xis.push(F.add(mid, sd)); xis.push(F.sub(mid, sd)); }); quads = [];
         xis.forEach(function (xi) { var key = F.str(xi); if (seenXi[key]) return; seenXi[key] = 1;
           var mu = F.div(F.add(xi, F.q(sh)), kap), m2 = F.add(F.mul(mu, mu), F.q(sg > 0 ? q1 : C.qneg(q1))), sd = F.sqrt(m2);
@@ -19193,9 +19216,10 @@ function texCompact(tex) {
       var parts = [cf(AV.e, accA.str(tv)), cf(BV.e, accB.str(tv))].filter(function (z) { return z; }); if (!parts.length) return null;
       var Ft = parts.join("+"); if (/mcli2\(|sqrt\(-/.test(Ft) || LEV.some(function (L0) { return Math.abs(L0.f[1]) > 1e-12; })) Ft = "re(" + Ft + ")";
       var tX = "((sqrt(" + C.qstr(a) + ")*(" + x + "+" + C.qstr(sh) + ")+sqrt(" + sq + "))/sqrt(" + C.qstr(acp) + "))";
-      return { F: Ft.split(tv).join(tX), Ft: Ft, tv: tv, tX: tX, elem: false, D: LEV.map(function (L0) { return L0.s; }).join(",") };
+      return { F: Ft.split(tv).join(tX), Ft: Ft, tv: tv, tX: tX, elem: false, D: LEV.map(function (L0) { return L0.s; }).join(","), levels: LEV.map(function (L0) { return { s: L0.s, n: L0.n, generic: !!L0.generic, f: L0.f, m: L0.m.map(function (c) { return F.str(c); }) }; }) };
     }
-    return { logSqrt: logSqrt, F: F, P: P, cli2: cli2 };
+    function mrootq() { var a = Array.prototype.slice.call(arguments), i = a.shift(), cf = a.map(function (c) { return typeof c === "number" ? [c, 0] : [c.re, c.im]; }); var r = croots(cf)[i]; return r; }
+    return { logSqrt: logSqrt, F: F, P: P, cli2: cli2, mrootq: mrootq };
   })();
   // ---- one antiderivative for every caller (the integral rows and the differential-equation solvers): Risch over one monomial,
   // over a tower (logs, exponentials, trig), Risch–Trager for radicals; elementary results only, F′ = f checked at sample points.
@@ -19212,10 +19236,24 @@ function texCompact(tex) {
   }
   function q2Closed(body, v) {
     var q = SMQ2.logSqrt(body, v); if (!q) return null;
-    var wn = v === "w" ? "u" : "w", Fw = q.Ft.split(q.tv).join(wn), tex = null, wTex = null;
-    try { var Fs3 = DE.simp(Fw), cA = math.compile(Fw), cB = math.compile(Fs3), eq = true; [1.7, 2.9, 4.3].forEach(function (w0) { var e = {}; e[wn] = w0; var u1 = cA.evaluate(e), u2 = cB.evaluate(e); if (!(typeof u1 === "number" && typeof u2 === "number" && Math.abs(u1 - u2) <= 1e-9 * (1 + Math.abs(u1)))) eq = false; }); tex = DE.lat(eq ? Fs3 : Fw); } catch (eTx) { try { tex = DE.lat(Fw); } catch (eT2) { tex = null; } }
+    var wn = v === "w" ? "u" : "w", Fw = q.Ft.split(q.tv).join(wn), tex = null, wTex = null, defs = [], scope = {};
+    // the field's generators as named constants (α, β, …) with their definitions, instead of repeating long radicals inline
+    var names = ["alpha", "beta", "gamma", "eta", "mu", "nu", "rho", "sigma", "tau", "phi", "chi", "psi", "zeta", "theta", "lambda", "kappa"].filter(function (n0) { return n0 !== v && n0 !== wn; }), ni = 0;
+    var Ls = (q.levels || []).map(function (L0, k) { return { s: L0.s, L: L0, k: k }; }), named = [];
+    Ls.forEach(function (o) { if (/^sqrt\(-?\d+\)$/.test(o.s)) return; o.name = names[ni++]; named.push(o); });
+    var subNames = function (str, below) { for (var j = Ls.length - 1; j >= 0; j--) { if (below !== undefined && j >= below) continue; var o = Ls[j]; if (o.name) str = str.split(o.s).join(o.name); } return str; };
+    if (named.length && ni <= names.length) { Fw = subNames(Fw);
+      named.forEach(function (o) { var L0 = o.L; scope[o.name] = L0.f[1] ? math.complex(L0.f[0], L0.f[1]) : L0.f[0];
+        if (L0.generic) { var poly = L0.m.map(function (c, i) { var cs = subNames(c, o.k); return i === 0 ? cs : "(" + cs + ")*X" + (i > 1 ? "^" + i : ""); }).reverse().join("+"), pl = null; try { pl = DE.lat(DE.simp(poly)); } catch (eP) { pl = poly; }
+          defs.push("\\" + o.name + "\\approx " + (L0.f[1] ? L0.f[0].toPrecision(6) + (L0.f[1] < 0 ? "-" : "+") + Math.abs(L0.f[1]).toPrecision(6) + "i" : L0.f[0].toPrecision(8)) + "\\text{ (a root of }" + pl + "=0\\text{)}"); }
+        else { var ds = subNames(o.s, o.k), dl = null; try { dl = DE.lat(ds); } catch (eD) { dl = null; } defs.push("\\" + o.name + "=" + (dl || ds)); } }); }
+    try { if (Fw.length > 2500) throw new Error("big"); var Fs3 = DE.simp(Fw), cA = math.compile(Fw), cB = math.compile(Fs3), eq = true; [1.7, 2.9, 4.3].forEach(function (w0) { var e = Object.assign({}, scope); e[wn] = w0; var u1 = cA.evaluate(e), u2 = cB.evaluate(e);
+        var re1 = typeof u1 === "number" ? u1 : u1 && u1.re, re2 = typeof u2 === "number" ? u2 : u2 && u2.re; if (!(isFinite(re1) && isFinite(re2) && Math.abs(re1 - re2) <= 1e-9 * (1 + Math.abs(re1)))) eq = false; }); tex = DE.lat(eq ? Fs3 : Fw); } catch (eTx) { try { tex = DE.lat(Fw); } catch (eT2) { tex = null; } }
     try { wTex = wn + "=" + DE.lat(DE.simp(q.tX)); } catch (eW) { wTex = null; }
     if (tex) tex = tex.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; }).replace(/\+\s*-/g, "-");
+    if (tex) tex = tex.replace(/\\frac\{-(\d+)\}\{(\d+)\}/g, "-\\frac{$1}{$2}").replace(/\\frac\{([^{}]*)\}\{1\}/g, "$1").replace(/\\frac\{([^{}]*)\}\{-1\}/g, "-\\left($1\\right)")
+      .replace(/(^|\\lbrace|\+|\()\s*1 (?=\\ln|\\left|\\operatorname)/g, "$1").replace(/\+\s*-/g, "-");
+    if (wTex && defs.length) wTex = wTex + ",\\quad " + defs.join(",\\quad ");
     return { F: q.F, elem: false, linSub: true, euler: true, q2: q.D, tex: tex && wTex ? tex : null, wTex: wTex };
   }
   function eulerLog(body, v) {
@@ -19346,6 +19384,7 @@ function texCompact(tex) {
   }
   try { math.import({ rsl: function (id, xv) { return SMTW.rsEval(id, xv); } }, { override: true }); } catch (eRsl) { }
   try { math.import({ mcei: function (z) { return SMRI.cEi(z); } }, { override: true }); } catch (eCei) { }
+  try { math.import({ mrootq: function () { var r = SMQ2.mrootq.apply(null, arguments); return r[1] === 0 ? r[0] : math.complex(r[0], r[1]); } }, { override: true }); } catch (eMr) { }
   try { math.import({ mcli2: function (z) { z = math.complex(z); var r = SMQ2.cli2([z.re, z.im]); return math.complex(r[0], r[1]); } }, { override: true }); } catch (eCli) { }
 
 
@@ -31453,9 +31492,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
               if (okE >= 2 && !badE) {
                 // sums over roots / continued arctangents: placeholders through the LaTeX, then their own LaTeX
                 var rsIds = [], ph = function (str) { return str.replace(/rsl\((\d+),[^)]*\)/g, function (m0, id) { var k0 = rsIds.indexOf(+id); if (k0 < 0) { rsIds.push(+id); k0 = rsIds.length - 1; } return "QrsZ" + String.fromCharCode(97 + k0); }); };
-                var core = pure ? Fx : ySol, latF = null, candF = [ph(core)];
-                try { candF.push(ph(math.simplify(core).toString())); } catch (eS1) { }
-                try { var atomsF = [], akF = {}, anF = math.parse(core).transform(function (qq) { if (qq.type === "FunctionNode" && qq.fn) { var ks = qq.toString(); if (!(ks in akF)) { akF[ks] = atomsF.length; atomsF.push(ks); } return new math.SymbolNode("Ab" + akF[ks] + "__"); } return qq; });
+                var core = pure ? Fx : ySol, latF = null, candF = [ph(core)], bigF = core.length > 2500 || (cl.euler && pure);
+                if (bigF) candF = []; else try { candF.push(ph(math.simplify(core).toString())); } catch (eS1) { }
+                if (!bigF) try { var atomsF = [], akF = {}, anF = math.parse(core).transform(function (qq) { if (qq.type === "FunctionNode" && qq.fn) { var ks = qq.toString(); if (!(ks in akF)) { akF[ks] = atomsF.length; atomsF.push(ks); } return new math.SymbolNode("Ab" + akF[ks] + "__"); } return qq; });
                   var backF = function (str) { atomsF.forEach(function (ks, k0) { str = str.split("Ab" + k0 + "__").join("(" + ks + ")"); }); return str; }; candF.push(ph(backF(math.simplify(anF).toString()))); } catch (eS2) { }
                 candF.forEach(function (cnd) { try { var l0 = DE.lat(DE.simp(cnd)); if (l0 && !/undefined|NaN/.test(l0) && (latF === null || l0.length < latF.length)) latF = l0; } catch (eL) { } });
                 if (cl.euler && pure) { try { var cE = rischClosed(Gx, x); latF = cE && cE.tex ? cE.tex : null; if (latF) cl.wTexX = cE.wTex; } catch (eEu2) { latF = null; } }
@@ -57715,6 +57754,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["A_{24}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{2}+2\\right)}{\\sqrt{2x^{2}+1}}dx","i\\sqrt{3}"],
 ["A_{25}\\left(x\\right)=\\int\\frac{\\ln x}{\\left(x^{2}+x+3\\right)\\sqrt{2x^{2}+1}}dx","\\operatorname{Li}_{2}"],
 ["A_{26}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{3}+2\\right)}{\\sqrt{x^{2}+1}}dx","\\sqrt[3]"],
+  ["A_{27}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{4}+x+1\\right)}{\\sqrt{x^{2}+1}}dx","a root of"],
 ["y'=e^{-2x}x^{\\frac{2}{3}}","{}_{1}F_{1}"],
 ["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
