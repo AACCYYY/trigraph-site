@@ -138,6 +138,7 @@ close(); ui { c.returnToNotch() }; pause(0.5)
         warp(NSPoint(x: rect.minX + 16, y: rect.midY)); pause(0.4); shot("shelf-low-name")
         ui { vm.stagedFiles = [] ; c.returnToNotch() }; pause(0.5); close()
 
+        func whole(_ name: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-C", "shots/\(name).png"]; try? p.run(); p.waitUntilExit() }
         // Drag off the notch.
         dragMouse(NSPoint(x: rect.midX + 10, y: rect.midY), NSPoint(x: 400, y: 620))
         check(vm.geometry.isFree, "dragging off the notch frees it")
@@ -145,12 +146,33 @@ close(); ui { c.returnToNotch() }; pause(0.5)
         check(vm.state != .expanded, "a drag doesn't open it"); shot("free-peek"); close(); shot("free-idle")
         let kept = rect
         ui { c.testReload() }; check(abs(rect.midX - kept.midX) < 1 && abs(rect.midY - kept.midY) < 1, "position is remembered")
+        // The closed pill scales by its edges, and still moves by its middle.
+        func cursorIs(_ c: NSCursor) -> Bool { ui { NSCursor.currentSystem?.image.tiffRepresentation == c.image.tiffRepresentation } }
+        ui { s.setPanelSize(CGSize(width: 296, height: 150)) }; close()
+        warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.6); var pill = rect
+        check(ui { vm.resizeEdges.isEmpty }, "no resize in the middle of the pill")
+        warp(NSPoint(x: pill.maxX - 1, y: pill.midY)); pause(0.4)
+        check(ui { vm.resizeEdges } == .right && cursorIs(.resizeLeftRight), "resize arrows on the pill's edge"); whole("pill-edge")
+        dragMouse(NSPoint(x: pill.maxX - 1, y: pill.midY), NSPoint(x: pill.maxX + 19, y: pill.midY))
+        check(rect.width > pill.width + 20 && rect.height > pill.height + 3 && abs(rect.midX - pill.midX) < 1.5 && ui { vm.state } != .expanded, "pill scales up \(pill.size) -> \(rect.size)"); whole("pill-scaled")
+        let grown = rect
+        dragMouse(NSPoint(x: grown.minX + 1, y: grown.midY), NSPoint(x: grown.minX + 41, y: grown.midY))
+        check(rect.width < grown.width - 20, "pill scales down \(rect.size)"); pill = rect
+        dragMouse(NSPoint(x: pill.midX, y: pill.midY), NSPoint(x: pill.midX + 50, y: pill.midY)); check(abs(rect.midX - pill.midX - 50) < 2 && abs(rect.width - pill.width) < 1, "the middle still moves it")
+        dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: pill.midX, y: rect.midY)); ui { s.setPanelSize(CGSize(width: 296, height: 150)) }; close()
         // A plain click still opens it.
         warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.4); send(.leftMouseDown); pause(0.05); send(.leftMouseUp); pause(0.7)
         check(vm.state == .expanded, "a click still opens it")
         shot("free-open")
         // Resize by corner and by side; the opposite edges hold still.
         var before = rect
+        warp(NSPoint(x: before.maxX + 6, y: before.midY)); pause(0.4)
+        check(cursorIs(.resizeLeftRight), "resize arrows on the side"); whole("side-cursor")
+        warp(NSPoint(x: before.midX, y: before.minY - 5)); pause(0.4); check(cursorIs(.resizeUpDown), "resize arrows below")
+        warp(NSPoint(x: before.midX, y: before.midY)); pause(0.5); check(!cursorIs(.resizeUpDown), "normal pointer inside")
+        warp(NSPoint(x: before.maxX + 2, y: before.minY - 2)); pause(0.4); whole("corner-cursor")
+        dragMouse(NSPoint(x: before.maxX + 7, y: before.midY), NSPoint(x: before.maxX + 47, y: before.midY)); check(abs(rect.width - before.width - 40) < 3, "grabbing just outside the edge works")
+        dragMouse(NSPoint(x: rect.maxX + 7, y: before.midY), NSPoint(x: rect.maxX - 33, y: before.midY)); before = rect
         dragMouse(NSPoint(x: before.maxX - 2, y: before.minY + 2), NSPoint(x: before.maxX + 198, y: before.minY - 118))
         check(abs(rect.width - before.width - 200) < 3 && abs(rect.height - before.height - 120) < 3, "corner resize \(before.size) -> \(rect.size)")
         check(abs(rect.minX - before.minX) < 1.5 && abs(rect.maxY - before.maxY) < 1.5, "opposite corner stays")

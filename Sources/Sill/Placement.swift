@@ -90,10 +90,25 @@ struct ResizeEdges: OptionSet, Equatable {
     static let top = ResizeEdges(rawValue: 4)
     static let bottom = ResizeEdges(rawValue: 8)
 
+    /// How far outside the panel its edges can still be grabbed.
+    static let reach: CGFloat = 10
+
+    /// The edges of the closed pill at `rect` (only away from the notch).
+    /// Thin, so the rest of the pill still moves it.
+    static func atPill(_ point: NSPoint, in rect: NSRect) -> ResizeEdges {
+        guard rect.insetBy(dx: -5, dy: -5).contains(point) else { return [] }
+        var edges: ResizeEdges = []
+        if point.x < rect.minX + 5 { edges.insert(.left) }
+        if point.x > rect.maxX - 5 { edges.insert(.right) }
+        if point.y < rect.minY + 3 { edges.insert(.bottom) }
+        if point.y > rect.maxY - 3 { edges.insert(.top) }
+        return edges
+    }
+
     /// The edges under `point`, for an open panel at `rect`. Corners are a
     /// little bigger than the sides because they're what people aim for.
     static func at(_ point: NSPoint, in rect: NSRect, docked: Bool) -> ResizeEdges {
-        guard rect.insetBy(dx: -7, dy: -7).contains(point) else { return [] }
+        guard rect.insetBy(dx: -reach, dy: -reach).contains(point) else { return [] }
         var edges: ResizeEdges = []
         if point.x < rect.minX + 7 { edges.insert(.left) }
         if point.x > rect.maxX - 7 { edges.insert(.right) }
@@ -115,9 +130,31 @@ struct ResizeEdges: OptionSet, Equatable {
     var cursor: NSCursor {
         let horizontal = contains(.left) || contains(.right)
         let vertical = contains(.top) || contains(.bottom)
-        if horizontal && vertical { return .crosshair }
+        if horizontal && vertical {
+            if #available(macOS 15.0, *) {
+                let corner: NSCursor.FrameResizePosition = contains(.top)
+                    ? (contains(.left) ? .topLeft : .topRight) : (contains(.left) ? .bottomLeft : .bottomRight)
+                return .frameResize(position: corner, directions: .all)
+            }
+            return .crosshair
+        }
         return horizontal ? .resizeLeftRight : .resizeUpDown
     }
+}
+
+/// macOS ignores cursor changes from an app that isn't in front, and Sill
+/// never is. This asks the window server to accept them. If a future macOS
+/// drops it, only the arrows are lost; dragging still works.
+enum BackgroundCursor {
+    static let allow: Void = {
+        typealias Connection = @convention(c) () -> Int32
+        typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+        let all = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let main = dlsym(all, "CGSMainConnectionID") ?? dlsym(all, "_CGSDefaultConnection"),
+              let set = dlsym(all, "CGSSetConnectionProperty") else { return }
+        let id = unsafeBitCast(main, to: Connection.self)()
+        _ = unsafeBitCast(set, to: SetProperty.self)(id, id, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    }()
 }
 
 /// How the open panel is laid out at its current size.

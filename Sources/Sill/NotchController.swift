@@ -93,6 +93,8 @@ final class NotchController {
         var kind: Kind
         var startMouse: NSPoint
         var startRect: NSRect
+        /// Set when the closed pill is being scaled.
+        var startPanel: PanelLayout? = nil
         var active = false
     }
     private var drag: Drag?
@@ -450,10 +452,16 @@ final class NotchController {
     private func dragStarting(at mouse: NSPoint) -> Drag? {
         guard let viewModel else { return nil }
         let rect = viewModel.islandScreenRect
-        guard rect.insetBy(dx: -7, dy: -7).contains(mouse) else { return nil }
+        guard rect.insetBy(dx: -ResizeEdges.reach, dy: -ResizeEdges.reach).contains(mouse) else { return nil }
         guard viewModel.state == .expanded else {
             // Files on the shelf are dragged out, not the island.
             if viewModel.stagedFile(at: mouse) != nil { return nil }
+            if viewModel.geometry.isFree {
+                let edges = ResizeEdges.atPill(mouse, in: rect)
+                if !edges.isEmpty {
+                    return Drag(kind: .resize(edges), startMouse: mouse, startRect: rect, startPanel: viewModel.panel)
+                }
+            }
             return Drag(kind: .move, startMouse: mouse, startRect: rect)
         }
         let edges = ResizeEdges.at(mouse, in: rect, docked: !viewModel.geometry.isFree)
@@ -496,9 +504,35 @@ final class NotchController {
             }
             place(NotchGeometry.free(FreePlacement(rect: target, in: area), on: screen))
         case .resize(let edges):
-            resize(edges, from: drag.startRect, dx: dx, dy: dy)
+            edges.cursor.set()
+            if let panel = drag.startPanel {
+                scalePill(edges, from: drag.startRect, panel: panel, dx: dx, dy: dy)
+            } else {
+                resize(edges, from: drag.startRect, dx: dx, dy: dy)
+            }
         }
         return true
+    }
+
+    /// Pulling an edge of the closed pill scales all of Sill, the pill and
+    /// the panel it opens into. It grows around its middle.
+    private func scalePill(_ edges: ResizeEdges, from start: NSRect, panel: PanelLayout, dx: CGFloat, dy: CGFloat) {
+        guard let viewModel else { return }
+        var factors: [CGFloat] = []
+        if edges.contains(.left) { factors.append(1 - 2 * dx / start.width) }
+        if edges.contains(.right) { factors.append(1 + 2 * dx / start.width) }
+        // Up and down it only grows away from its fixed edge.
+        if edges.contains(.top) { factors.append(1 + dy / start.height) }
+        if edges.contains(.bottom) { factors.append(1 - dy / start.height) }
+        guard let factor = factors.max(by: { abs($0 - 1) < abs($1 - 1) }) else { return }
+        // The pill follows the panel's magnification, which goes with the
+        // square root of its size once it's larger than standard.
+        let wanted = max(panel.scale * factor, 0.5)
+        func fit(_ scale: CGFloat) -> CGFloat { scale > 1 ? scale * scale : scale }
+        let ratio = fit(wanted) / fit(panel.scale)
+        settings.setPanelSize(PanelLayout(width: panel.size.width * ratio, height: panel.size.height * ratio,
+                                          screen: viewModel.geometry.screenFrame.size, notch: nil).size)
+        updateInteractiveRect()
     }
 
     private func resize(_ edges: ResizeEdges, from start: NSRect, dx: CGFloat, dy: CGFloat) {
@@ -553,10 +587,16 @@ final class NotchController {
 
     private func updateResizeHint(_ mouse: NSPoint) {
         guard let viewModel else { return }
-        let edges = viewModel.state == .expanded
-            ? ResizeEdges.at(mouse, in: viewModel.islandScreenRect, docked: !viewModel.geometry.isFree) : []
+        let rect = viewModel.islandScreenRect
+        var edges: ResizeEdges = []
+        if viewModel.state == .expanded {
+            edges = ResizeEdges.at(mouse, in: rect, docked: !viewModel.geometry.isFree)
+        } else if viewModel.geometry.isFree, viewModel.stagedFile(at: mouse) == nil {
+            edges = ResizeEdges.atPill(mouse, in: rect)
+        }
         if viewModel.resizeEdges != edges { viewModel.resizeEdges = edges }
         if !edges.isEmpty {
+            BackgroundCursor.allow
             edges.cursor.set()
             showingResizeCursor = true
         } else if showingResizeCursor {

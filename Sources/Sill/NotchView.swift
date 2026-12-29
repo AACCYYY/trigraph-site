@@ -137,7 +137,7 @@ struct NotchView: View {
             content
                 .frame(width: size.width, height: size.height)
 
-            if viewModel.state == .expanded {
+            if viewModel.state == .expanded || !viewModel.resizeEdges.isEmpty {
                 ResizeHint(edges: viewModel.resizeEdges, radius: radii.bottom)
                     .allowsHitTesting(false)
             }
