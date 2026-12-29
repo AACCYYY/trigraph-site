@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 22.9</span>
     </div>
   </header>
 
@@ -18310,9 +18310,9 @@ function texCompact(tex) {
     // is exact. kD principal ⟺ f = p + q·y vanishing to order 2k|nᵢ| at Zᵢ (Pᵢ or ιPᵢ) with the right poles at ∞: a linear system. The order k
     // is found modulo a good prime (reduction is injective on torsion), then one exact solve over ℚ decides.
     // squarefree part: q = r²·m (m a squarefree integer, r ∈ ℚ, r > 0)
-    function sqfPart(q) { if (q[0] <= 0n) return null; var v = q[0] * q[1], m = 1n, rr = 1n, f = 2n;
+    function sqfPart(q) { if (q[0] === 0n) return null; var neg = q[0] < 0n, v = (neg ? -q[0] : q[0]) * q[1], m = 1n, rr = 1n, f = 2n;
       while (f * f <= v && f < 2000000n) { while (v % (f * f) === 0n) { v /= f * f; rr *= f; } f += f === 2n ? 1n : 2n; }
-      if (f * f <= v) return null; m = v; return { m: m, r: Q(rr, q[1]) }; }   // √q = √(q₀q₁)/q₁ = rr·√m/q₁
+      if (f * f <= v) return null; m = neg ? -v : v; return { m: m, r: Q(rr, q[1]) }; }   // √q = √(q₀q₁)/q₁ = rr·√m/q₁
     // ℚ(√m) as pairs [u, v] = u + v√m
     function SQF(mq) { var M = { zero: [q0, q0], one: [q1, q0], z: function (a) { return C.qz(a[0]) && C.qz(a[1]); },
         add: function (a, b) { return [C.qadd(a[0], b[0]), C.qadd(a[1], b[1])]; }, sub: function (a, b) { return [C.qsub(a[0], b[0]), C.qsub(a[1], b[1])]; }, neg: function (a) { return [C.qneg(a[0]), C.qneg(a[1])]; },
@@ -18334,7 +18334,7 @@ function texCompact(tex) {
         grp(sp.m).pts.push({ a: a, r: sp.r, t: C.qdiv(rho, Q(sp.m)) }); }
       // residue at ∞₊ (even n; y ~ +√lc·x^d, √lc = s√m): −[x⁻¹](W/S₊)
       var NS = 4 * n + 40, lcSp = null;
-      if (n % 2 === 0) { lcSp = sqfPart(lc); if (!lcSp) return null;
+      if (n % 2 === 0) { lcSp = sqfPart(lc); if (!lcSp || lcSp.m < 0n) return null;
         var Sp = serSqrt(C.p1scale(P, C.qinv(lc)), NS), iS = serInv(Sp), num = C.p1t(Wt.n), den = C.p1t(Wt.d), dn = C.p1deg(den), dinv = serInv({ e: dn, c: den.slice().reverse().concat(new Array(NS).fill(q0)).slice(0, NS + 1) });
         var nS = { e: C.p1deg(num), c: num.slice().reverse() }, mul = function (A, B) { var o = []; for (var k = 0; k < NS; k++) { var acc = q0; for (var j = 0; j <= k; j++) if (j < A.c.length && k - j < B.c.length) acc = C.qadd(acc, C.qmul(A.c[j], B.c[k - j])); o.push(acc); } return { e: A.e + B.e, c: o }; };
         var tot = mul(mul(nS, dinv), iS), idx = tot.e + 1, R0 = idx >= 0 && idx < tot.c.length ? tot.c[idx] : q0;
@@ -18393,7 +18393,13 @@ function texCompact(tex) {
         Wsub = C.r1add(Wsub, C.r1(C.p1t(numC.map(toQ)), C.p1t(denW.map(toQ))));
         var kstr = function (e) { return G.m === 1n ? "(" + C.qstr(e) + ")" : "((" + C.qstr(e[0]) + ")+(" + C.qstr(e[1]) + ")*sqrt(" + G.m + "))"; };
         var ps2 = function (P2) { var o = []; for (var i2 = P2.length - 1; i2 >= 0; i2--) { if (K.z(P2[i2])) continue; o.push(kstr(P2[i2]) + (i2 ? "*" + x + (i2 > 1 ? "^" + i2 : "") : "")); } return o.length ? o.join("+") : "0"; };
-        logs.push("(" + C.qstr(C.qdiv(cT, Q(BigInt(2 * kp)))) + (G.m === 1n ? "" : "*sqrt(" + G.m + ")") + ")*log(abs(((" + ps2(pp) + ")+(" + ps2(qq) + ")*" + sq + ")/((" + ps2(pp) + ")-(" + ps2(qq) + ")*" + sq + ")))"); }
+        if (G.m > 0n) logs.push("(" + C.qstr(C.qdiv(cT, Q(BigInt(2 * kp)))) + (G.m === 1n ? "" : "*sqrt(" + G.m + ")") + ")*log(abs(((" + ps2(pp) + ")+(" + ps2(qq) + ")*" + sq + ")/((" + ps2(pp) + ")-(" + ps2(qq) + ")*" + sq + ")))");
+        else {   // √m = i√|m|: residues are imaginary, (c/2k)·ln(f/ιf) = i·T·ln(f/ιf), real part −T·(arg f − arg ιf); f = U + i√|m|·V with U, V real
+          var am = -G.m, rq = function (P2, w) { return P2.map(function (e) { return e[w]; }); }, qs = function (P2) { return pstr(C.p1t(P2), x); };
+          var U = "(" + qs(rq(pp, 0)) + ")+(" + qs(rq(qq, 0)) + ")*" + sq, V = "(" + qs(rq(pp, 1)) + ")+(" + qs(rq(qq, 1)) + ")*" + sq, U2 = "(" + qs(rq(pp, 0)) + ")-(" + qs(rq(qq, 0)) + ")*" + sq, V2 = "(" + qs(rq(pp, 1)) + ")-(" + qs(rq(qq, 1)) + ")*" + sq;
+          var T = C.qdiv(cT, Q(BigInt(2 * kp))), sa = "sqrt(" + am + ")";
+          var zz = function (P2, w) { return !C.p1t(rq(P2, w)).length; }, odd2 = (zz(pp, 0) && zz(qq, 1)) || (zz(pp, 1) && zz(qq, 0));   // then arg ιf = −arg f
+          logs.push("(" + C.qstr(C.qneg(T)) + ")*" + sa + "*" + (odd2 ? "2*atan(" + sa + "*(" + V + ")/(" + U + "))" : "(atan(" + sa + "*(" + V + ")/(" + U + "))-atan(" + sa + "*(" + V2 + ")/(" + U2 + ")))")); } }
       if (!logs.length) return null;
       var Wrem = C.r1sub(Wt, Wsub), hr = hermRed(Wrem, P); if (!hr) return null;
       var Wd = C.p1t(hr.W.d); if (C.p1deg(Wd) > 0) { var q2 = C.p1dm(C.p1t(hr.W.n), Wd); if (C.p1t(q2.r).length) return null; hr.W = { n: q2.q, d: [q1] }; }
@@ -18443,7 +18449,32 @@ function texCompact(tex) {
       var F = Fs + "+(" + C.qstr(c) + ")/" + sqLc + "*log(abs((" + pstr(pl.p, x) + ")+(" + pstr(pl.q, x) + ")*" + sq1 + "))" + (C.p1t(rb.S).length ? "-(" + C.qstr(c) + ")*(" + pstr(rb.S, x) + ")*" + sq : "");
       return { elem: true, F: F, ratPart: ratPart };
     }
-    return { integrate: integrate, parse: parse, reduce: reduce, pell: pell };
+    // several radicands: split f = Σ fⱼ by radicand. The group (ℤ/2)ʳ acting by √Pⱼ ↦ ±√Pⱼ maps an elementary antiderivative to one, so averaging
+    // with each character shows ∫f is elementary iff every component is (the √Pⱼ independent: no Pᵢ/Pⱼ a square of a rational function)
+    function integrateSplit(str, x) {
+      var M = typeof math !== "undefined" ? math : require("mathjs"), root; try { root = M.parse(str); } catch (e) { return null; }
+      var terms = [], walk = function (n, sg) { while (n.type === "ParenthesisNode") n = n.content;
+        if (n.type === "OperatorNode" && (n.fn === "add" || n.fn === "subtract") && n.args.length === 2) { walk(n.args[0], sg); walk(n.args[1], n.fn === "subtract" ? -sg : sg); return; }
+        if (n.type === "OperatorNode" && n.fn === "unaryMinus") { walk(n.args[0], -sg); return; } terms.push({ n: n, sg: sg }); };
+      walk(root, 1);
+      var groups = {}, order = [];
+      for (var i = 0; i < terms.length; i++) { var rads = {}, bad = false;
+        terms[i].n.traverse(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "sqrt" && q.args.length === 1) { var pz = parse("sqrt(" + q.args[0].toString() + ")", x); if (!pz) { bad = true; return; } rads[C.p1t(pz.P).map(C.qstr).join(",")] = pz.P; } });
+        if (bad) return null; var ks = Object.keys(rads); if (ks.length > 1) return null; var key = ks.length ? ks[0] : "";
+        if (!groups[key]) { groups[key] = { P: ks.length ? rads[key] : null, parts: [] }; order.push(key); } groups[key].parts.push((terms[i].sg < 0 ? "-" : "+") + "(" + terms[i].n.toString() + ")"); }
+      var rk = order.filter(function (k) { return k; }); if (rk.length < 2) return null;
+      // independence of the radicands: no ratio a square times a constant
+      for (var a = 0; a < rk.length; a++) for (var b = a + 1; b < rk.length; b++) { var Pa = groups[rk[a]].P, Pb = groups[rk[b]].P, pr = C.p1mul(Pa, Pb), g = C.p1gcd(pr, pdt(pr));
+        var sqf = C.p1dm(pr, g).q; if (C.p1deg(C.p1t(sqf)) === 0) return null; }
+      var Fs = [], rats = [], whyN = null;
+      for (var j = 0; j < order.length; j++) { var G = groups[order[j]], gs = G.parts.join("");
+        if (!G.P) { rats.push(gs); continue; }
+        var r = integrate(gs, x); if (!r) { if (C.p1deg(C.p1t(G.P)) <= 2) { rats.push(gs); continue; } return null; } if (r.ratPart) rats.push(r.ratPart);
+        if (!r.elem) { whyN = r.why; continue; } Fs.push(r.F); }
+      if (whyN) return { elem: false, why: whyN + " — and ∫f splits by radicand (averaging over the sign changes √Pⱼ ↦ ±√Pⱼ), so the whole integral is not elementary either", ratPart: null };
+      return { elem: true, F: Fs.join("+") || "0", ratPart: rats.length ? rats.join("+") : null };
+    }
+    return { integrate: integrate, integrateSplit: integrateSplit, parse: parse, reduce: reduce, pell: pell };
   })();
   try { math.import({ rsl: function (id, xv) { return SMTW.rsEval(id, xv); } }, { override: true }); } catch (eRsl) { }
 
@@ -43143,7 +43174,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
             try { var pR = SMRI.parseF(body, mI[2]); if (pR) rz = SMRI.integrate(pR.kind, pR.u, pR.f); } catch (eRz) { rz = null; }
             // several monomials (one exponential below logarithms): Risch's algorithm over the tower
             // √(polynomial of degree ≥ 3): the hyperelliptic (Risch–Trager) case
-            if (!rz && !pR && /sqrt\(|\^\s*\(?\s*-?\s*\d+\s*\/\s*2/.test(body)) { try { var heR = SMHE.integrate(body, mI[2]);
+            if (!rz && !pR && /sqrt\(|\^\s*\(?\s*-?\s*\d+\s*\/\s*2/.test(body)) { try { var heR = SMHE.integrate(body, mI[2]) || SMHE.integrateSplit(body, mI[2]);
                 if (heR) rz = heR.elem ? { elem: true, tower: { F: heR.F, rests: heR.ratPart ? [heR.ratPart] : [], cert: false }, alg: true } : { elem: false, why: heR.why, tower: true, alg: true }; } catch (eHe) { rz = null; } }
             if (!rz) { try { var twR = SMTW.integrateStr(body, mI[2], !!pR); if (twR) rz = twR.elem ? { elem: true, tower: twR } : { elem: false, why: twR.why, tower: true }; } catch (eTw) { rz = null; } }
             if (rz && rz.elem) {
@@ -56697,6 +56728,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["A_{3}\\left(x\\right)=\\int\\frac{x^{4}-1}{x^{2}\\sqrt{x^{4}+1}}dx","\\frac{\\sqrt{x^{4} + 1}}{x}"],
 ["A_{4}\\left(x\\right)=\\int\\frac{1}{x\\sqrt{x^{3}+1}}dx","\\sqrt{x^{3} + 1}"],
 ["A_{5}\\left(x\\right)=\\int\\frac{1}{x\\sqrt{x^{4}+3}}dx","\\sqrt{3}"],
+["A_{6}\\left(x\\right)=\\int\\frac{1}{x\\sqrt{x^{3}-1}}dx","\\arctan"],
+["A_{7}\\left(x\\right)=\\int\\left(\\frac{1}{x\\sqrt{x^{4}+1}}+\\frac{1}{x\\sqrt{x^{3}+1}}\\right)dx","\\sqrt{x^{3} + 1}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
 ["\\Lambda\\left(t\\right)=\\int_{0}^{\\infty}\\frac{x^{t-1}}{1+x}dx","\\sin\\left(\\pi t\\right)"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
