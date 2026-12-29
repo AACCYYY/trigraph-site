@@ -16,7 +16,7 @@
 "%ld%% health (%ld cycles)" = "pil sağlığı %%%ld (%ld döngü)";
 "1 session today · %ld min focused" = "Bugün 1 oturum · %ld dk. odak";
 "A large card below the notch, one point per line, until you click Got it. Pauses while the screen is asleep or locked. \"Only while I'm working\" counts just the minutes you're actively using the Mac, so it never shows while you're away or idle." = "Çentiğin altında, her satırda bir madde olan büyük bir kart; Tamam’a tıklayana kadar kalır. Ekran uyurken ya da kilitliyken durur. “Yalnızca çalışırken” seçiliyse sadece Mac’i gerçekten kullandığın dakikalar sayılır, yani başında değilken çıkmaz.";
-"A4 or 440" = "A4 ya da 440";
+"A4 or 440" = "A4, 440";
 "About" = "Hakkında";
 "Add" = "Ekle";
 "Add Apps…" = "Uygulama Ekle…";
