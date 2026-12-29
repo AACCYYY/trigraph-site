@@ -126,7 +126,7 @@ final class StartProjects: ObservableObject {
     }
 
     func addProject() -> UUID {
-        let project = StartProject(name: "Project \(projects.count + 1)")
+        let project = StartProject(name: L("Project %ld", projects.count + 1))
         projects.append(project)
         return project.id
     }
@@ -256,7 +256,7 @@ struct StartSettingsView: View {
                             Text("None yet").tag(UUID?.none)
                         }
                         ForEach(store.projects) { project in
-                            Text(project.name.isEmpty ? "Untitled" : project.name).tag(UUID?.some(project.id))
+                            Text(project.name.isEmpty ? L("Untitled") : project.name).tag(UUID?.some(project.id))
                         }
                     }
                     Button {
@@ -286,11 +286,11 @@ struct StartSettingsView: View {
                             Text("Press keys… (Esc cancels, ⌫ clears)")
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text(project.hotkey?.display ?? "None")
+                            Text(project.hotkey?.display ?? L("None"))
                                 .monospaced()
                                 .foregroundStyle(hotkeys.failed.contains(id) ? Color.red : Color.primary)
                         }
-                        Button(recording ? "Cancel" : "Record") {
+                        Button(recording ? L("Cancel") : L("Record")) {
                             recording ? stopRecording() : startRecording(id)
                         }
                         .controlSize(.small)
@@ -387,7 +387,7 @@ struct StartSettingsView: View {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Add"
+        panel.prompt = L("Add")
         guard panel.runModal() == .OK,
               let index = store.projects.firstIndex(where: { $0.id == id }) else { return }
         for url in panel.urls where !store.projects[index].apps.contains(url.path) {

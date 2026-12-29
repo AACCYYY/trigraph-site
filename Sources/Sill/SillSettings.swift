@@ -38,11 +38,7 @@ final class SillSettings: ObservableObject {
     }
 
     static let reminderIntervals = [5, 10, 15, 20, 30, 45, 60]
-    static let defaultReminderText = """
-        Drink some water.
-        Sit up straight.
-        One thing at a time.
-        """
+    static let defaultReminderText = [L("Drink some water."), L("Sit up straight."), L("One thing at a time.")].joined(separator: "\n")
 
     /// The non-empty lines of the reminder text.
     var reminderPoints: [String] {
@@ -86,9 +82,9 @@ final class SillSettings: ObservableObject {
         case builtIn = 0, primary = 1, pointer = 2
         var label: String {
             switch self {
-            case .builtIn: return "Built-in display (with the notch)"
-            case .primary: return "Main display (with the menu bar)"
-            case .pointer: return "Whichever display the pointer is on"
+            case .builtIn: return L("Built-in display (with the notch)")
+            case .primary: return L("Main display (with the menu bar)")
+            case .pointer: return L("Whichever display the pointer is on")
             }
         }
     }

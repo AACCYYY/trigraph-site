@@ -12,6 +12,9 @@ struct SettingsView: View {
     @State private var openAtLogin = LoginItem.isEnabled
     @State private var loginNeedsApproval = LoginItem.needsApproval
     @State private var loginError: String?
+    @State private var language = Language.chosen
+    /// What Sill is showing now.
+    @State private var startLanguage = Language.chosen
 
     var body: some View {
         TabView {
@@ -42,7 +45,7 @@ struct SettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let loginError {
-                        Text("Couldn't change it: \(loginError)")
+                        Text(L("Couldn't change it: %@", loginError))
                             .font(.caption)
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
@@ -73,6 +76,17 @@ struct SettingsView: View {
                 } footer: {
                     Text("On a display without a notch, the island sits at the top centre. Keep awake stops the screen from sleeping (also in the menu-bar menu, where a coffee cup shows while it's on); it switches itself off when Sill quits.")
                 }
+                Section {
+                    Picker("Language", selection: $language) {
+                        ForEach(Language.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    .onChange(of: language) { Language.chosen = $0 }
+                    if language != startLanguage {
+                        LabeledContent("Changes when Sill reopens") {
+                            Button("Reopen Now") { Language.reopenSill() }
+                        }
+                    }
+                }
                 SupportSection()
             }
             .formStyle(.grouped)
@@ -95,7 +109,7 @@ struct SettingsView: View {
                     Toggle("Show my reminder", isOn: $settings.reminderEnabled)
                     Picker("Every", selection: $settings.reminderInterval) {
                         ForEach(SillSettings.reminderIntervals, id: \.self) { minutes in
-                            Text("\(minutes) minutes").tag(minutes)
+                            Text(L("%ld minutes", minutes)).tag(minutes)
                         }
                     }
                     .disabled(!settings.reminderEnabled)
@@ -130,7 +144,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     ForEach(SillSettings.allPages, id: \.self) { page in
-                        Toggle(SillSettings.pageNames[page], isOn: pageBinding(page))
+                        Toggle(L(SillSettings.pageNames[page]), isOn: pageBinding(page))
                             // Never let the last visible page be switched off.
                             .disabled(settings.visiblePages == [page])
                     }
@@ -142,7 +156,7 @@ struct SettingsView: View {
                 Section {
                     Picker("Size", selection: presetBinding) {
                         ForEach(SillSettings.panelSizes.indices, id: \.self) { index in
-                            Text(SillSettings.panelSizes[index].name).tag(index)
+                            Text(L(SillSettings.panelSizes[index].name)).tag(index)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -167,7 +181,7 @@ struct SettingsView: View {
                     Toggle("Glow", isOn: $settings.glowEnabled)
                     Picker("Glow colour", selection: $settings.glowColor) {
                         ForEach(SillSettings.glowColors.indices, id: \.self) { index in
-                            Text(SillSettings.glowColors[index].name).tag(index)
+                            Text(L(SillSettings.glowColors[index].name)).tag(index)
                         }
                     }
                     .disabled(!settings.glowEnabled)

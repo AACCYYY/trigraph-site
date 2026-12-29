@@ -22,16 +22,16 @@ enum FileConverter {
 
         var title: String {
             switch self {
-            case .toJPEG: return "To JPEG"
-            case .toPNG: return "To PNG"
-            case .toHEIC: return "To HEIC (smaller)"
-            case .toPDF: return "To PDF"
-            case .shrinkImage: return "Shrink (max 1600 px)"
-            case .pdfToPNG: return "First Page to PNG"
-            case .toM4A: return "To M4A"
-            case .toMP4: return "To MP4"
-            case .shrinkVideo: return "Shrink to 720p MP4"
-            case .extractAudio: return "Extract Audio (M4A)"
+            case .toJPEG: return L("To JPEG")
+            case .toPNG: return L("To PNG")
+            case .toHEIC: return L("To HEIC (smaller)")
+            case .toPDF: return L("To PDF")
+            case .shrinkImage: return L("Shrink (max 1600 px)")
+            case .pdfToPNG: return L("First Page to PNG")
+            case .toM4A: return L("To M4A")
+            case .toMP4: return L("To MP4")
+            case .shrinkVideo: return L("Shrink to 720p MP4")
+            case .extractAudio: return L("Extract Audio (M4A)")
             }
         }
 
@@ -48,8 +48,8 @@ enum FileConverter {
         case unreadable, cannotWrite, exportFailed(String)
         var errorDescription: String? {
             switch self {
-            case .unreadable: return "Couldn't read the file."
-            case .cannotWrite: return "Couldn't save the result."
+            case .unreadable: return L("Couldn't read the file.")
+            case .cannotWrite: return L("Couldn't save the result.")
             case .exportFailed(let reason): return reason
             }
         }
@@ -112,7 +112,7 @@ enum FileConverter {
                         ext == "png" ? (.png, "png") :
                         ["heic", "heif"].contains(ext) ? (.heic, "heic") : (.jpeg, "jpg")
                     finish(.success(try convertImage(url, to: type, ext: outExt,
-                                                     maxPixel: 1600, suffix: " (small)")))
+                                                     maxPixel: 1600, suffix: L(" (small)"))))
                 case .toPDF:
                     finish(.success(try imagesToPDF([url], name: url.deletingPathExtension().lastPathComponent,
                                                     folder: url.deletingLastPathComponent())))
@@ -120,13 +120,13 @@ enum FileConverter {
                     finish(.success(try pdfFirstPageToPNG(url)))
                 case .toM4A, .extractAudio:
                     export(url, preset: AVAssetExportPresetAppleM4A, type: .m4a, ext: "m4a",
-                           suffix: conversion == .extractAudio ? " (audio)" : "", completion: finish)
+                           suffix: conversion == .extractAudio ? L(" (audio)") : "", completion: finish)
                 case .toMP4:
                     export(url, preset: AVAssetExportPresetHighestQuality, type: .mp4, ext: "mp4",
                            suffix: "", completion: finish)
                 case .shrinkVideo:
                     export(url, preset: AVAssetExportPreset1280x720, type: .mp4, ext: "mp4",
-                           suffix: " (720p)", completion: finish)
+                           suffix: L(" (720p)"), completion: finish)
                 }
             } catch {
                 finish(.failure(error))
@@ -138,7 +138,7 @@ enum FileConverter {
     static func combineImagesToPDF(_ urls: [URL], completion: @escaping (Result<URL, Error>) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result {
-                try imagesToPDF(urls, name: "Combined", folder: urls[0].deletingLastPathComponent())
+                try imagesToPDF(urls, name: L("Combined"), folder: urls[0].deletingLastPathComponent())
             }
             DispatchQueue.main.async { completion(result) }
         }
@@ -205,7 +205,7 @@ enum FileConverter {
         page.draw(with: .mediaBox, to: context)
         guard let image = context.makeImage() else { throw ConversionError.cannotWrite }
 
-        let output = try outputURL(for: url, ext: "png", suffix: " (page 1)")
+        let output = try outputURL(for: url, ext: "png", suffix: L(" (page 1)"))
         guard let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.png.identifier as CFString, 1, nil)
         else { throw ConversionError.cannotWrite }
         CGImageDestinationAddImage(destination, image, nil)
@@ -219,7 +219,7 @@ enum FileConverter {
                                completion: @escaping (Result<URL, Error>) -> Void) {
         let asset = AVURLAsset(url: url)
         guard let session = AVAssetExportSession(asset: asset, presetName: preset) else {
-            completion(.failure(ConversionError.exportFailed("This file can't be converted that way.")))
+            completion(.failure(ConversionError.exportFailed(L("This file can't be converted that way."))))
             return
         }
         let output: URL
@@ -239,7 +239,7 @@ enum FileConverter {
             default:
                 try? FileManager.default.removeItem(at: output)
                 completion(.failure(ConversionError.exportFailed(
-                    session.error?.localizedDescription ?? "The conversion didn't finish.")))
+                    session.error?.localizedDescription ?? L("The conversion didn't finish."))))
             }
         }
     }

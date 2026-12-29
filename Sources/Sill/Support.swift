@@ -4,9 +4,12 @@ import SwiftUI
 /// Sill is pay what you want: nothing is locked, there are no keys and no
 /// trial. This is only the link to the shop and the first-launch welcome.
 enum Support {
+    private static let site = "https://getsill.pages.dev/" + (Language.isTurkish ? "tr/" : "")
+    /// The website decides where ideas go, so that can change without an update.
+    static let suggestURL = URL(string: "https://getsill.pages.dev/suggest")!
     static let shopURL = URL(string: "https://getsill.pages.dev/buy")!
-    static let helpURL = URL(string: "https://getsill.pages.dev/help")!
-    static let privacyURL = URL(string: "https://getsill.pages.dev/privacy")!
+    static let helpURL = URL(string: site + "help")!
+    static let privacyURL = URL(string: site + "privacy")!
     static func openShop() { NSWorkspace.shared.open(shopURL) }
 
     /// False until the welcome window has been shown once.
@@ -23,10 +26,10 @@ struct SupportSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("Made by", value: "Ada Yasar")
+            LabeledContent("Made by", value: Language.isTurkish ? "Ada Yaşar" : "Ada Yasar")
             LabeledContent("Version", value: UpdateChecker.installedVersion)
             if let newer = updates.available {
-                LabeledContent("Sill \(newer) is out") {
+                LabeledContent(L("Sill %@ is out", newer)) {
                     Button("Get the Update…") { NSWorkspace.shared.open(UpdateChecker.updateURL) }
                 }
             }
@@ -34,10 +37,13 @@ struct SupportSection: View {
             LabeledContent("Something not working?") {
                 Button("Help and Contact…") { NSWorkspace.shared.open(Support.helpURL) }
             }
+            LabeledContent("Have an idea for Sill?") {
+                Button("Suggest a Feature…") { NSWorkspace.shared.open(Support.suggestURL) }
+            }
         } header: {
             Text("About")
         } footer: {
-            Text("Once a day, Sill reads the newest version number from its website. Nothing about you is sent. [Privacy](\(Support.privacyURL.absoluteString))")
+            Text(LocalizedStringKey(L("Once a day, Sill reads the newest version number from its website. Nothing about you is sent. [Privacy](%@)", Support.privacyURL.absoluteString)))
         }
         Section {
             Button("Pay What You Want…") { Support.openShop() }
@@ -68,7 +74,7 @@ struct WelcomeView: View {
                 row("tray.and.arrow.down", "Drop a file on the notch to keep it there for later.")
                 row("gearshape", "Settings and Quit are in the capsule icon in your menu bar.")
             }
-            Text("macOS will now ask for a few permissions, such as Calendar and Reminders. Each one is optional, and Sill doesn't upload your calendar, files or clipboard. [Privacy](\(Support.privacyURL.absoluteString))")
+            Text(LocalizedStringKey(L("macOS will now ask for a few permissions, such as Calendar and Reminders. Each one is optional, and Sill doesn't upload your calendar, files or clipboard. [Privacy](%@)", Support.privacyURL.absoluteString)))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -84,7 +90,7 @@ struct WelcomeView: View {
     private func row(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol).frame(width: 20).foregroundStyle(.tint)
-            Text(text).fixedSize(horizontal: false, vertical: true)
+            Text(L(text)).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

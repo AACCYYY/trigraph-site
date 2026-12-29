@@ -13,6 +13,7 @@ jobs:
       - name: Build
         run: |
           swift --version
+          python3 tools/check-words.py
           chmod +x make-app.sh make-dmg.sh
           swift build -c release 2>&1 | grep -E "error|warning: (unused|var|imm)|Compiling|Build" | tail -40
           ./make-dmg.sh || { tail -60 /tmp/sill-universal-build.log; exit 1; }
@@ -28,6 +29,11 @@ jobs:
           kill $P 2>/dev/null && echo TIMEOUT >> shots/selftest.log
           cat shots/selftest.log
           grep -q "ALL PASSED" shots/selftest.log
+          # Every page once more, in Turkish.
+          cp -R Resources/tr.lproj Resources/en.lproj .build-test/debug/
+          SILL_PAGES=1 "$B" -AppleLanguages '(tr)' > shots/turkish.log 2>&1 & P=$!
+          for i in $(seq 90); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          kill $P 2>/dev/null; cat shots/turkish.log; grep -q "TURKISH OK" shots/turkish.log
       - name: Check the files
         run: |
           vtool -show-build Sill.app/Contents/MacOS/Sill
@@ -35,7 +41,7 @@ jobs:
           lipo -archs Sill.app/Contents/MacOS/Sill
           plutil -lint Sill.app/Contents/Info.plist
           codesign --verify --strict --verbose=2 Sill.app
-          hdiutil verify Sill-1.3.1.dmg
+          hdiutil verify Sill-1.4.dmg
           ! strings Sill.app/Contents/MacOS/Sill | grep -iE "open-meteo|nordvpn|really hurt|managebac"
       - name: Run it
         run: |
@@ -47,6 +53,7 @@ jobs:
             kill $P; wait $P 2>/dev/null || true; tail -6 "shots/$1.log"; }
           defaults delete dev.pages.getsill 2>/dev/null || true
           run welcome 8
+          ./Sill.app/Contents/MacOS/Sill -AppleLanguages '(tr)' & P=$!; sleep 6; screencapture -x shots/tr-welcome.png; kill $P; wait $P 2>/dev/null || true
           defaults write dev.pages.getsill sillWelcomed -bool true
           run normal 20
       - name: Photograph Settings (test copies only, after the disk image is made)
@@ -68,9 +75,10 @@ jobs:
           PY
           shot() { swift build -c release 2>&1 | tail -3; cp "$(swift build -c release --show-bin-path)/Sill" Sill.app/Contents/MacOS/Sill
             codesign --force --sign - Sill.app
-            SILL_SHOT=1 ./Sill.app/Contents/MacOS/Sill & P=$!; sleep 9; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill $P; }
+            SILL_SHOT=1 ./Sill.app/Contents/MacOS/Sill $ARGS & P=$!; sleep 9; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill $P; }
           ./make-app.sh | tail -2
           shot settings-general
+          ARGS="-AppleLanguages (tr)"; set -f; shot tr-settings
           python3 - <<'PY'
           p='Sources/Sill/SettingsView.swift'; s=open(p).read()
           t='            StartSettingsView()\n                .tabItem { Label("Start", systemImage: "play.circle") }\n'; assert t in s
@@ -86,7 +94,7 @@ jobs:
           s=s.replace('        TabView {\n','        TabView {\n'+t,1)
           open(p,'w').write(s)
           PY
-          shot settings-island
+          shot tr-island
           python3 - <<'PY'
           p='Sources/Sill/SettingsView.swift'; s=open(p).read()
           assert s.count('                SupportSection()\n')==1
@@ -98,19 +106,20 @@ jobs:
           s=s[:g]+s[j:]
           s=s.replace('        TabView {\n','        TabView {\n'+t,1); open(p,'w').write(s)
           p='Sources/Sill/UpdateChecker.swift'; s=open(p).read()
-          s=s.replace('private(set) var available: String?','private(set) var available: String? = "1.4"').replace('        checkIfDue()\n    }\n\n    private func checkIfDue','    }\n\n    private func checkIfDue'); open(p,'w').write(s)
+          s=s.replace('private(set) var available: String?','private(set) var available: String? = "1.5"').replace('        checkIfDue()\n    }\n\n    private func checkIfDue','    }\n\n    private func checkIfDue'); open(p,'w').write(s)
           PY
-          shot settings-about
+          shot tr-about
+          ARGS=""; shot settings-about
           cd "$GITHUB_WORKSPACE/shots"
-          for n in pill-edge pill-scaled side-cursor corner-cursor free-resized; do
+          for n in tr-0 tr-1 tr-2 tr-3 tr-4 tr-big tr-hud tr-settings tr-island tr-about tr-welcome settings-about; do
             sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
             echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
             base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $n /"; echo
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Sill-1.3.1
-          path: Sill-1.3.1.dmg
+          name: Sill-1.4
+          path: Sill-1.4.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:

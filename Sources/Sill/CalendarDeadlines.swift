@@ -213,7 +213,7 @@ final class CalendarDeadlines: ObservableObject {
                 // once after a restart is a minor, acceptable redundancy
                 // rather than a real problem.
                 Deadline(id: event.eventIdentifier ?? UUID().uuidString,
-                        title: event.title ?? "Untitled",
+                        title: event.title ?? L("Untitled"),
                         dueDate: event.startDate,
                         isReminder: false,
                         endDate: event.endDate,
@@ -238,7 +238,7 @@ final class CalendarDeadlines: ObservableObject {
                     guard let components = reminder.dueDateComponents,
                           let due = Calendar.current.date(from: components) else { return nil }
                     return Deadline(id: reminder.calendarItemIdentifier,
-                                    title: reminder.title ?? "Untitled",
+                                    title: reminder.title ?? L("Untitled"),
                                     dueDate: due,
                                     isReminder: true)
                 }

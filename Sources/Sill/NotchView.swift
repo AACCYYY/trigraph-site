@@ -449,7 +449,7 @@ struct NotchView: View {
                     .foregroundStyle(.white.opacity(0.6))
             }
             .buttonStyle(PressScaleButtonStyle())
-            .accessibilityLabel(files.count == 1 ? "Clear" : "Clear all \(files.count) files")
+            .accessibilityLabel(files.count == 1 ? L("Clear") : L("Clear all %ld files", files.count))
             .position(x: shelf.clearX(width: width), y: middle)
         }
         .frame(width: width, height: compactSize.height)
@@ -470,7 +470,7 @@ struct NotchView: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 Button("AirDrop…") { airDrop([url]) }
                 if files.count > 1 {
-                    Button("AirDrop All \(files.count) Files…") { airDrop(files) }
+                    Button(L("AirDrop All %ld Files…", files.count)) { airDrop(files) }
                 }
                 if FileConverter.kind(of: url) == .audio {
                     Button("Analyse (Loudness, BPM, Key)…") { analyseStaged(url) }
@@ -485,7 +485,7 @@ struct NotchView: View {
                 }
                 let images = files.filter { FileConverter.kind(of: $0) == .image }
                 if images.count > 1 {
-                    Button("Combine \(images.count) Images into PDF") { combineStagedImages(images) }
+                    Button(L("Combine %ld Images into PDF", images.count)) { combineStagedImages(images) }
                 }
                 Divider()
                 Button("Remove from Shelf") { removeStaged(url) }
@@ -705,7 +705,7 @@ struct NotchView: View {
                         .font(.system(size: 10, weight: .semibold, design: .default))
                         .foregroundStyle(.white)
                         .lineLimit(1)
-                    Text("Look far · \(secondsLeft)s")
+                    Text(L("Look far · %lds", secondsLeft))
                         .font(.system(size: 8, weight: .medium, design: .default))
                         .monospacedDigit()
                         .foregroundStyle(.white.opacity(0.55))
@@ -880,14 +880,14 @@ struct NotchView: View {
     private var systemStatusLine: String? {
         var parts: [String] = []
         if let cpu = viewModel.systemMonitor.cpuUsagePercent {
-            parts.append("\(cpu)% CPU")
+            parts.append(L("%ld%% CPU", cpu))
         }
         if let mem = viewModel.systemMonitor.memoryUsagePercent {
-            parts.append("\(mem)% RAM")
+            parts.append(L("%ld%% RAM", mem))
         }
         if let health = viewModel.battery.maxCapacityPercent,
            let cycles = viewModel.battery.cycleCount {
-            parts.append("\(health)% health (\(cycles) cycles)")
+            parts.append(L("%ld%% health (%ld cycles)", health, cycles))
         }
         guard !parts.isEmpty else { return nil }
         return parts.joined(separator: " · ")
@@ -912,11 +912,11 @@ struct NotchView: View {
         time.timeStyle = .short
         var parts: [String] = []
         if let now = calendar.currentEvent {
-            let until = now.endDate.map { " until \(time.string(from: $0))" } ?? ""
-            parts.append("Now: \(now.title)\(until)")
+            let until = now.endDate.map { L(" until %@", time.string(from: $0)) } ?? ""
+            parts.append(L("Now: %@%@", now.title, until))
         }
         if let next = calendar.nextEvent {
-            parts.append("Next: \(next.title) \(time.string(from: next.dueDate))")
+            parts.append(L("Next: %@ %@", next.title, time.string(from: next.dueDate)))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -930,7 +930,7 @@ struct NotchView: View {
     private func relativeDue(_ date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
-        return "Due " + formatter.localizedString(for: date, relativeTo: Date())
+        return L("Due %@", formatter.localizedString(for: date, relativeTo: Date()))
     }
 
     /// Opens Spotify itself with a search for whatever's been typed, via the
@@ -1165,12 +1165,12 @@ struct NotchView: View {
                 .shadow(color: .black.opacity(0.5), radius: 5, y: 3)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(viewModel.media.nowPlaying?.title ?? "Nothing playing")
+                Text(viewModel.media.nowPlaying?.title ?? L("Nothing playing"))
                     .font(.system(size: 12 + bigger, weight: .semibold, design: .default))
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
-                Text(viewModel.media.nowPlaying?.artist ?? "Spotify or Music")
+                Text(viewModel.media.nowPlaying?.artist ?? L("Spotify or Music"))
                     .font(.system(size: 10 + bigger * 0.6, weight: .medium, design: .default))
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(1)
@@ -1234,7 +1234,7 @@ struct NotchView: View {
                         .frame(width: 40 + grow, height: 40 + grow)
 
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(viewModel.battery.percentage.map { "\($0)%" } ?? "—")
+                        Text(viewModel.battery.percentage.map { L("%ld%%", $0) } ?? "—")
                             .font(.system(size: 18 + grow * 0.25, weight: .semibold, design: .default))
                             .foregroundStyle(batteryStatusColor(percentage: viewModel.battery.percentage))
                         if viewModel.battery.isCharging {
@@ -1396,7 +1396,7 @@ struct NotchView: View {
                             .foregroundStyle(.white)
                             .monospacedDigit()
                             .lineLimit(1)
-                        Text(viewModel.pomodoro.phase.label)
+                        Text(L(viewModel.pomodoro.phase.label))
                             .font(.system(size: 9, weight: .medium, design: .default))
                             .foregroundStyle(.white.opacity(0.5))
                             .lineLimit(1)
@@ -1440,10 +1440,9 @@ struct NotchView: View {
         let sessions = viewModel.pomodoro.focusSessionsToday
         let minutes = viewModel.pomodoro.focusMinutesToday
         if sessions == 0 {
-            return "No focus sessions completed today"
+            return L("No focus sessions completed today")
         }
-        let sessionWord = sessions == 1 ? "session" : "sessions"
-        return "\(sessions) \(sessionWord) today · \(minutes) min focused"
+        return sessions == 1 ? L("1 session today · %ld min focused", minutes) : L("%ld sessions today · %ld min focused", sessions, minutes)
     }
 
     /// 5-week GitHub-contribution-graph-style heatmap of `focusHistory` —
@@ -1637,7 +1636,7 @@ struct NotchView: View {
                         .font(.system(size: 17 + (pad - 32) * 0.35, weight: .semibold, design: .default))
                         .monospacedDigit()
                         .foregroundStyle(.white)
-                    Text(tempo.tapCount >= 2 ? "BPM · \(tempo.tapCount) taps" : "BPM · tap 4+ times")
+                    Text(tempo.tapCount >= 2 ? L("BPM · %ld taps", tempo.tapCount) : L("BPM · tap 4+ times"))
                         .font(.system(size: 8, weight: .medium))
                         .foregroundStyle(.white.opacity(0.45))
                 }
@@ -1669,7 +1668,7 @@ struct NotchView: View {
                     .padding(.vertical, 1)
                     .background(Capsule().fill(.white.opacity(0.08)))
                     .frame(width: 62)
-                Text(PitchMath.convert(pitchQuery) ?? (pitchQuery.isEmpty ? "note ↔ Hz" : "?"))
+                Text(PitchMath.convert(pitchQuery) ?? (pitchQuery.isEmpty ? L("note ↔ Hz") : "?"))
                     .font(.system(size: 8, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.6))
@@ -1680,14 +1679,14 @@ struct NotchView: View {
                     Image(systemName: "pianokeys")
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(.pink.opacity(0.75))
-                    Text(viewModel.midi.lastChord ?? (viewModel.midi.sourceCount == 0 ? "no MIDI" : "—"))
+                    Text(viewModel.midi.lastChord ?? (viewModel.midi.sourceCount == 0 ? L("no MIDI") : "—"))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)
                 }
                 .help(viewModel.midi.sourceCount == 0
-                      ? "No MIDI keyboard found — plug one in to see chord names"
-                      : "Last chord played on your MIDI keyboard")
+                      ? L("No MIDI keyboard found — plug one in to see chord names")
+                      : L("Last chord played on your MIDI keyboard"))
             }
             .frame(height: 14)
         }
@@ -1746,7 +1745,7 @@ struct NotchView: View {
                         .frame(width: 22, height: 13)
                         .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
                 }
-                Text(item.imageSize.map { "Image \(Int($0.width))×\(Int($0.height))" } ?? "Image")
+                Text(item.imageSize.map { L("Image %@", "\(Int($0.width))×\(Int($0.height))") } ?? L("Image"))
                     .font(.system(size: 11, weight: .semibold, design: .default))
                     .foregroundStyle(.white.opacity(0.95))
                     .lineLimit(1)
@@ -1817,7 +1816,7 @@ struct NotchView: View {
                                 viewModel.clipboardHistory.copyBack(item)
                                 showConfirmation(icon: "doc.on.clipboard", label: "Copied")
                             }
-                            Button(item.pinned ? "Unpin" : "Pin") {
+                            Button(item.pinned ? L("Unpin") : L("Pin")) {
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                                     viewModel.clipboardHistory.togglePin(item)
                                 }
@@ -2211,7 +2210,7 @@ private struct BatteryPill: View {
                         .font(.system(size: 7, weight: .bold))
                         .foregroundStyle(Color.green)
                 }
-                Text("\(percentage)%")
+                Text(L("%ld%%", percentage))
                     .font(.system(size: 9, weight: .semibold, design: .default))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.7))
@@ -2325,7 +2324,7 @@ private struct ConfirmationHUDBody: View {
             // The hardware notch is opaque; nothing may be drawn here.
             Spacer(minLength: notchWidth)
 
-            Text(event.label)
+            Text(L(event.label))
                 .font(.system(size: 10, weight: .semibold, design: .default))
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -2362,7 +2361,7 @@ private struct ClipboardAllMenu: View {
             Divider()
             Button("Clear All Unpinned") { history.clearUnpinned() }
         } label: {
-            Text("All (\(history.items.count))")
+            Text(L("All (%ld)", history.items.count))
                 .font(.system(size: 9, weight: .medium, design: .default))
                 .foregroundStyle(.white.opacity(0.6))
         }
@@ -2376,7 +2375,7 @@ private struct ClipboardAllMenu: View {
             let oneLine = text.replacingOccurrences(of: "\n", with: " ")
             return oneLine.count > 60 ? String(oneLine.prefix(60)) + "…" : oneLine
         }
-        if let size = item.imageSize { return "Image \(Int(size.width))×\(Int(size.height))" }
-        return "Image"
+        if let size = item.imageSize { return L("Image %@", "\(Int(size.width))×\(Int(size.height))") }
+        return L("Image")
     }
 }

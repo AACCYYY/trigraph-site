@@ -66,6 +66,16 @@ final class SelfTest {
     func run() {
         let s = SillSettings.shared
         ui { c.returnToNotch() }; pause(1)
+        if ProcessInfo.processInfo.environment["SILL_PAGES"] != nil {
+            ui { vm.testFill(); s.setPanelSize(CGSize(width: 296, height: 150)) }
+            for t in ["Buy oat milk", "IA draft, paragraph three"] { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string); pause(1.3) }
+            for page in 0..<5 { open(page); shot("tr-\(page)") }
+            ui { s.setPanelSize(CGSize(width: 560, height: 360)) }; open(1); shot("tr-big")
+            ui { s.setPanelSize(CGSize(width: 296, height: 150)) }; close()
+            ui { vm.confirmationHUD = .init(icon: "tray", label: "Saved") }; pause(0.8); shot("tr-hud")
+            print(L("Clipboard") == "Pano" && Language.isTurkish ? "TURKISH OK" : "NOT TURKISH: \(L("Clipboard")) \(Bundle.main.preferredLocalizations)")
+            print("menu:", ui { menu?.items.map(\.title).joined(separator: " | ") ?? "" }); fflush(stdout); exit(0)
+        }
         clickTest("docked"); clickTest("docked2")
         dragMouse(NSPoint(x: rect.midX + 10, y: rect.midY), NSPoint(x: 400, y: 620))
         clickTest("free"); clickTest("free2")

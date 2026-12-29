@@ -32,8 +32,8 @@ enum AudioAnalyzer {
         case unreadable, tooShort
         var errorDescription: String? {
             switch self {
-            case .unreadable: return "Couldn't read this audio file."
-            case .tooShort: return "The file is too short to measure."
+            case .unreadable: return L("Couldn't read this audio file.")
+            case .tooShort: return L("The file is too short to measure.")
             }
         }
     }
@@ -318,10 +318,10 @@ enum AudioAnalyzer {
         let root = best.root
         if best.minor {
             let relativeRoot = (root + 3) % 12
-            return ("\(minorNames[root]) minor", "\(majorNames[relativeRoot]) major", "\(camelotNumber(major: relativeRoot))A")
+            return (L("%@ minor", minorNames[root]), L("%@ major", majorNames[relativeRoot]), "\(camelotNumber(major: relativeRoot))A")
         } else {
             let relativeRoot = (root + 9) % 12
-            return ("\(majorNames[root]) major", "\(minorNames[relativeRoot]) minor", "\(camelotNumber(major: root))B")
+            return (L("%@ major", majorNames[root]), L("%@ minor", minorNames[relativeRoot]), "\(camelotNumber(major: root))B")
         }
     }
 
@@ -408,7 +408,7 @@ private struct AnalysisResultView: View {
                 if let key = result.key {
                     GridRow {
                         Text("")
-                        Text("or its relative, \(key.relative) — same notes")
+                        Text(L("or its relative, %@ — same notes", key.relative))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -422,10 +422,10 @@ private struct AnalysisResultView: View {
 
             HStack {
                 if let bpm = result.bpm {
-                    Button("Use \(Int(bpm.rounded())) BPM in Studio") { onUseBPM(bpm) }
+                    Button(L("Use %ld BPM in Studio", Int(bpm.rounded()))) { onUseBPM(bpm) }
                 }
                 Spacer()
-                Button(copied ? "Copied" : "Copy") {
+                Button(copied ? L("Copied") : L("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(summary, forType: .string)
                     copied = true
@@ -438,7 +438,7 @@ private struct AnalysisResultView: View {
 
     private var detailLine: String {
         let minutes = Int(result.duration) / 60, seconds = Int(result.duration) % 60
-        let channels = result.channels == 1 ? "mono" : result.channels == 2 ? "stereo" : "\(result.channels) channels"
+        let channels = result.channels == 1 ? "mono" : result.channels == 2 ? "stereo" : L("%ld channels", result.channels)
         return String(format: "%ld:%02ld · %.1f kHz · %@", minutes, seconds, result.sampleRate / 1000, channels)
     }
 
@@ -446,22 +446,22 @@ private struct AnalysisResultView: View {
         guard let bpm = result.bpm else { return "—" }
         let main = String(format: "%.1f BPM", bpm)
         // Half/double-time is the classic tempo mix-up; say so near the edges.
-        if bpm < 95 { return main + String(format: "  (or %.0f)", bpm * 2) }
-        if bpm > 150 { return main + String(format: "  (or %.0f)", bpm / 2) }
+        if bpm < 95 { return main + L("  (or %.0f)", bpm * 2) }
+        if bpm > 150 { return main + L("  (or %.0f)", bpm / 2) }
         return main
     }
 
     private var summary: String {
         var lines = [result.fileName]
-        if let lufs = result.lufs { lines.append(String(format: "Loudness: %.1f LUFS", lufs)) }
-        if let peak = result.peakDB { lines.append(String(format: "Peak: %.1f dBFS", peak)) }
-        if result.bpm != nil { lines.append("Tempo: " + tempoText) }
-        if let key = result.key { lines.append("Key: \(key.name) (\(key.camelot)), relative \(key.relative)") }
+        if let lufs = result.lufs { lines.append(String(format: L("Loudness") + ": %.1f LUFS", lufs)) }
+        if let peak = result.peakDB { lines.append(String(format: L("Peak") + ": %.1f dBFS", peak)) }
+        if result.bpm != nil { lines.append(L("Tempo") + ": " + tempoText) }
+        if let key = result.key { lines.append(L("Key: %@ (%@), relative %@", key.name, key.camelot, key.relative)) }
         return lines.joined(separator: "\n")
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).foregroundStyle(.secondary)
+        Text(L(text)).foregroundStyle(.secondary)
     }
 
     private func value(_ text: String) -> some View {

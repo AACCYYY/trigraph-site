@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Sill, Müzik’te ya da Spotify’da çalanı gösterir ve denetler; Mail’de kaç okunmamış ileti olduğuna bakar.";
+"NSDownloadsFolderUsageDescription" = "Sill, bir indirme bitince sana haber verir.";
+"NSCalendarsUsageDescription" = "Sill, takviminde sırada ne olduğunu gösterir ve son tarihlerden önce haber verir. Etkinliklerini asla değiştirmez ya da yüklemez.";
+"NSCalendarsFullAccessUsageDescription" = "Sill, takviminde sırada ne olduğunu gösterir ve son tarihlerden önce haber verir. Etkinliklerini asla değiştirmez ya da yüklemez.";
+"NSRemindersUsageDescription" = "Sill, zamanı yaklaşan anımsatıcıları gösterir. Onları asla değiştirmez ya da yüklemez.";
+"NSRemindersFullAccessUsageDescription" = "Sill, zamanı yaklaşan anımsatıcıları gösterir. Onları asla değiştirmez ya da yüklemez.";
+"NSHumanReadableCopyright" = "© 2026 Ada Yaşar";

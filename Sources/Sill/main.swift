@@ -98,11 +98,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // only when the status-bar dropdown happens to already be open.
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu(title: "Sill")
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L("Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(settingsItem)
         appMenu.addItem(.separator())
-        appMenu.addItem(NSMenuItem(title: "Quit Sill",
+        appMenu.addItem(NSMenuItem(title: L("Quit Sill"),
                                    action: #selector(NSApplication.terminate(_:)),
                                    keyEquivalent: "q"))
         appMenuItem.submenu = appMenu
@@ -110,14 +110,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let editMenuItem = NSMenuItem()
         let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: L("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: L("Redo"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Cut", action: Selector(("cut:")), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: Selector(("copy:")), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: Selector(("paste:")), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: Selector(("selectAll:")), keyEquivalent: "a")
+        editMenu.addItem(withTitle: L("Cut"), action: Selector(("cut:")), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L("Copy"), action: Selector(("copy:")), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L("Paste"), action: Selector(("paste:")), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L("Select All"), action: Selector(("selectAll:")), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
@@ -144,42 +144,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(update)
         menu.addItem(updateLine)
 
-        let toggle = NSMenuItem(title: "Toggle Sill", action: #selector(toggleIsland), keyEquivalent: "")
+        let toggle = NSMenuItem(title: L("Toggle Sill"), action: #selector(toggleIsland), keyEquivalent: "")
         toggle.target = self
         menu.addItem(toggle)
 
-        let home = NSMenuItem(title: "Move Back to the Notch", action: #selector(returnToNotch), keyEquivalent: "")
+        let home = NSMenuItem(title: L("Move Back to the Notch"), action: #selector(returnToNotch), keyEquivalent: "")
         home.target = self
         menu.addItem(home)
 
         // Keep Awake ▸ Off / For 1 Hour / For 3 Hours / Until Turned Off.
         // Rebuilt each time it opens (menuNeedsUpdate) so the tick and the
         // "until 14:30" line are current.
-        let keepAwakeItem = NSMenuItem(title: "Keep Awake", action: nil, keyEquivalent: "")
+        let keepAwakeItem = NSMenuItem(title: L("Keep Awake"), action: nil, keyEquivalent: "")
         let keepAwakeMenu = NSMenu(title: "Keep Awake")
         keepAwakeMenu.delegate = self
         keepAwakeItem.submenu = keepAwakeMenu
         self.keepAwakeMenu = keepAwakeMenu
         menu.addItem(keepAwakeItem)
 
-        let diagnose = NSMenuItem(title: "Copy Diagnostics", action: #selector(copyDiagnostics), keyEquivalent: "")
+        let diagnose = NSMenuItem(title: L("Copy Diagnostics"), action: #selector(copyDiagnostics), keyEquivalent: "")
         diagnose.target = self
         menu.addItem(diagnose)
 
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = NSMenuItem(title: L("Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
 
-        let support = NSMenuItem(title: "Pay What You Want…", action: #selector(openShop), keyEquivalent: "")
+        let support = NSMenuItem(title: L("Pay What You Want…"), action: #selector(openShop), keyEquivalent: "")
         support.target = self
         menu.addItem(support)
 
-        let help = NSMenuItem(title: "Help and Contact…", action: #selector(openHelp), keyEquivalent: "")
+        let help = NSMenuItem(title: L("Help and Contact…"), action: #selector(openHelp), keyEquivalent: "")
         help.target = self
         menu.addItem(help)
 
+        let suggest = NSMenuItem(title: L("Suggest a Feature…"), action: #selector(openSuggest), keyEquivalent: "")
+        suggest.target = self
+        menu.addItem(suggest)
+
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Sill",
+        menu.addItem(NSMenuItem(title: L("Quit Sill"),
                                 action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
         item.menu = menu
@@ -190,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.updateStatusIcon(awake: mode != .off)
         }
         updateObserver = UpdateChecker.shared.$available.sink { [weak self, weak update, weak updateLine] version in
-            update?.title = "Get Sill \(version ?? "")…"
+            update?.title = L("Get Sill %@…", version ?? "")
             update?.isHidden = version == nil
             updateLine?.isHidden = version == nil
             // A small dot next to the icon, so it can be noticed.
@@ -201,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateStatusIcon(awake: Bool) {
         let symbol = awake ? "cup.and.saucer.fill" : "capsule.fill"
-        if let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: awake ? "Sill (keeping awake)" : "Sill") {
+        if let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: awake ? L("Sill (keeping awake)") : "Sill") {
             statusItem?.button?.image = icon
         }
     }
@@ -216,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(line)
             menu.addItem(.separator())
         }
-        let options: [(String, Int)] = [("Off", 0), ("For 1 Hour", 1), ("For 3 Hours", 3), ("Until Turned Off", -1)]
+        let options: [(String, Int)] = [(L("Off"), 0), (L("For 1 Hour"), 1), (L("For 3 Hours"), 3), (L("Until Turned Off"), -1)]
         for (title, tag) in options {
             let option = NSMenuItem(title: title, action: #selector(chooseKeepAwake(_:)), keyEquivalent: "")
             option.target = self
@@ -239,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openUpdate() { NSWorkspace.shared.open(UpdateChecker.updateURL) }
+    @objc private func openSuggest() { NSWorkspace.shared.open(Support.suggestURL) }
     @objc private func openHelp() { NSWorkspace.shared.open(Support.helpURL) }
 
     @objc private func returnToNotch() { controller?.returnToNotch() }
@@ -278,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Sill Settings"
+        window.title = L("Sill Settings")
         window.contentView = NSHostingView(rootView: SettingsView(controller: controller))
         window.isReleasedWhenClosed = false
         window.center()

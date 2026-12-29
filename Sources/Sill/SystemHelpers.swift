@@ -103,12 +103,12 @@ final class KeepAwake: ObservableObject {
     var statusText: String? {
         switch mode {
         case .off: return nil
-        case .indefinitely: return "Keeping awake"
+        case .indefinitely: return L("Keeping awake")
         case .until(let end):
             let formatter = DateFormatter()
             formatter.dateStyle = .none
             formatter.timeStyle = .short
-            return "Keeping awake until \(formatter.string(from: end))"
+            return L("Keeping awake until %@", formatter.string(from: end))
         }
     }
 
