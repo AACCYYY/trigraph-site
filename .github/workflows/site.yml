@@ -19,7 +19,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           w() { npx --yes wrangler@latest "$@"; }
-          w pages project list | grep -qw kilnplugin || w pages project create kilnplugin --production-branch main
+          w pages project list | grep -qw kilnbyada || w pages project create kilnbyada --production-branch main
           w pages project list
-          w pages project list | grep -q "kilnplugin.pages.dev" || { echo "NAME TAKEN"; exit 1; }
-          w pages deploy site --project-name kilnplugin --branch main --commit-dirty=true
+          w pages project list | grep -q "kilnbyada.pages.dev" || { echo "NAME TAKEN"; exit 1; }
+          for old in getkiln kilnplugin; do w pages project list | grep -q "$old-[a-z0-9]*.pages.dev" && w pages project delete $old --yes || true; done
+          w pages deploy site --project-name kilnbyada --branch main --commit-dirty=true
