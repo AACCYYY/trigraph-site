@@ -78,8 +78,17 @@ jobs:
           open(p,'w').write(s)
           PY
           shot settings-start
+          python3 - <<'PY'
+          p='Sources/Sill/SettingsView.swift'; s=open(p).read()
+          end='            .tabItem { Label("Island", systemImage: "capsule") }\n'
+          j=s.index(end)+len(end); i=s.rindex('\n            Form {\n',0,j)+1
+          t=s[i:j]; s=s[:i]+s[j:]
+          s=s.replace('        TabView {\n','        TabView {\n'+t,1)
+          open(p,'w').write(s)
+          PY
+          shot settings-island
           cd "$GITHUB_WORKSPACE/shots"
-          for n in settings-general settings-start; do
+          for n in settings-general settings-start settings-island big-1 note std-0 min-1 free-idle free-open tall-0 docked-resized; do
             sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
             echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
             base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $n /"; echo
