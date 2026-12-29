@@ -18,12 +18,16 @@ struct CustomizeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabView(selection: $selection.tab) {
-                pages.tabItem { Label("Pages", systemImage: "rectangle.stack") }.tag(0)
-                look.tabItem { Label("Look", systemImage: "paintpalette") }.tag(1)
-                place.tabItem { Label("Size & position", systemImage: "arrow.up.left.and.arrow.down.right") }.tag(2)
-                popups.tabItem { Label("Pop-ups", systemImage: "bell.badge") }.tag(3)
+            WindowTabs(names: [L("Pages"), L("Look"), L("Size & position"), L("Pop-ups")], tab: $selection.tab)
+            Group {
+                switch selection.tab {
+                case 1: look
+                case 2: place
+                case 3: popups
+                default: pages
+                }
             }
+            .frame(maxHeight: .infinity, alignment: .top)
             HStack {
                 Button("Reset Everything…") { confirmReset = true }
                 Spacer()
@@ -33,8 +37,7 @@ struct CustomizeView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
         }
-        .padding(.top, 6)
-        .frame(width: 560, height: 620)
+        .frame(width: 560, height: 640)
         .confirmationDialog("Put everything in this window back to how it was at first?", isPresented: $confirmReset) {
             Button("Reset Everything", role: .destructive) {
                 settings.resetCustomization()
@@ -61,8 +64,11 @@ struct CustomizeView: View {
                 }
                 .onMove { settings.pageOrder.move(fromOffsets: $0, toOffset: $1) }
             }
-            .listStyle(.bordered)
-            .frame(height: 232)
+            .listStyle(.inset)
+            .scrollDisabled(true)
+            .frame(height: 234)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(.quaternary, lineWidth: 1))
             .padding(.horizontal, 20)
             .padding(.top, 12)
             Form {
@@ -85,7 +91,7 @@ struct CustomizeView: View {
         Form {
             Section {
                 Toggle("Glow", isOn: $settings.glowEnabled)
-                LabeledContent("Glow colour") { swatches }
+                HStack { Text("Glow colour"); Spacer(); swatches }
                     .disabled(!settings.glowEnabled && settings.colorScheme == 0)
                 if settings.glowColor == SillSettings.customColor {
                     LabeledContent("Shade") { HueSlider(hue: $settings.customHue).frame(width: 236) }
@@ -226,6 +232,25 @@ struct CustomizeView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// The row of tabs at the top of a window. macOS 26 moves a TabView's tabs
+/// into the title bar and hides them behind a » when their names are long;
+/// these always fit.
+struct WindowTabs: View {
+    let names: [String]
+    @Binding var tab: Int
+
+    var body: some View {
+        Picker("", selection: $tab) {
+            ForEach(names.indices, id: \.self) { Text(names[$0]).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
     }
 }
 

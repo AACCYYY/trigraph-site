@@ -22,7 +22,10 @@ struct SettingsView: View {
     @State private var startLanguage = Language.chosen
 
     var body: some View {
-        TabView(selection: $selection.tab) {
+        VStack(spacing: 0) {
+            WindowTabs(names: [L("General"), L("Reminders"), L("Clipboard"), L("Start")], tab: $selection.tab)
+            switch selection.tab {
+            case 0:
             Form {
                 Section {
                     Toggle("Open Sill at login", isOn: $openAtLogin)
@@ -94,7 +97,7 @@ struct SettingsView: View {
                 SupportSection()
             }
             .formStyle(.grouped)
-            .tabItem { Label("General", systemImage: "gearshape") }.tag(0)
+            case 1:
             Form {
                 Section {
                     Toggle("Show my reminder", isOn: $settings.reminderEnabled)
@@ -131,7 +134,7 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .tabItem { Label("Reminders", systemImage: "bell.badge") }.tag(1)
+            case 2:
             Form {
                 Section {
                     Toggle("Remember after restart", isOn: $settings.clipboardRemember)
@@ -143,12 +146,11 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .tabItem { Label("Clipboard", systemImage: "doc.on.clipboard") }.tag(2)
+            default:
             StartSettingsView()
-                .tabItem { Label("Start", systemImage: "play.circle") }.tag(3)
+            }
         }
-        .padding(.top, 6)
-        .frame(width: 560, height: 560)
+        .frame(width: 560, height: 580)
         .onAppear {
             refreshLoginState()
         }

@@ -66,7 +66,7 @@ jobs:
         if: always()
         run: |
           cd "$GITHUB_WORKSPACE/shots"
-          for n in en-custom-0 en-custom-1 en-custom-2 en-custom-3 en-settings-0 en-settings-1 tr-custom-0 tr-custom-1 custom-dragged order-timer-first order-moved-open peek-date-time peek-battery-nothing pill-time pill-date pill-battery own-yellow own-teal; do
+          for n in en-custom-0 en-custom-1 en-custom-2 en-custom-3 en-settings-0 en-settings-1 tr-custom-0 tr-custom-1 tr-custom-2 tr-settings-0 custom-dragged order-timer-first order-moved-open peek-date-time peek-battery-nothing pill-time pill-date pill-battery own-yellow own-teal; do
             [ -f $n.png ] || continue
             sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
             echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
