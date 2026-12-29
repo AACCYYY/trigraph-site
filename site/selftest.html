@@ -1119,7 +1119,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 23.2</span>
     </div>
   </header>
 
@@ -18531,6 +18531,58 @@ function texCompact(tex) {
     }
     return { integrate: integrate, integrateSplit: integrateSplit, integrateRoot: integrateRoot, parse: parse, reduce: reduce, pell: pell };
   })();
+  // ---- one antiderivative for every caller (the integral rows and the differential-equation solvers): Risch over one monomial,
+  // over a tower (logs, exponentials, trig), Risch–Trager for radicals; elementary results only, F′ = f checked at sample points.
+  // RISCHV[body|v] records a proved non-elementary verdict with its reason.
+
+  // the closed form of ∫f (elementary, or with Li, Ei, li, erf, Si/Ci when Risch proves it non-elementary): one monomial's special
+  // form, or by parts on the top logarithm of a tower down to one. Used by the integral rows and the differential-equation solvers.
+  function rischClosed(body, v) {
+    var cfI = function (s0, dep) { if (dep > 6) return null; try { s0 = math.simplify(s0).toString(); } catch (eS0) { } if (s0 === "0") return { F: "0", elem: true };
+      // transcendental constants (e^{c}, ln q) split off: Σ κ·∫g
+      var spl = null; try { spl = SMTW.integrateStr(s0, v, true, true); } catch (eSp) { spl = null; }
+      if (spl && spl.split) { var acc = [], el = true; for (var si = 0; si < spl.split.length; si++) { var gi = cfI(spl.split[si].g, dep + 1); if (!gi) return null; if (!gi.elem) el = false; acc.push("(" + spl.split[si].kap + ")*(" + gi.F + ")"); }
+        return { F: acc.length ? acc.join("+") : "0", elem: el }; }
+      var t0 = null; try { t0 = SMTW.integrateStr(s0, v); } catch (e0) { t0 = null; }
+      if (t0 && t0.elem) { var F0 = t0.F; t0.rests.forEach(function (r0) { var Fr0 = casAntideriv(r0, v); if (!Fr0) throw new Error("rest"); F0 += "+(" + Fr0 + ")"; }); return { F: F0, elem: true }; }
+      var p0 = null; try { p0 = SMRI.parseF(s0, v); } catch (eP0) { p0 = null; }
+      if (p0) { var i0 = SMRI.integrate(p0.kind, p0.u, p0.f);
+        if (i0 && i0.elem) { var s1 = SMRI.toString(i0, v), F1 = s1.F; if (s1.rest) { var Fr1 = casAntideriv(s1.rest, v); if (!Fr1) return null; F1 += "+(" + Fr1 + ")"; } return { F: F1, elem: true }; }
+        var sp0 = SMRI.special(p0.kind, p0.u, p0.f, v); if (!sp0) return null;
+        sp0 = sp0.replace(/INTRAT\(([^()]*(?:\([^()]*(?:\([^()]*\))*[^()]*\))*[^()]*)\)/g, function (m0, r0) { var Fq = casAntideriv(r0, v); if (!Fq) throw new Error("rat"); return "(" + Fq + ")"; });
+        return { F: sp0, elem: false }; }
+      if (!t0) { var ca = casAntideriv(s0, v); if (ca) return { F: ca, elem: true }; }
+      var bp = SMTW.byPartsN(s0, v); if (!bp) return null;
+      var Aa = cfI(bp.a, dep + 1); if (!Aa || !Aa.elem) return null;
+      var Rr = cfI("(" + bp.rest + ")-(" + bp.m + ")*(" + Aa.F + ")*(" + bp.eta + ")*(" + bp.T + ")^(" + (bp.m - 1) + ")", dep + 1); if (!Rr) return null;
+      return { F: "(" + Aa.F + ")*(" + bp.T + ")^(" + bp.m + ")+(" + Rr.F + ")", elem: Rr.elem }; };
+    var r = null; try { r = cfI(body, 0); } catch (e) { r = null; }
+    if (!r && /\b(sin|cos)\(/.test(body) && !/\b(exp|log|tan|sec|csc|cot|sinh|cosh|asin|acos|atan|sqrt)\(/.test(body)) { try { var stg = SMRI.specialTrig(body, v); if (stg && stg.F) r = { F: stg.F, elem: false }; } catch (eT) { r = null; } }
+    if (r && r.F) {   // ln|w| → ln u where f has ln u and w ≡ u (the same argument written differently)
+      try { var bArgs = []; math.parse(body).traverse(function (q) { if (q.type === "FunctionNode" && q.fn && (q.fn.name === "log" || q.fn.name === "ln") && q.args.length === 1) bArgs.push(q.args[0]); });
+        r.F = math.parse(r.F).transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "log" && q.args.length === 1) { var u2 = q.args[0]; while (u2.type === "ParenthesisNode") u2 = u2.content;
+            if (u2.type === "FunctionNode" && u2.fn && u2.fn.name === "abs") { var w = u2.args[0], hit = null; bArgs.some(function (u3) { try { var cw = w.compile(), cu = u3.compile(), ok = true;
+                [0.37, 0.61, 0.93, 1.41, 2.17, 3.3].forEach(function (x3) { var sc = {}; sc[v] = x3; var a3 = cw.evaluate(sc), b3 = cu.evaluate(sc); if (!(typeof a3 === "number" && typeof b3 === "number" && Math.abs(a3 - b3) <= 1e-12 * (1 + Math.abs(b3)))) ok = false; }); if (ok) { hit = u3; return true; } } catch (e5) { } return false; });
+              if (hit) return new math.FunctionNode("log", [hit]); } } return q; }).toString(); } catch (eAb) { } }
+    if (!r) { try { var p1 = SMRI.parseF(body, v); if (p1) { var i1 = SMRI.integrate(p1.kind, p1.u, p1.f); if (i1 && !i1.elem) { var sp1 = SMRI.special(p1.kind, p1.u, p1.f, v);
+      if (sp1) { sp1 = sp1.replace(/INTRAT\(([^()]*(?:\([^()]*(?:\([^()]*\))*[^()]*\))*[^()]*)\)/g, function (m0, r0) { var Fq = casAntideriv(r0, v); if (!Fq) throw new Error("rat"); return "(" + Fq + ")"; }); r = { F: sp1, elem: false }; } } } } catch (e2) { r = null; } }
+    return r;
+  }
+  var RISCHV = {};
+  function rischAnti(body, v) {
+    var key = body + "|" + v; if (RISCHV[key] && RISCHV[key].F !== undefined) return RISCHV[key].F;
+    var F = null, verdict = null, plus = function (G, rs) { var out = G; for (var i = 0; i < rs.length; i++) { var Fr = casAntideriv(rs[i], v); if (!Fr) return null; out = "(" + out + ")+(" + Fr + ")"; } return out; };
+    try { var pR = SMRI.parseF(body, v); if (pR) { var rz = SMRI.integrate(pR.kind, pR.u, pR.f); if (rz && rz.elem) { var sR = SMRI.toString(rz, v); F = plus(sR.F, sR.rest ? [sR.rest] : []); } else if (rz && !rz.elem) verdict = rz.why; } } catch (e1) { }
+    if (!F && !verdict) try { var tw = SMTW.integrateStr(body, v, true); if (tw && tw.elem && !/rsl\(/.test(tw.F)) F = plus(tw.F, tw.rests); else if (tw && !tw.elem) verdict = tw.why; } catch (e2) { }
+    if (!F && !verdict && /sqrt\(|cbrt\(|nth[rR]oot\(|\^\s*\(?\s*-?\s*\d+\s*\/\s*\d+/.test(body)) try { var he = SMHE.integrate(body, v) || SMHE.integrateSplit(body, v) || SMHE.integrateRoot(body, v);
+      if (he && he.elem && !/rsl\(/.test(he.F)) F = plus(he.F, he.ratPart ? [he.ratPart] : []); else if (he && !he.elem) verdict = he.why; } catch (e3) { }
+    if (F) {   // F′ = f at sample points
+      try { var cF = math.compile(F), cf = math.compile(body), ok = 0, badN = 0; [0.37, 0.83, 1.31, 1.97, 2.71, 3.6, -0.61, -1.43].forEach(function (x0) { var sc = {}, ev = function (t) { sc[v] = t; var r = cF.evaluate(sc); return typeof r === "number" ? r : NaN; };
+          var h = 1e-5 * (1 + Math.abs(x0)), d = (ev(x0 + h) - ev(x0 - h)) / (2 * h); sc[v] = x0; var fv = cf.evaluate(sc); if (typeof fv !== "number" || !isFinite(fv) || !isFinite(d)) return; if (Math.abs(d - fv) <= 1e-5 * (1 + Math.abs(fv))) ok++; else badN++; });
+        if (badN || ok < 3) F = null; } catch (e4) { F = null; } }
+    RISCHV[key] = { F: F, why: verdict };
+    return F;
+  }
   try { math.import({ rsl: function (id, xv) { return SMTW.rsEval(id, xv); } }, { override: true }); } catch (eRsl) { }
 
 
@@ -27289,7 +27341,9 @@ function texCompact(tex) {
       return out;
     }
     // K·e^{ax²+bx} (erf/erfi) when nothing else integrates it
-    function anti(f, v, depth) { var r0 = anti0(f, v, depth); if (r0 === null && !depth) { try { r0 = gaussAnti(f, v); } catch (eG) { r0 = null; } } return r0; }
+    function anti(f, v, depth) { var r0 = anti0(f, v, depth); if (r0 === null && !depth) { try { r0 = gaussAnti(f, v); } catch (eG) { r0 = null; } }
+      if (r0 === null && !depth) { try { var Rf = rischAnti(f, v); if (Rf) r0 = simp(Rf); } catch (eR) { r0 = null; } }   // Risch (towers, radicals): the same answers as the integral rows
+      return r0; }
     function anti0(f, v, depth) {
       depth = depth || 0;
       if (!depth && /\b(cbrt|nthRoot)\(/.test(f)) {   // odd real roots: integrate u^(1/k), then write u^(p/k) back as (ᵏ√u)^p (real for u < 0 too)
@@ -30598,6 +30652,23 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     row._odeFree = missing.slice(); row._odeDefaults = substM;
     row.odeConsts = consts.slice(); row.odeConst = consts[0]; row.odeConst2 = consts[1];
     row.odeDep = q.dep; row.odeIndep = x; row.isOdeSolved = true; row.odeOK = true;
+    // y′ = f(x) (order 1, no y term): the same closed form as the integral row (Li, Ei, li, erf, Si/Ci), F′ = f checked at sample points
+    if (n === 1 && integ.indexOf(x) < 0 && x !== tv && DE.same(DE.simp(kern), "1")) {
+      try { try { rischAnti(integ, tv); } catch (eRa) { } var cl = rischClosed(integ, tv);
+        if (cl && cl.F) { var Fx = DE.sub(cl.F, (function () { var m = {}; m[tv] = x; return m; })()), sc0 = Object.assign({}, scope), cFx = math.compile(Fx), okq = 0, badq = 0;
+          [0.37, 0.83, 1.31, 1.97, 2.71, 3.6].forEach(function (x0) { var ev = function (t) { var e = Object.assign({}, sc0); e[x] = t; var r = cFx.evaluate(e); return typeof r === "number" ? r : NaN; }, h = 1e-5 * (1 + x0), d = (ev(x0 + h) - ev(x0 - h)) / (2 * h), fv = fAt(x0, x0);
+            if (!isFinite(d) || !isFinite(fv)) return; if (Math.abs(d - fv) <= 1e-5 * (1 + Math.abs(fv))) okq++; else badq++; });
+          if (okq >= 3 && !badq) { var latF = null, candF = [Fx];   // the shortest of a few equivalent forms (function calls as atoms, like terms collected)
+            try { candF.push(math.simplify(Fx).toString()); } catch (eS1) { }
+            try { var atomsF = [], akF = {}, anF = math.parse(Fx).transform(function (qq) { if (qq.type === "FunctionNode" && qq.fn) { var ks = qq.toString(); if (!(ks in akF)) { akF[ks] = atomsF.length; atomsF.push(ks); } return new math.SymbolNode("Ab" + akF[ks] + "__"); } return qq; });
+              var backF = function (str) { atomsF.forEach(function (ks, k0) { str = str.split("Ab" + k0 + "__").join("(" + ks + ")"); }); return str; }; candF.push(backF(math.simplify(anF).toString())); } catch (eS2) { }
+            candF.forEach(function (cnd) { try { var l0 = DE.lat(DE.simp(cnd)); if (l0 && !/undefined|NaN/.test(l0) && (latF === null || l0.length < latF.length)) latF = l0; } catch (eL) { } });
+            latF = latF.replace(/\\operatorname\{Ei\}\\left\(\s*\\ln\\left\(([^\\]*?)\\right\)\s*\\right\)/g, function (m0, u0) { return "\\operatorname{li}\\left(" + u0 + "\\right)"; }).replace(/e\^\{0\}\s*(\\cdot\s*)?/g, "").replace(/e\^\{1\}/g, "e").replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; });
+            row.odeLatex = q.dep + "\\left(" + x + "\\right)=" + latF + "+" + consts[0]; row.odeText = null; row.odeNumFallback = false;
+            var vd2 = RISCHV[integ + "|" + tv] && RISCHV[integ + "|" + tv].why; if (vd2) vd2 = vd2.replace(new RegExp("\\b" + tv + "\\b", "g"), x);
+            row.odeNote = "exact: y = ∫f dx + " + consts[0] + (cl.elem ? "" : " — the integral is not elementary" + (vd2 ? " (proved: " + vd2 + ")" : "") + ", written with special functions") + " · F′ = f checked at " + okq + " points";
+            row.def = { name: q.dep, params: [x], plottable: true }; row.bank = [Fx + "+" + consts[0]]; return true; } } } catch (eCl) { }
+    }
     var yhOf = function (c) { return ysIC !== null ? ysIC : hom(c); };
     var yhLat = function (c) { return ysICLat !== null ? ysICLat : yhOf(c); };
     var piece = function (c) { var yh = DE.simp(yhLat(c)); return (DE.same(yh, "0") ? "" : DE.lat(yh) + "+") + "\\int_{" + DE.lat(c.x0s) + "}^{" + x + "}" + DE.lat(integ) + "\\,d" + tv; };
@@ -30610,7 +30681,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     else row.odeLatex = q.dep + "\\left(" + x + "\\right)=\\begin{cases}" + comps.map(function (c) { return piece(c) + "&" + range(c); }).join("\\\\") + "\\end{cases}";
     if (icConstLat) row.odeLatex += ",\\quad " + icConstLat;
     row.odeNote = icNote + (missing.length ? "(graphed with " + missing.join(", ") + " = 1 — add slider" + (missing.length > 1 ? "s" : "") + " below to explore other solutions) " : "") +
-      "exact; the integral has no elementary antiderivative, so the graph evaluates it numerically" + (comps.length > 1 ? "; each interval where the equation is defined has its own solution" : "") + " · ✓ verified by substitution at random points · " + how;
+      "exact; " + (function () { var vd = null; try { if (integ.indexOf(x) < 0 || x === tv) { rischAnti(integ, tv); vd = RISCHV[integ + "|" + tv] && RISCHV[integ + "|" + tv].why; } } catch (eV) { vd = null; }
+        return vd ? "the integral has no elementary antiderivative (proved: " + vd + ")" : "no elementary antiderivative of the integral was found"; })() + ", so the graph evaluates it numerically" + (comps.length > 1 ? "; each interval where the equation is defined has its own solution" : "") + " · ✓ verified by substitution at random points · " + how;
     row.def = { name: q.dep, params: [x], plottable: true };
     row.bank = [integ];
     var js = function (c) { var yh = yhOf(c); return "(" + (Object.keys(substM).length ? DE.sub(yh, substM) : yh) + ")+nint(0,\"" + tv + "\",(" + c.x0s + "),(" + x + "))"; };
@@ -56787,6 +56859,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["A_{7}\\left(x\\right)=\\int\\left(\\frac{1}{x\\sqrt{x^{4}+1}}+\\frac{1}{x\\sqrt{x^{3}+1}}\\right)dx","\\sqrt{x^{3} + 1}"],
 ["A_{8}\\left(x\\right)=\\int x\\sqrt[3]{x^{2}+1}dx","\\frac{4}{3}"],
 ["A_{9}\\left(x\\right)=\\int\\frac{x^{3}}{\\sqrt[3]{x^{4}+1}}dx","\\frac{2}{3}"],
+["y'=x^{x}\\left(1+\\ln x\\right)","x^{x}"],
+["y'=e^{x}\\ln x","\\operatorname{Ei}"],
 ["U_{4}\\left(t\\right)=\\int_{0}^{\\infty}\\frac{\\cos\\left(tx\\right)}{x^{4}+1}dx","\\sin\\left(\\frac{1}{2}\\sqrt{2}t\\right)"],
 ["\\Lambda\\left(t\\right)=\\int_{0}^{\\infty}\\frac{x^{t-1}}{1+x}dx","\\sin\\left(\\pi t\\right)"],
 ["u_{t}=g_{xx}","",1],["g_{t}=g_{xx},g\\left(x,0\\right)=e^{-x^{2}}",""],["g\\left(x,0.5\\right)","",0.5602869900281012]];
