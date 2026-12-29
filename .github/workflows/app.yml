@@ -1,71 +1,35 @@
-name: Build and test Sill for Mac
+name: Settings width test
 on:
   push:
-    branches: [sill-app]
+    branches: [sill-width-test]
 jobs:
   build:
-    runs-on: macos-26 # the macOS 26 SDK gives Settings the current Mac look
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: |
-          swift --version
-          chmod +x make-app.sh make-dmg.sh
-          swift build -c release 2>&1 | grep -E "error|warning: (unused|var|imm)|Compiling|Build" | tail -40
-          ./make-dmg.sh || { tail -60 /tmp/sill-universal-build.log; exit 1; }
-      - name: Check the files
-        run: |
-          vtool -show-build Sill.app/Contents/MacOS/Sill
-          vtool -show-build Sill.app/Contents/MacOS/Sill | grep -qE "sdk 26"
-          lipo -archs Sill.app/Contents/MacOS/Sill
-          plutil -lint Sill.app/Contents/Info.plist
-          codesign --verify --strict --verbose=2 Sill.app
-          hdiutil verify Sill-1.0.dmg
-          ! strings Sill.app/Contents/MacOS/Sill | grep -iE "open-meteo|nordvpn|really hurt|managebac"
-      - name: Run it
-        run: |
-          mkdir -p shots
-          run() { # name, seconds
-            SILL_DEBUG=1 ./Sill.app/Contents/MacOS/Sill > "shots/$1.log" 2>&1 & P=$!
-            sleep "$2"; screencapture -x "shots/$1.png" || true
-            if kill -0 $P 2>/dev/null; then echo "$1: still running"; else echo "$1: CRASHED"; cat "shots/$1.log"; exit 1; fi
-            kill $P; wait $P 2>/dev/null || true; tail -6 "shots/$1.log"; }
-          defaults delete dev.pages.getsill 2>/dev/null || true
-          run welcome 8
+      - run: |
           defaults write dev.pages.getsill sillWelcomed -bool true
-          run normal 20
-      - name: Photograph Settings (test copies only, after the disk image is made)
-        run: |
-          rm -rf /tmp/t && mkdir /tmp/t && cp -R Package.swift Sources make-app.sh Resources /tmp/t && cd /tmp/t
           python3 - <<'PY'
           p='Sources/Sill/main.swift'; s=open(p).read()
-          a='guard controller == nil else { return }'; assert s.count(a)==1
-          s=s.replace(a, a+'\n        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.openSettings() }')
+          a='guard controller == nil else { return }'
+          s=s.replace(a, a+'\n        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.openSettings() }')
+          s=s.replace('width: 460, height: 560','width: Double(ProcessInfo.processInfo.environment["SW"]!)!, height: 560')
+          open(p,'w').write(s)
+          p='Sources/Sill/SettingsView.swift'; s=open(p).read()
+          s=s.replace('.frame(width: 460, height: 560)','.frame(width: Double(ProcessInfo.processInfo.environment["SW"]!)!, height: 560)')
           open(p,'w').write(s)
           PY
-          shot() { swift build -c release 2>&1 | tail -3; cp "$(swift build -c release --show-bin-path)/Sill" Sill.app/Contents/MacOS/Sill
-            codesign --force --sign - Sill.app
-            ./Sill.app/Contents/MacOS/Sill & P=$!; sleep 9; screencapture -x "$GITHUB_WORKSPACE/shots/$1.png"; kill $P; }
+          chmod +x make-app.sh; mkdir -p s
+          shoot() { SW=$2 ./Sill.app/Contents/MacOS/Sill & P=$!; sleep 7; screencapture -x s/a.png; kill $P
+            sips -Z 1500 s/a.png --out s/b.png >/dev/null; sips -c 200 1500 --cropOffset 1 0 s/b.png -s format jpeg --out s/c.jpg >/dev/null
+            base64 -i s/c.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $1-$2 /"; echo; }
           ./make-app.sh | tail -2
-          shot settings-general
+          for w in 500 540 580 620 680; do shoot five $w; done
           python3 - <<'PY'
           p='Sources/Sill/SettingsView.swift'; s=open(p).read()
           t='            StartSettingsView()\n                .tabItem { Label("Start", systemImage: "play.circle") }\n'; assert t in s
-          s=s.replace(t,'').replace('        TabView {\n','        TabView {\n'+t,1)
-          open(p,'w').write(s)
+          open(p,'w').write(s.replace(t,''))
           PY
-          shot settings-start
-          cd "$GITHUB_WORKSPACE/shots"
-          for n in settings-general settings-start; do
-            sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
-            echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
-            base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $n /"; echo
-          done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: sill
-          path: |
-            Sill-1.0.dmg
-            shots
+          ./make-app.sh | tail -2
+          for w in 460 500; do shoot four $w; done
