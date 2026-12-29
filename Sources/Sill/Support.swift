@@ -23,6 +23,7 @@ struct SupportSection: View {
 
     var body: some View {
         Section {
+            LabeledContent("Made by", value: "Ada Yasar")
             LabeledContent("Version", value: UpdateChecker.installedVersion)
             if let newer = updates.available {
                 LabeledContent("Sill \(newer) is out") {
@@ -43,7 +44,7 @@ struct SupportSection: View {
         } header: {
             Text("Support Sill")
         } footer: {
-            Text("Sill is made by one person. If it's useful to you, you can pay any amount, whenever you like. Every feature works either way.")
+            Text("Sill is made by Ada Yasar. If it's useful to you, you can pay any amount, whenever you like. Every feature works either way.")
         }
     }
 }

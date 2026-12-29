@@ -8,7 +8,7 @@ OPENING SILL THE FIRST TIME
 You only do this once per version.
 
 Why? Apple checks apps from developers who pay for a yearly account. Sill is
-made by one person and doesn't have that account yet, so your Mac asks you to
+made by Ada Yasar and doesn't have that account yet, so your Mac asks you to
 decide.
 
 GOOD TO KNOW
