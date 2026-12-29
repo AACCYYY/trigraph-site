@@ -98,10 +98,6 @@ final class NotchController {
     private var drag: Drag?
     private var dragMonitor: Any?
     private var releasedTicks = 0
-    private var lastScrollEventAt: TimeInterval = 0
-    private let snapPreview = SnapPreview()
-    /// The side the panel will cover if it's let go now.
-    private var snapTarget: FreePlacement.Side?
     /// A click that ended a drag must not also open or close the island.
     private var ignoreTapUntil: Date = .distantPast
     private var showingResizeCursor = false
@@ -193,7 +189,8 @@ final class NotchController {
     // MARK: - Panel
 
     private func buildPanel(geometry: NotchGeometry, viewModel: NotchViewModel) {
-        let rect = geometry.canvas, size = rect.size
+        let size = NotchGeometry.canvasSize
+        let rect = NSRect(origin: geometry.windowOrigin, size: size)
 
         let panel = NotchPanel(
             contentRect: rect,
@@ -249,7 +246,7 @@ final class NotchController {
     private func place(_ geometry: NotchGeometry) {
         guard let viewModel, let panel else { return }
         viewModel.geometry = geometry
-        panel.setFrame(geometry.canvas, display: true)
+        panel.setFrame(NSRect(origin: geometry.windowOrigin, size: NotchGeometry.canvasSize), display: true)
         updateInteractiveRect()
     }
 
@@ -260,7 +257,6 @@ final class NotchController {
 
     @objc private func screensChanged() {
         drag = nil
-        offerSnap(nil)
         // Leave the panel closed while moving it between displays.
         if viewModel?.state != .collapsed { animate { setState(.collapsed) } }
         let geometry = NotchGeometry.current()
@@ -366,7 +362,7 @@ final class NotchController {
         case .expanded:
             // Generous margin so you can overshoot the play button without the
             // panel slamming shut mid-click.
-            let slack: CGFloat = viewModel.side != nil ? 7 : (viewModel.geometry.isFree ? 34 : 60)
+            let slack: CGFloat = viewModel.geometry.isFree ? 34 : 60
             detectionRect = viewModel.islandScreenRect.insetBy(dx: -slack, dy: -slack)
         }
         updateResizeHint(mouse)
@@ -405,9 +401,6 @@ final class NotchController {
             // outside detectionRect and immediately collapse the panel
             // again, undoing the force-open before you ever saw it.
             if Date() < forcedExpandUntil { return }
-            // Covering a side it behaves like a window: it stays until
-            // you close it.
-            if viewModel.side != nil { return }
             if !detectionRect.contains(mouse) { animate { setState(.collapsed) } }
         }
     }
@@ -463,7 +456,7 @@ final class NotchController {
             if viewModel.stagedFile(at: mouse) != nil { return nil }
             return Drag(kind: .move, startMouse: mouse, startRect: rect)
         }
-        let edges = ResizeEdges.at(mouse, in: rect, docked: !viewModel.geometry.isFree, side: viewModel.side)
+        let edges = ResizeEdges.at(mouse, in: rect, docked: !viewModel.geometry.isFree)
         if !edges.isEmpty { return Drag(kind: .resize(edges), startMouse: mouse, startRect: rect) }
         // The open panel moves by the strip along its top.
         if mouse.y > rect.maxY - viewModel.panelTopInset { return Drag(kind: .move, startMouse: mouse, startRect: rect) }
@@ -484,17 +477,6 @@ final class NotchController {
 
         switch drag.kind {
         case .move:
-            // Pulled off a side it was covering: back to its own size, with
-            // its bar under the pointer.
-            if viewModel.state == .expanded, viewModel.side != nil,
-               let screen = NotchGeometry.screenUnderPointer() {
-                let area = FreePlacement.area(of: screen), size = viewModel.freestandingPanel.size
-                let rect = NSRect(x: mouse.x - size.width / 2, y: mouse.y + 8 - size.height, width: size.width, height: size.height)
-                self.drag?.startMouse = mouse
-                self.drag?.startRect = rect
-                animate { place(NotchGeometry.free(FreePlacement(rect: rect, in: area), on: screen, roomy: true)) }
-                return true
-            }
             // The display under the pointer, so it can be carried across.
             guard let screen = NotchGeometry.screenUnderPointer() else { return true }
             let area = FreePlacement.area(of: screen)
@@ -503,7 +485,7 @@ final class NotchController {
                 // Leaving the notch the island turns into a smaller pill;
                 // keep the pointer on it wherever it was grabbed.
                 let wasFree = viewModel.geometry.isFree
-                if !wasFree { place(NotchGeometry.free(FreePlacement(rect: target, in: area), on: screen, roomy: true)) }
+                if !wasFree { place(NotchGeometry.free(FreePlacement(rect: target, in: area), on: screen)) }
                 let size = viewModel.currentSize
                 let grab = drag.startMouse.x - drag.startRect.midX
                 let limit = size.width / 2 - 10
@@ -512,14 +494,7 @@ final class NotchController {
                                 y: target.midY - size.height / 2,
                                 width: size.width, height: size.height)
             }
-            place(NotchGeometry.free(FreePlacement(rect: target, in: area), on: screen, roomy: true))
-            // An open panel pushed against a side offers to cover it.
-            var side: FreePlacement.Side?
-            if viewModel.state == .expanded {
-                if mouse.x < screen.frame.minX + 14 { side = .left }
-                if mouse.x > screen.frame.maxX - 14 { side = .right }
-            }
-            offerSnap(side)
+            place(NotchGeometry.free(FreePlacement(rect: target, in: area), on: screen))
         case .resize(let edges):
             resize(edges, from: drag.startRect, dx: dx, dy: dy)
         }
@@ -528,13 +503,6 @@ final class NotchController {
 
     private func resize(_ edges: ResizeEdges, from start: NSRect, dx: CGFloat, dy: CGFloat) {
         guard let viewModel else { return }
-        if let side = viewModel.side,
-           let screen = NSScreen.screens.first(where: { $0.frame == viewModel.geometry.screenFrame }), let free = viewModel.geometry.free {
-            let room = viewModel.geometry.tileArea.width - 16
-            settings.sideWidth = Double(min(max(start.width + (side == .left ? dx : -dx), 324), room * 0.8) / room)
-            place(NotchGeometry.free(free, on: screen, roomy: true))
-            return
-        }
         // At the notch the panel stays centred, so both sides move.
         let sides: CGFloat = viewModel.geometry.isFree ? 1 : 2
         var width = start.width, height = start.height
@@ -542,7 +510,7 @@ final class NotchController {
         if edges.contains(.right) { width += dx * sides }
         if edges.contains(.top) { height += dy }
         if edges.contains(.bottom) { height -= dy }
-        let size = PanelLayout(width: width, height: height, screen: viewModel.geometry.isFree ? viewModel.geometry.freeArea.size : viewModel.geometry.screenFrame.size,
+        let size = PanelLayout(width: width, height: height, screen: viewModel.geometry.screenFrame.size,
                                notch: viewModel.geometry.isFree ? nil : viewModel.geometry.notchSize.height + 2).size
         settings.setPanelSize(size)
 
@@ -552,67 +520,20 @@ final class NotchController {
             let rect = NSRect(x: edges.contains(.left) ? start.maxX - size.width : (edges.contains(.right) ? start.minX : start.midX - size.width / 2),
                               y: edges.contains(.top) ? start.minY : start.maxY - size.height,
                               width: size.width, height: size.height)
-            place(NotchGeometry.free(FreePlacement(rect: rect, in: viewModel.geometry.freeArea), on: screen, roomy: true))
-            // Stretched large at a side of the screen: offer to cover it.
-            let now = viewModel.islandScreenRect, room = viewModel.geometry.tileArea
-            var side: FreePlacement.Side?
-            if now.height > room.height * 0.7 || now.width > room.width * 0.42 {
-                let left = now.minX - room.minX, right = room.maxX - now.maxX
-                if min(left, right) < 26 { side = left <= right ? .left : .right }
-            }
-            offerSnap(side)
+            place(NotchGeometry.free(FreePlacement(rect: rect, in: viewModel.geometry.freeArea), on: screen))
         }
         updateInteractiveRect()
-    }
-
-    /// Shows (or removes) the highlighted area the panel would drop into.
-    private func offerSnap(_ side: FreePlacement.Side?) {
-        guard let viewModel, let panel, side != snapTarget else { return }
-        snapTarget = side
-        if let side {
-            snapPreview.show(viewModel.geometry.tile(side, fraction: 0.5), from: viewModel.islandScreenRect, below: panel.level)
-            Haptics.tick()
-        } else {
-            snapPreview.hide()
-        }
-    }
-
-    /// Covers a side of the screen. The pill it closes into waits at that
-    /// edge, level with the pointer.
-    private func snap(to side: FreePlacement.Side, on screen: NSScreen) {
-        guard let viewModel else { return }
-        let area = FreePlacement.area(of: screen), size = viewModel.compact(viewModel.collapsedSize)
-        let y = min(max(NSEvent.mouseLocation.y, area.minY + area.height * 0.15), area.maxY - area.height * 0.15)
-        var placement = FreePlacement(rect: NSRect(x: side == .left ? area.minX : area.maxX - size.width, y: y - size.height / 2,
-                                                   width: size.width, height: size.height), in: area)
-        placement.side = side
-        settings.sideWidth = 0.5
-        placement.save(on: screen)
-        animate { place(NotchGeometry.free(placement, on: screen)) }
-        Haptics.tick()
-        Log.debug("covers the \(side.rawValue) side")
     }
 
     private func endDrag() {
         guard let viewModel, let drag else { return }
         self.drag = nil
-        let target = snapTarget
-        snapTarget = nil
-        snapPreview.hide()
         guard drag.active else { return }
         ignoreTapUntil = Date().addingTimeInterval(0.25)
         // A moment's grace, so the panel doesn't snap shut on release.
         forcedExpandUntil = Date().addingTimeInterval(0.6)
         guard let free = viewModel.geometry.free,
               let screen = NSScreen.screens.first(where: { $0.frame == viewModel.geometry.screenFrame }) else { return }
-
-        if let target {
-            // It got big only to get here; coming off again it should be
-            // the size it was.
-            if case .resize = drag.kind { settings.setPanelSize(drag.startRect.size) }
-            snap(to: target, on: screen)
-            return
-        }
 
         // Dropped on the notch: back home.
         if case .move = drag.kind {
@@ -626,24 +547,14 @@ final class NotchController {
                 return
             }
         }
-        // Let go against a side of the screen, the closed pill sits right at
-        // that edge rather than where the middle of the island happened to be.
-        var home = free
-        if free.side == nil {
-            let rect = viewModel.islandScreenRect, area = viewModel.geometry.freeArea
-            let half = viewModel.compact(viewModel.collapsedSize).width / 2 + FreePlacement.margin
-            if rect.minX - area.minX < 12 { home.centerX = area.minX + half }
-            else if area.maxX - rect.maxX < 12 { home.centerX = area.maxX - half }
-        }
-        home.save(on: screen)
-        place(NotchGeometry.free(home, on: screen))
+        free.save(on: screen)
         Log.debug("moved to \(free)")
     }
 
     private func updateResizeHint(_ mouse: NSPoint) {
         guard let viewModel else { return }
         let edges = viewModel.state == .expanded
-            ? ResizeEdges.at(mouse, in: viewModel.islandScreenRect, docked: !viewModel.geometry.isFree, side: viewModel.side) : []
+            ? ResizeEdges.at(mouse, in: viewModel.islandScreenRect, docked: !viewModel.geometry.isFree) : []
         if viewModel.resizeEdges != edges { viewModel.resizeEdges = edges }
         if !edges.isEmpty {
             edges.cursor.set()
@@ -696,10 +607,7 @@ final class NotchController {
         // A fresh gesture (fingers just touched the trackpad) restarts both
         // accumulators, so one continuous swipe can't rack up enough distance
         // in one direction, overshoot, and then also trigger the reverse.
-        // A pause also starts a new swipe.
-        let pause = event.timestamp - lastScrollEventAt
-        lastScrollEventAt = event.timestamp
-        if event.phase.contains(.began) || pause > 0.35 {
+        if event.phase.contains(.began) {
             scrollAccumulatorX = 0
             scrollAccumulatorY = 0
         }
@@ -708,36 +616,44 @@ final class NotchController {
 
         let threshold: CGFloat = 36
 
-        // You always swipe AWAY from the edge the island sits at to open it,
-        // and back towards that edge to close it: down from the notch, up
-        // from the bottom, left from the right side, right from the left.
-        // The other direction changes page.
-        //
-        // With natural scrolling (the default) a positive delta means the
-        // fingers moved down, or right.
-        let edge = viewModel.edge
-        let away: CGFloat, along: CGFloat
-        switch edge {
-        case .top: (away, along) = (scrollAccumulatorY, scrollAccumulatorX)
-        case .bottom: (away, along) = (-scrollAccumulatorY, scrollAccumulatorX)
-        case .left: (away, along) = (scrollAccumulatorX, scrollAccumulatorY)
-        case .right: (away, along) = (-scrollAccumulatorX, scrollAccumulatorY)
-        }
-
-        // Changing page. Only when this direction clearly dominates, so a
-        // slightly slanted swipe can't do both, and never on a side panel,
-        // which shows every page already.
-        if viewModel.state == .expanded, viewModel.side == nil,
-           abs(along) > threshold, abs(along) > abs(away),
+        // Horizontal — page switching. Only meaningful once the panel is
+        // already open, and only when the horizontal component of THIS
+        // gesture actually dominates the vertical one, so a mostly-vertical
+        // swipe with a little sideways drift can't flip pages by accident.
+        if viewModel.state == .expanded,
+           abs(scrollAccumulatorX) > threshold,
+           abs(scrollAccumulatorX) > abs(scrollAccumulatorY),
            Date().timeIntervalSince(lastPageSwitchAt) > 0.5 {
-            // Scrolling through a long note isn't a swipe.
-            if edge.isSide, isOverScrollableText(event) { return }
+            // NOTE ON DIRECTION: same natural-scrolling caveat as the
+            // vertical gesture below, and equally unverified on real
+            // hardware. This assumes a positive scrollingDeltaX means
+            // swiping right, which moves to the PREVIOUS page — matching
+            // Mission Control, where swiping right brings the space to the
+            // left into view. Swap the two branches if it feels backwards.
             lastPageSwitchAt = Date()
-            // Leftover drift from this same swipe must not close the panel.
+            // Also refreshes the VERTICAL debounce timer and resets the
+            // vertical accumulator — a real swipe is essentially never pure
+            // horizontal, and leftover Y drift from this same gesture
+            // (particularly the momentum/inertial tail after fingers lift)
+            // was crossing the collapse threshold moments after the page
+            // switch already fired, closing the island right after opening
+            // the page you swiped to.
             lastScrollGestureAt = Date()
-            let direction = along > 0 ? -1 : 1
+            let direction = scrollAccumulatorX > 0 ? -1 : 1
             scrollAccumulatorX = 0
             scrollAccumulatorY = 0
+            // Wraps rather than clamping — page 0 and page 3 sit adjacent to
+            // each other in both directions, the same way a real carousel
+            // works, rather than a linear strip where reaching the far page
+            // from the near end takes as many swipes as there are pages
+            // between them with no shortcut. This used to also special-case
+            // the wrap boundary itself (page 3 → 0, or the reverse) as an
+            // instant cut rather than an animated slide, to avoid sweeping
+            // across every page in between — NotchView's `expanded` now
+            // handles that smoothing itself via a circular paging strip
+            // with duplicated boundary pages, so this can just set the
+            // logical target plainly and let the view figure out how to
+            // get there smoothly.
             // Steps through the VISIBLE pages only, in order, wrapping.
             let pages = viewModel.visiblePages
             guard pages.count > 1 else { return }
@@ -747,29 +663,32 @@ final class NotchController {
             return
         }
 
-        guard abs(away) > abs(along), abs(away) > threshold,
+        // Vertical — expand/collapse, unchanged from before, just now gated
+        // behind the same axis-dominance test so it can't fire alongside a
+        // horizontal page-switch on the same gesture.
+        guard abs(scrollAccumulatorY) > abs(scrollAccumulatorX),
               Date().timeIntervalSince(lastScrollGestureAt) > 0.5 else { return }
-        let open = viewModel.state == .expanded
-        guard (away > 0) != open else { return }
-        if open, !edge.isSide, isOverScrollableText(event) { return }
-        lastScrollGestureAt = Date()
-        lastPageSwitchAt = Date()
-        scrollAccumulatorX = 0
-        scrollAccumulatorY = 0
-        // After closing by swipe the pointer is often no longer on the pill.
-        animate { setState(open ? .collapsed : .expanded) }
-    }
 
-    /// Over text that has more lines than fit, so a swipe there scrolls it.
-    private func isOverScrollableText(_ event: NSEvent) -> Bool {
-        var view = panel?.contentView?.hitTest(event.locationInWindow)
-        while let current = view {
-            if let scroll = current as? NSScrollView, let content = scroll.documentView {
-                return content.frame.height > scroll.contentSize.height + 1
-            }
-            view = current.superview
+        // NOTE ON DIRECTION: AppKit applies the System Settings > Trackpad
+        // natural-scrolling preference before this number reaches us. With
+        // natural scrolling on (the default), swiping two fingers DOWN the
+        // trackpad reports a POSITIVE scrollingDeltaY, which is what makes
+        // "swipe down to open, swipe up to close" match the physical gesture
+        // below. Unverified on real hardware — if it feels backwards, or with
+        // natural scrolling turned off, swap the two comparisons.
+        if scrollAccumulatorY > threshold, viewModel.state != .expanded {
+            lastScrollGestureAt = Date()
+            lastPageSwitchAt = Date()
+            scrollAccumulatorY = 0
+            scrollAccumulatorX = 0
+            animate { setState(.expanded) }
+        } else if scrollAccumulatorY < -threshold, viewModel.state == .expanded {
+            lastScrollGestureAt = Date()
+            lastPageSwitchAt = Date()
+            scrollAccumulatorY = 0
+            scrollAccumulatorX = 0
+            animate { setState(.collapsed) }
         }
-        return false
     }
 
     // MARK: - Volume HUD
@@ -838,11 +757,6 @@ final class NotchController {
     /// number is red" without needing separate wording for the occasion.
     private func forceExpandToStatusPage() {
         guard let viewModel, settings.batteryPopup, settings.isPageVisible(1) else { return }
-        // Don't cover half the screen to say this.
-        if viewModel.side != nil {
-            showNotice(icon: viewModel.battery.isCharging ? "bolt.fill" : "battery.25", label: viewModel.battery.percentage.map { "\($0)%" } ?? "Battery")
-            return
-        }
         // Shorter grace window than a Pomodoro phase completing (5s) —
         // these fire more often and matter less individually, so holding
         // the panel open just as long would be more intrusive than useful,
@@ -852,17 +766,6 @@ final class NotchController {
         animate {
             setState(.expanded)
             viewModel.expandedPage = 1
-        }
-    }
-
-    /// A short notice on the closed island.
-    private func showNotice(icon: String, label: String) {
-        guard let viewModel else { return }
-        let event = NotchViewModel.ConfirmationEvent(icon: icon, label: label, confirms: false)
-        animate { viewModel.confirmationHUD = event }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            guard self?.viewModel?.confirmationHUD == event else { return }
-            self?.animate { self?.viewModel?.confirmationHUD = nil }
         }
     }
 
@@ -1004,7 +907,6 @@ final class NotchController {
 
         // Opening the timer page is optional (Settings); the sound isn't.
         guard settings.timerPopup, settings.isPageVisible(2) else { return }
-        if viewModel.side != nil { showNotice(icon: "timer", label: viewModel.pomodoro.phase.label); return }
 
         // Held open regardless of cursor position for 5 seconds — see the
         // grace-period check in tickHover's `.expanded` case for why this is
@@ -1126,12 +1028,6 @@ final class NotchController {
         // value is stored, so act on the next run-loop turn.)
         settings.$displayMode.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.screensChanged() }
-        }.store(in: &settingsObservers)
-        settings.$panelWidth.merge(with: settings.$panelHeight).dropFirst(2).sink { [weak self] _ in
-            DispatchQueue.main.async {
-                guard let self, self.drag == nil, self.viewModel?.geometry.isFree == true else { return }
-                self.place(NotchGeometry.current())
-            }
         }.store(in: &settingsObservers)
         settings.$hideInFullScreen.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateFullScreenWatching() }

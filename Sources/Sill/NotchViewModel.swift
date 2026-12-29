@@ -285,22 +285,8 @@ final class NotchViewModel: ObservableObject {
 
     /// The open panel at the size the user chose (see `PanelLayout`).
     var panel: PanelLayout {
-        if let side { return PanelLayout(side: geometry.tile(side).size, pages: visiblePages.count) }
-        return freestandingPanel
-    }
-
-    /// Set while the panel covers a side of the screen.
-    var side: FreePlacement.Side? { geometry.free?.side }
-
-    /// The edge the island opens away from.
-    var edge: FreePlacement.Edge {
-        guard let free = geometry.free else { return .top }
-        return free.edge(of: screenRect(for: compact(collapsedSize)), in: geometry.freeArea)
-    }
-
-    var freestandingPanel: PanelLayout {
         PanelLayout(width: SillSettings.shared.panelWidth, height: SillSettings.shared.panelHeight,
-                    screen: geometry.isFree ? geometry.freeArea.size : geometry.screenFrame.size,
+                    screen: geometry.screenFrame.size,
                     notch: geometry.isFree ? nil : geometry.notchSize.height + 2)
     }
 
@@ -308,7 +294,7 @@ final class NotchViewModel: ObservableObject {
 
     /// The closed pill follows the panel's text size — but only away from
     /// the notch, where it has no hardware to line up with.
-    var compactScale: CGFloat { geometry.isFree ? min(freestandingPanel.scale, 1.5) : 1 }
+    var compactScale: CGFloat { geometry.isFree ? panel.scale : 1 }
 
     /// On-screen size of a closed/peek/pop-up size.
     func compact(_ size: CGSize) -> CGSize {
@@ -378,15 +364,12 @@ final class NotchViewModel: ObservableObject {
                height: size.height)
     }
 
-    var islandScreenRect: NSRect {
-        if state == .expanded, let side { return geometry.tile(side) }
-        return screenRect(for: currentSize)
-    }
+    var islandScreenRect: NSRect { screenRect(for: currentSize) }
 
     /// Top-left corner of the island inside the canvas window.
     var islandOffset: CGPoint {
-        let rect = islandScreenRect, canvas = geometry.canvas
-        return CGPoint(x: rect.minX - canvas.minX, y: canvas.maxY - rect.maxY)
+        let rect = islandScreenRect, window = geometry.windowOrigin
+        return CGPoint(x: rect.minX - window.x, y: window.y + NotchGeometry.canvasSize.height - rect.maxY)
     }
 
     /// Generous target so you don't have to hit the notch pixel-perfectly.

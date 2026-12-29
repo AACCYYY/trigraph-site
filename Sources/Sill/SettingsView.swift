@@ -161,7 +161,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Size & position")
                 } footer: {
-                    Text("Drag the closed island anywhere on the screen; drop it on the notch to put it back. To resize, open it and pull its sides, bottom or corners. A bigger panel shows more: more deadlines and clipboard items, larger artwork and a taller note. Drag it open to the left or right side of the screen, or stretch it large there, and it clicks in to cover that side with every page at once. Swipe away from the edge to open Sill, and towards it to close.")
+                    Text("Drag the closed island anywhere on the screen; drop it on the notch to put it back. To resize, open it and pull its sides, bottom or corners. A bigger panel shows more: more deadlines and clipboard items, larger artwork and a taller note.")
                 }
                 Section {
                     Toggle("Glow", isOn: $settings.glowEnabled)
