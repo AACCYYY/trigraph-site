@@ -1,0 +1,51 @@
+may post events: true
+screen (0.0, 0.0, 1024.0, 768.0) area (0.0, 0.0, 1024.0, 743.0) home (422.0, 736.0, 180.0, 32.0)
+PASS std page 0 inside (296.0, 150.0)
+PASS std page 1 inside (296.0, 150.0)
+PASS std page 2 inside (296.0, 150.0)
+PASS std page 3 inside (296.0, 150.0)
+PASS std page 4 inside (296.0, 150.0)
+PASS min page 0 inside (252.0, 128.0)
+PASS min page 1 inside (252.0, 128.0)
+PASS min page 2 inside (252.0, 128.0)
+PASS min page 3 inside (252.0, 128.0)
+PASS min page 4 inside (252.0, 128.0)
+PASS wide page 0 inside (600.0, 170.0)
+PASS wide page 1 inside (600.0, 170.0)
+PASS wide page 2 inside (600.0, 170.0)
+PASS wide page 3 inside (600.0, 170.0)
+PASS wide page 4 inside (600.0, 170.0)
+PASS tall page 0 inside (270.0, 364.0)
+PASS tall page 1 inside (270.0, 364.0)
+PASS tall page 2 inside (270.0, 364.0)
+PASS tall page 3 inside (270.0, 364.0)
+PASS tall page 4 inside (270.0, 364.0)
+PASS big page 0 inside (560.0, 360.0)
+PASS big page 1 inside (560.0, 360.0)
+PASS big page 2 inside (560.0, 360.0)
+PASS big page 3 inside (560.0, 360.0)
+PASS big page 4 inside (560.0, 360.0)
+PASS closes when the pointer leaves
+PASS dragging off the notch frees it
+PASS lands under the pointer (290.0, 601.0, 200.0, 34.0)
+PASS a drag doesn't open it
+PASS position is remembered
+PASS a click still opens it
+PASS corner resize (296.0, 150.0) -> (496.0, 270.0)
+PASS opposite corner stays
+PASS left side resize
+PASS stays open after resizing
+PASS open panel moves by its top bar
+PASS the tall note takes typing: 'hi'
+PASS corner 0 (4.0, 4.0, 254.68581598680532, 43.296588717756904) opens to (4.0, 4.0, 480.0, 270.0)
+PASS corner 0 closes
+PASS corner 1 (765.3141840131947, 4.0, 254.68581598680532, 43.296588717756904) opens to (540.0, 4.0, 480.0, 270.0)
+PASS corner 1 closes
+PASS corner 2 (4.0, 688.0, 254.68581598680532, 43.296588717756904) opens to (4.0, 461.2965887177569, 480.0, 270.0)
+PASS corner 2 closes
+PASS corner 3 (765.3141840131947, 683.0, 254.68581598680532, 43.296588717756904) opens to (540.0, 456.2965887177569, 480.0, 270.0)
+PASS corner 3 closes
+PASS dropping it on the notch puts it back
+PASS home rect (422.0, 736.0, 180.0, 32.0)
+PASS docked resize keeps it centred
+ALL PASSED
