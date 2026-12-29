@@ -139,6 +139,30 @@ struct SettingsView: View {
                     Text("Hidden pages are skipped when you swipe. Pop-ups that open a hidden page stay quiet.")
                 }
                 Section {
+                    Picker("Size", selection: presetBinding) {
+                        ForEach(SillSettings.panelSizes.indices, id: \.self) { index in
+                            Text(SillSettings.panelSizes[index].name).tag(index)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    LabeledContent("Width") {
+                        Slider(value: $settings.panelWidth,
+                               in: Double(PanelLayout.minimum.width)...Double(PanelLayout.maximum.width))
+                    }
+                    LabeledContent("Height") {
+                        Slider(value: $settings.panelHeight,
+                               in: Double(PanelLayout.minimum.height)...Double(PanelLayout.maximum.height))
+                    }
+                    LabeledContent("Position") {
+                        Button("Move Back to the Notch") { controller?.returnToNotch() }
+                            .controlSize(.small)
+                    }
+                } header: {
+                    Text("Size & position")
+                } footer: {
+                    Text("Drag the closed island anywhere on the screen; drop it on the notch to put it back. To resize, open it and pull its sides, bottom or corners. A bigger panel shows more: more deadlines and clipboard items, larger artwork and a taller note.")
+                }
+                Section {
                     Toggle("Glow", isOn: $settings.glowEnabled)
                     Picker("Glow colour", selection: $settings.glowColor) {
                         ForEach(SillSettings.glowColors.indices, id: \.self) { index in
@@ -146,18 +170,12 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(!settings.glowEnabled)
-                    Picker("Panel size", selection: $settings.panelSize) {
-                        ForEach(SillSettings.panelSizes.indices, id: \.self) { index in
-                            Text(SillSettings.panelSizes[index].name).tag(index)
-                        }
-                    }
-                    .pickerStyle(.segmented)
                     Toggle("Trackpad feedback", isOn: $settings.haptics)
                     Toggle("Show chords from a MIDI keyboard", isOn: $settings.midiChords)
                 } header: {
                     Text("Look")
                 } footer: {
-                    Text("The glow colour also tints the active page dot. Panel size scales the whole open panel. Trackpad feedback is a light tick when you swipe pages or open the island (Force Touch trackpads). MIDI chords: play a connected keyboard and the closed island names the chord; it only listens, so FL Studio keeps using the keyboard as normal.")
+                    Text("The glow colour also tints the active page dot. Trackpad feedback is a light tick when you swipe pages or open the island (Force Touch trackpads). MIDI chords: play a connected keyboard and the closed island names the chord; it only listens, so FL Studio keeps using the keyboard as normal.")
                 }
             }
             .formStyle(.grouped)
@@ -205,6 +223,11 @@ struct SettingsView: View {
                 }
             }
         )
+    }
+
+    private var presetBinding: Binding<Int> {
+        Binding(get: { settings.panelPreset },
+                set: { if SillSettings.panelSizes.indices.contains($0) { settings.setPanelSize(SillSettings.presetSize($0)) } })
     }
 
     private func pageBinding(_ page: Int) -> Binding<Bool> {

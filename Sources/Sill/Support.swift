@@ -48,6 +48,7 @@ struct WelcomeView: View {
             }
             VStack(alignment: .leading, spacing: 12) {
                 row("cursorarrow", "Point at the notch to peek, click it to open, and swipe sideways with two fingers to change page.")
+                row("arrow.up.and.down.and.arrow.left.and.right", "Drag Sill anywhere on your screen. Open it and pull an edge to make it bigger or smaller.")
                 row("tray.and.arrow.down", "Drop a file on the notch to keep it there for later.")
                 row("gearshape", "Settings and Quit are in the capsule icon in your menu bar.")
             }

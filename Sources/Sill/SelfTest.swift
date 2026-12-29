@@ -1,0 +1,120 @@
+#if SILLTEST
+import AppKit
+
+/// Test builds only (-DSILLTEST): drives the real island with real mouse
+/// positions and events, checks where it ends up and takes screenshots.
+final class SelfTest {
+    let c: NotchController
+    var failures = 0
+    init(_ c: NotchController) { self.c = c }
+
+    func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
+    func ui<T>(_ f: () -> T) -> T { DispatchQueue.main.sync(execute: f) }
+    func check(_ ok: Bool, _ what: String) { print(ok ? "PASS" : "FAIL", what); if !ok { failures += 1 }; fflush(stdout) }
+    var vm: NotchViewModel { c.testModel }
+    var rect: NSRect { ui { c.testModel.islandScreenRect } }
+    var screen: NSScreen { NSScreen.screens[0] }
+
+    func warp(_ p: NSPoint) {
+        CGWarpMouseCursorPosition(CGPoint(x: p.x, y: screen.frame.maxY - p.y)); pause(0.03)
+    }
+    /// Real system events, delivered the way a trackpad's are.
+    func send(_ t: CGEventType) {
+        let m = NSEvent.mouseLocation
+        CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: CGPoint(x: m.x, y: screen.frame.maxY - m.y), mouseButton: .left)?.post(tap: .cghidEventTap)
+        pause(0.03)
+    }
+    func dragMouse(_ a: NSPoint, _ b: NSPoint) {
+        warp(a); pause(0.25); send(.leftMouseDown)
+        for i in 1...12 { let f = CGFloat(i) / 12
+            let q = CGPoint(x: a.x + (b.x - a.x) * f, y: screen.frame.maxY - (a.y + (b.y - a.y) * f))
+            CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: q, mouseButton: .left)?.post(tap: .cghidEventTap); pause(0.04) }
+        send(.leftMouseUp); pause(0.5)
+    }
+    func shot(_ name: String) {
+        pause(0.5)
+        let r = rect.insetBy(dx: -45, dy: -45).intersection(screen.frame)
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-x", "-R\(Int(r.minX)),\(Int(screen.frame.maxY - r.maxY)),\(Int(r.width)),\(Int(r.height))", "shots/\(name).png"]
+        try? p.run(); p.waitUntilExit()
+    }
+    func open(_ page: Int) {
+        warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.3)
+        if ui({ vm.state != .expanded }) { ui { c.toggle() }; pause(0.6) }
+        ui { vm.expandedPage = page }; pause(0.7)
+    }
+    func close() { warp(NSPoint(x: screen.frame.midX, y: screen.frame.midY)); pause(1.2)
+        if vm.state != .collapsed { warp(NSPoint(x: 30, y: 300)); pause(1.2) } }
+    func inside() -> Bool { screen.frame.contains(rect) && ui({ c.testPanel.frame }).contains(rect) }
+
+    func run() {
+        let s = SillSettings.shared
+        print("may post events:", CGPreflightPostEventAccess())
+        ui { vm.testFill() }
+        for t in ["Meeting notes for Thursday", "https://getsill.pages.dev", "lorem ipsum dolor sit amet", "x² + y² = 1", "Buy oat milk", "IA draft, paragraph three"] {
+            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string); pause(1.3) }
+        ui { c.returnToNotch() }; pause(0.4)
+        print("screen", screen.frame, "area", FreePlacement.area(of: screen), "home", rect)
+
+        for (n, p) in [("std", CGSize(width: 296, height: 150)), ("min", CGSize(width: 252, height: 120)), ("wide", CGSize(width: 600, height: 170)),
+                       ("tall", CGSize(width: 270, height: 380)), ("big", CGSize(width: 560, height: 360))] {
+            ui { s.setPanelSize(p) }
+            for page in 0..<5 { open(page); shot("\(n)-\(page)"); check(inside(), "\(n) page \(page) inside \(rect.size)") }
+            close()
+        }
+        ui { s.setPanelSize(CGSize(width: 296, height: 150)) }
+        close(); check(vm.state == .collapsed, "closes when the pointer leaves")
+
+        // Drag off the notch.
+        dragMouse(NSPoint(x: rect.midX + 10, y: rect.midY), NSPoint(x: 400, y: 620))
+        check(vm.geometry.isFree, "dragging off the notch frees it")
+        check(abs(rect.midX - 390) < 15 && abs(rect.midY - 620) < 25, "lands under the pointer \(rect)")
+        check(vm.state != .expanded, "a drag doesn't open it"); shot("free-peek"); close(); shot("free-idle")
+        let kept = rect
+        ui { c.testReload() }; check(abs(rect.midX - kept.midX) < 1 && abs(rect.midY - kept.midY) < 1, "position is remembered")
+        // A plain click still opens it.
+        warp(NSPoint(x: rect.midX, y: rect.midY)); pause(0.4); send(.leftMouseDown); pause(0.05); send(.leftMouseUp); pause(0.7)
+        check(vm.state == .expanded, "a click still opens it")
+        shot("free-open")
+        // Resize by corner and by side; the opposite edges hold still.
+        var before = rect
+        dragMouse(NSPoint(x: before.maxX - 2, y: before.minY + 2), NSPoint(x: before.maxX + 198, y: before.minY - 118))
+        check(abs(rect.width - before.width - 200) < 3 && abs(rect.height - before.height - 120) < 3, "corner resize \(before.size) -> \(rect.size)")
+        check(abs(rect.minX - before.minX) < 1.5 && abs(rect.maxY - before.maxY) < 1.5, "opposite corner stays")
+        shot("free-resized")
+        before = rect
+        dragMouse(NSPoint(x: before.minX + 2, y: before.midY), NSPoint(x: before.minX + 102, y: before.midY))
+        check(abs(rect.width - before.width + 100) < 3 && abs(rect.maxX - before.maxX) < 1.5, "left side resize")
+        check(vm.state == .expanded, "stays open after resizing")
+        before = rect
+        dragMouse(NSPoint(x: before.midX + 60, y: before.maxY - 9), NSPoint(x: before.midX + 160, y: before.maxY - 49))
+        check(abs(rect.midX - before.midX - 100) < 2 && abs(rect.midY - before.midY + 40) < 2, "open panel moves by its top bar")
+        ui { s.setPanelSize(CGSize(width: 420, height: 300)); vm.quickNote.text = "" }; open(3)
+        warp(NSPoint(x: rect.midX, y: rect.minY + 60)); pause(0.2); send(.leftMouseDown); send(.leftMouseUp); pause(0.3)
+        for k in [4, 34] as [CGKeyCode] { CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: true)?.post(tap: .cghidEventTap); CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: false)?.post(tap: .cghidEventTap); pause(0.1) }
+        check(ui { vm.quickNote.text } == "hi", "the tall note takes typing: '\(ui { vm.quickNote.text })'")
+        shot("note"); ui { vm.quickNote.text = ""; s.setPanelSize(CGSize(width: 480, height: 270)) }
+        close()
+        // Every corner: opens fully on screen.
+        for (i, p) in [NSPoint(x: 3, y: 5), NSPoint(x: screen.frame.maxX - 3, y: 5), NSPoint(x: 3, y: screen.frame.maxY - 60), NSPoint(x: screen.frame.maxX - 3, y: screen.frame.maxY - 60)].enumerated() {
+            dragMouse(NSPoint(x: rect.midX, y: rect.midY), p); let pill = rect; let okPill = inside()
+            open(1); check(okPill && inside() && rect.insetBy(dx: -8, dy: -8).contains(NSPoint(x: pill.midX, y: pill.midY)), "corner \(i) \(pill) opens to \(rect)")
+            if i == 1 { shot("corner") }
+            close(); check(vm.state == .collapsed, "corner \(i) closes")
+        }
+        ui { vm.volumeHUD = .init(value: 0.6, muted: false) }; shot("free-volume"); ui { vm.volumeHUD = nil }
+        ui { vm.confirmationHUD = .init(icon: "tray", label: "Staged") }; pause(0.8); shot("free-staged"); ui { vm.confirmationHUD = nil }; pause(0.4)
+        // Back home.
+        dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: screen.frame.midX + 15, y: screen.frame.maxY - 8))
+        check(!vm.geometry.isFree && FreePlacement.saved == nil, "dropping it on the notch puts it back")
+        close(); check(abs(rect.midX - screen.frame.midX) < 1 && rect.maxY == screen.frame.maxY, "home rect \(rect)")
+        // Docked resize is symmetrical.
+        ui { s.setPanelSize(CGSize(width: 296, height: 150)) }; open(1); before = rect
+        dragMouse(NSPoint(x: before.maxX - 2, y: before.midY - 20), NSPoint(x: before.maxX + 58, y: before.midY - 20))
+        check(abs(rect.width - before.width - 120) < 3 && abs(rect.midX - before.midX) < 1, "docked resize keeps it centred")
+        shot("docked-resized")
+        print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED"); fflush(stdout)
+        exit(failures == 0 ? 0 : 1)
+    }
+}
+#endif

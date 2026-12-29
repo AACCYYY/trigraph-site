@@ -300,3 +300,15 @@ final class CalendarDeadlines: ObservableObject {
         }
     }
 }
+
+#if SILLTEST
+extension CalendarDeadlines {
+    func testFill() {
+        stop()
+        authorizationDenied = false
+        upcoming = ["History essay", "Physics problem set", "French oral recording", "Maths IA draft two", "Chemistry lab report on titration", "Read chapters 4 to 6", "Economics quiz", "Karate class plan", "Pay phone bill", "Book dentist"].enumerated().map {
+            Deadline(id: "\($0.offset)", title: $0.element, dueDate: Date().addingTimeInterval(Double($0.offset + 1) * 9000), isReminder: $0.offset % 3 == 1)
+        }
+    }
+}
+#endif

@@ -269,17 +269,29 @@ final class NotchViewModel: ObservableObject {
                height: collapsedSize.height + 4)
     }
 
-    /// The open panel's layout size. Every page inside is measured against
-    /// this; Settings → Look → Panel size scales the whole thing uniformly
-    /// (see `expandedSize`), so those measurements stay valid at any size.
-    static let expandedBaseSize = CGSize(width: 296, height: 142)
-
-    var panelScale: CGFloat { SillSettings.shared.panelScale }
-
-    var expandedSize: CGSize {
-        CGSize(width: Self.expandedBaseSize.width * panelScale,
-               height: Self.expandedBaseSize.height * panelScale)
+    /// The open panel at the size the user chose (see `PanelLayout`).
+    var panel: PanelLayout {
+        PanelLayout(width: SillSettings.shared.panelWidth, height: SillSettings.shared.panelHeight,
+                    screen: geometry.screenFrame.size,
+                    notch: geometry.isFree ? nil : geometry.notchSize.height + 2)
     }
+
+    var expandedSize: CGSize { panel.size }
+
+    /// The closed pill follows the panel's text size — but only away from
+    /// the notch, where it has no hardware to line up with.
+    var compactScale: CGFloat { geometry.isFree ? panel.scale : 1 }
+
+    /// On-screen size of a closed/peek/pop-up size.
+    func compact(_ size: CGSize) -> CGSize {
+        CGSize(width: size.width * compactScale, height: size.height * compactScale)
+    }
+
+    /// Clear space at the top of the open panel: the notch, or the drag bar.
+    var panelTopInset: CGFloat { geometry.isFree ? PanelLayout.dragBar * panel.scale : geometry.notchSize.height + 2 }
+
+    /// Edges under the pointer (or being pulled), to highlight them.
+    @Published var resizeEdges: ResizeEdges = []
 
     var currentSize: CGSize {
         // These HUDs only override the COLLAPSED size — if you're already
@@ -294,23 +306,25 @@ final class NotchViewModel: ObservableObject {
         // warrant showing the actual status/timer page, not just a small
         // collapsed-state popup.
         if state == .collapsed {
-            if volumeHUD != nil { return volumeHUDSize }
-            if chordHUD != nil { return deadlineHUDSize }
-            if deadlineHUD != nil { return deadlineHUDSize }
-            if joinHUD != nil { return deadlineHUDSize }
-            if mailHUD != nil { return mailHUDSize }
-            if downloadHUD != nil { return downloadHUDSize }
-            if confirmationHUD != nil { return confirmationHUDSize }
-            if eyeBreakHUDEndsAt != nil { return deadlineHUDSize }
+            if volumeHUD != nil { return compact(volumeHUDSize) }
+            if chordHUD != nil { return compact(deadlineHUDSize) }
+            if deadlineHUD != nil { return compact(deadlineHUDSize) }
+            if joinHUD != nil { return compact(deadlineHUDSize) }
+            if mailHUD != nil { return compact(mailHUDSize) }
+            if downloadHUD != nil { return compact(downloadHUDSize) }
+            if confirmationHUD != nil { return compact(confirmationHUDSize) }
+            if eyeBreakHUDEndsAt != nil { return compact(deadlineHUDSize) }
         }
         switch state {
-        case .collapsed: return collapsedSize
-        case .peeking: return peekSize
+        case .collapsed: return compact(collapsedSize)
+        case .peeking: return compact(peekSize)
         case .expanded: return expandedSize
         }
     }
 
     var cornerRadii: (top: CGFloat, bottom: CGFloat) {
+        // Away from the notch: a full capsule when closed.
+        if geometry.isFree { return (0, state == .expanded ? 22 : currentSize.height / 2) }
         if state == .collapsed,
            volumeHUD != nil || deadlineHUD != nil || mailHUD != nil
                || downloadHUD != nil || confirmationHUD != nil || eyeBreakHUDEndsAt != nil
@@ -327,9 +341,10 @@ final class NotchViewModel: ObservableObject {
     // MARK: - Screen-space rects (global, bottom-left origin)
 
     func screenRect(for size: CGSize) -> NSRect {
+        if let free = geometry.free { return free.rect(for: size, in: geometry.freeArea) }
         // Centred on the notch, not on the screen. Identical on a MacBook, but
         // correct if a display ever reports an off-centre camera housing.
-        NSRect(x: geometry.notchCenterX - size.width / 2,
+        return NSRect(x: geometry.notchCenterX - size.width / 2,
                y: geometry.screenFrame.maxY - size.height,
                width: size.width,
                height: size.height)
@@ -337,8 +352,14 @@ final class NotchViewModel: ObservableObject {
 
     var islandScreenRect: NSRect { screenRect(for: currentSize) }
 
+    /// Top-left corner of the island inside the canvas window.
+    var islandOffset: CGPoint {
+        let rect = islandScreenRect, window = geometry.windowOrigin
+        return CGPoint(x: rect.minX - window.x, y: window.y + NotchGeometry.canvasSize.height - rect.maxY)
+    }
+
     /// Generous target so you don't have to hit the notch pixel-perfectly.
     var hoverScreenRect: NSRect {
-        islandScreenRect.insetBy(dx: -26, dy: -6)
+        islandScreenRect.insetBy(dx: geometry.isFree ? -5 : -26, dy: -6)
     }
 }

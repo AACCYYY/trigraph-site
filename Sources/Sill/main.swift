@@ -42,6 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installStatusItem()
         StartProjects.shared.onStarted = { [weak controller] _ in controller?.showStarted() }
         StartProjects.shared.activate()
+        #if SILLTEST
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            let test = SelfTest(controller)
+            Thread.detachNewThread { test.run() }
+        }
+        #endif
     }
 
     /// First launch only. Closing the window counts as "start".
@@ -131,6 +137,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggle.target = self
         menu.addItem(toggle)
 
+        let home = NSMenuItem(title: "Move Back to the Notch", action: #selector(returnToNotch), keyEquivalent: "")
+        home.target = self
+        menu.addItem(home)
+
         // Keep Awake ▸ Off / For 1 Hour / For 3 Hours / Until Turned Off.
         // Rebuilt each time it opens (menuNeedsUpdate) so the tick and the
         // "until 14:30" line are current.
@@ -204,6 +214,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         default: KeepAwake.shared.turnOn(forHours: Double(sender.tag))
         }
     }
+
+    @objc private func returnToNotch() { controller?.returnToNotch() }
 
     @objc private func toggleIsland() {
         controller?.toggle()

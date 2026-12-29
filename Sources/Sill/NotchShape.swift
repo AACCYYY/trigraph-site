@@ -8,6 +8,8 @@ import SwiftUI
 struct NotchShape: Shape {
     var topRadius: CGFloat = 12
     var bottomRadius: CGFloat = 22
+    /// Away from the notch: an ordinary rounded rectangle, no flares.
+    var floating: Bool = false
 
     // Let SwiftUI interpolate the corner radii during the expand animation.
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
@@ -19,6 +21,10 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if floating {
+            let r = min(bottomRadius, min(rect.width, rect.height) / 2)
+            return Path(roundedRect: rect, cornerRadius: max(0, r), style: .continuous)
+        }
         let tr = min(topRadius, rect.height / 2)
         let br = min(bottomRadius, min(rect.height, rect.width / 2))
 

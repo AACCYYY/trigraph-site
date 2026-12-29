@@ -2,6 +2,8 @@ name: Build and test Sill for Mac
 on:
   push:
     branches: [sill-app]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: macos-15
@@ -14,12 +16,24 @@ jobs:
           chmod +x make-app.sh make-dmg.sh
           swift build -c release 2>&1 | grep -E "error|warning: (unused|var|imm)|Compiling|Build" | tail -40
           ./make-dmg.sh || { tail -60 /tmp/sill-universal-build.log; exit 1; }
+      - name: Drag, resize and open it for real
+        run: |
+          mkdir -p shots
+          swift build -c debug --build-path .build-test -Xswiftc -DSILLTEST 2>&1 | grep -E "error|Compiling|Build" | tail -20
+          B=.build-test/debug/Sill
+          defaults write Sill sillWelcomed -bool true
+          osascript -e 'tell application "Finder" to close every window' || true
+          "$B" > shots/selftest.log 2>&1 & P=$!
+          for i in $(seq 240); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          kill $P 2>/dev/null && echo TIMEOUT >> shots/selftest.log
+          cat shots/selftest.log
+          grep -q "ALL PASSED" shots/selftest.log
       - name: Check the files
         run: |
           lipo -archs Sill.app/Contents/MacOS/Sill
           plutil -lint Sill.app/Contents/Info.plist
           codesign --verify --strict --verbose=2 Sill.app
-          hdiutil verify Sill-1.0.dmg
+          hdiutil verify Sill-1.1.dmg
           ! strings Sill.app/Contents/MacOS/Sill | grep -iE "open-meteo|nordvpn|really hurt|managebac"
       - name: Run it
         run: |
@@ -34,9 +48,11 @@ jobs:
           defaults write dev.pages.getsill sillWelcomed -bool true
           run normal 20
       - uses: actions/upload-artifact@v4
+        with:
+          name: Sill-1.1
+          path: Sill-1.1.dmg
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: sill
-          path: |
-            Sill-1.0.dmg
-            shots
+          name: test-pictures
+          path: shots

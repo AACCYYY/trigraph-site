@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 /// A container that only accepts clicks inside the island silhouette. Without
-/// it, the invisible 720x340 canvas swallows every click near the top of the
+/// it, the invisible canvas swallows every click near the top of the
 /// screen — including your menu bar.
 ///
 /// This wraps the hosting view rather than subclassing `NSHostingView`. Apple
@@ -32,6 +32,9 @@ final class NotchPanel: NSPanel {
     /// does not steal focus from whatever you were doing.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    /// Near a screen edge part of the (invisible) canvas is off screen;
+    /// AppKit must not "helpfully" push it back.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 final class NotchController {
@@ -78,6 +81,20 @@ final class NotchController {
     /// ever seen.
     private var forcedExpandUntil: Date = .distantPast
 
+    /// A press on the island that may turn into a move or a resize.
+    private struct Drag {
+        enum Kind { case move, resize(ResizeEdges) }
+        var kind: Kind
+        var startMouse: NSPoint
+        var startRect: NSRect
+        var active = false
+    }
+    private var drag: Drag?
+    private var dragMonitor: Any?
+    /// A click that ended a drag must not also open or close the island.
+    private var ignoreTapUntil: Date = .distantPast
+    private var showingResizeCursor = false
+
     func start() {
         let geometry = NotchGeometry.current()
         let viewModel = NotchViewModel(geometry: geometry)
@@ -91,6 +108,7 @@ final class NotchController {
         // while it's open (see setState).
         startHoverTracking()
         startScrollTracking()
+        startDragTracking()
         startVolumeTracking()
         startChargingTracking()
         startBatteryThresholdTracking()
@@ -113,7 +131,7 @@ final class NotchController {
     }
 
     func toggle() {
-        guard let viewModel else { return }
+        guard let viewModel, Date() > ignoreTapUntil else { return }
         withAnimation(.spring(response: 0.38, dampingFraction: 0.74)) {
             setState(viewModel.state == .expanded ? .collapsed : .expanded)
         }
@@ -146,7 +164,7 @@ final class NotchController {
         display mode: \(settings.displayMode) (0 built-in, 1 main, 2 pointer) — hide in full screen: \(settings.hideInFullScreen), hidden now: \(hiddenForFullScreen)
         keep awake: \(KeepAwake.shared.statusText ?? "off") — background paused (screen asleep/locked): \(backgroundPaused)
         next event: \(viewModel.calendarDeadlines.nextEvent.map { "\($0.title) — meeting link: \($0.meetingURL != nil)" } ?? "none")
-        look: glow \(settings.glowEnabled ? "on" : "off"), colour \(settings.glowColor), panel size \(settings.panelSize)
+        look: glow \(settings.glowEnabled ? "on" : "off"), colour \(settings.glowColor), panel \(viewModel.panel.size) at text scale \(viewModel.panel.scale), moved: \(g.free.map { "\($0)" } ?? "no")
         volume HUD: \(viewModel.volumeHUD.map { "value=\($0.value) muted=\($0.muted)" } ?? "hidden")
         battery.isCharging: \(viewModel.battery.isCharging)
         deadline HUD: \(viewModel.deadlineHUD.map { "showing (\($0.title))" } ?? "hidden") — Calendar access denied: \(viewModel.calendarDeadlines.authorizationDenied), Reminders access denied: \(viewModel.calendarDeadlines.remindersAuthorizationDenied), next deadline: \(viewModel.calendarDeadlines.nextDeadline?.title ?? "none"), upcoming count: \(viewModel.calendarDeadlines.upcoming.count)
@@ -175,6 +193,9 @@ final class NotchController {
         )
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        // The island is always dark, so its text fields and menus must be
+        // too, also when the Mac is in Light mode.
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.hasShadow = false
         panel.isMovable = false
         // NSPanel defaults this to true — leave it and the island vanishes the
@@ -214,15 +235,25 @@ final class NotchController {
         Log.debug("panel at \(NSStringFromRect(rect)) level \(panel.level.rawValue)")
     }
 
+    /// Puts the island (and the window it lives in) somewhere, together.
+    private func place(_ geometry: NotchGeometry) {
+        guard let viewModel, let panel else { return }
+        viewModel.geometry = geometry
+        panel.setFrame(NSRect(origin: geometry.windowOrigin, size: NotchGeometry.canvasSize), display: true)
+        updateInteractiveRect()
+    }
+
+    func returnToNotch() {
+        FreePlacement.clearSaved()
+        screensChanged()
+    }
+
     @objc private func screensChanged() {
+        drag = nil
         // Leave the panel closed while moving it between displays.
         if viewModel?.state != .collapsed { animate { setState(.collapsed) } }
-        guard let viewModel, let panel else { return }
         let geometry = NotchGeometry.current()
-        viewModel.geometry = geometry
-        panel.setFrame(NSRect(origin: geometry.windowOrigin, size: NotchGeometry.canvasSize),
-                       display: true)
-        updateInteractiveRect()
+        place(geometry)
         Log.debug("screens changed; notch \(geometry.notchSize)")
     }
 
@@ -284,6 +315,12 @@ final class NotchController {
 
     private func tickHover() {
         guard let viewModel, let panel, !hiddenForFullScreen else { return }
+        // Mid-press: stay put and keep receiving the mouse.
+        if drag != nil {
+            // Safety net, in case the mouse-up never reached us.
+            if NSEvent.pressedMouseButtons & 1 == 0 { endDrag() }
+            return
+        }
         let mouse = NSEvent.mouseLocation
 
         // "Follow the pointer" display mode: move the island to the display
@@ -307,14 +344,17 @@ final class NotchController {
             // The *collapsed* rect explicitly, not currentSize — currentSize
             // happens to equal it in this branch, but that's coincidence, and a
             // future reorder of these cases would silently break it.
-            detectionRect = viewModel.screenRect(for: viewModel.collapsedSize).insetBy(dx: -26, dy: -6)
+            detectionRect = viewModel.screenRect(for: viewModel.compact(viewModel.collapsedSize))
+                .insetBy(dx: viewModel.geometry.isFree ? -5 : -26, dy: -6)
         case .peeking:
             detectionRect = viewModel.hoverScreenRect
         case .expanded:
             // Generous margin so you can overshoot the play button without the
             // panel slamming shut mid-click.
-            detectionRect = viewModel.islandScreenRect.insetBy(dx: -60, dy: -60)
+            let slack: CGFloat = viewModel.geometry.isFree ? 34 : 60
+            detectionRect = viewModel.islandScreenRect.insetBy(dx: -slack, dy: -slack)
         }
+        updateResizeHint(mouse)
 
         // The actual click-through mechanism. Overriding hitTest on our content
         // view only decides which of OUR subviews claim a click within this
@@ -352,6 +392,156 @@ final class NotchController {
     private func animate(_ body: () -> Void) {
         withAnimation(.spring(response: 0.38, dampingFraction: 0.74)) {
             body()
+        }
+    }
+
+    // MARK: - Moving and resizing
+
+    /// Watches presses on our own window before SwiftUI sees them. A press
+    /// only becomes a drag after 5pt of movement; until then it's left
+    /// alone, so clicks on the island work as before.
+    private func startDragTracking() {
+        dragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            guard let self, let panel = self.panel, event.window === panel else { return event }
+            switch event.type {
+            case .leftMouseDown:
+                self.drag = self.dragStarting(at: NSEvent.mouseLocation)
+                // Pulling an edge is never also a click on what's under it.
+                if case .resize = self.drag?.kind { return nil }
+                return event
+            case .leftMouseDragged:
+                return self.continueDrag(to: NSEvent.mouseLocation) ? nil : event
+            case .leftMouseUp:
+                guard let drag = self.drag else { return event }
+                self.endDrag()
+                if case .resize = drag.kind { return nil }
+                guard drag.active else { return event }
+                // Release far outside, so a button that travelled along
+                // under the pointer doesn't count this as a click.
+                return NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: -10_000, y: -10_000),
+                                          modifierFlags: event.modifierFlags, timestamp: event.timestamp,
+                                          windowNumber: event.windowNumber, context: nil,
+                                          eventNumber: event.eventNumber, clickCount: 0, pressure: 0)
+            default:
+                return event
+            }
+        }
+    }
+
+    private func dragStarting(at mouse: NSPoint) -> Drag? {
+        guard let viewModel else { return nil }
+        let rect = viewModel.islandScreenRect
+        guard rect.insetBy(dx: -7, dy: -7).contains(mouse) else { return nil }
+        guard viewModel.state == .expanded else {
+            // Files on the shelf are dragged out from the left end.
+            if !viewModel.stagedFiles.isEmpty, mouse.x < rect.minX + 54 * viewModel.compactScale { return nil }
+            return Drag(kind: .move, startMouse: mouse, startRect: rect)
+        }
+        let edges = ResizeEdges.at(mouse, in: rect, docked: !viewModel.geometry.isFree)
+        if !edges.isEmpty { return Drag(kind: .resize(edges), startMouse: mouse, startRect: rect) }
+        // The open panel moves by the strip along its top.
+        if mouse.y > rect.maxY - viewModel.panelTopInset { return Drag(kind: .move, startMouse: mouse, startRect: rect) }
+        return nil
+    }
+
+    /// Returns true while the event belongs to a move or resize.
+    private func continueDrag(to mouse: NSPoint) -> Bool {
+        guard let viewModel, var drag else { return false }
+        let dx = mouse.x - drag.startMouse.x, dy = mouse.y - drag.startMouse.y
+        if !drag.active {
+            guard hypot(dx, dy) > 5 else { return false }
+            drag.active = true
+            Haptics.tick()
+        }
+        self.drag = drag
+
+        switch drag.kind {
+        case .move:
+            // The display under the pointer, so it can be carried across.
+            guard let screen = NotchGeometry.screenUnderPointer() else { return true }
+            let area = FreePlacement.area(of: screen)
+            var target = drag.startRect.offsetBy(dx: dx, dy: dy)
+            if viewModel.state != .expanded {
+                // Leaving the notch the island turns into a smaller pill;
+                // keep the pointer on it wherever it was grabbed.
+                let wasFree = viewModel.geometry.isFree
+                if !wasFree { place(NotchGeometry.free(FreePlacement(rect: target, in: area), on: screen)) }
+                let size = viewModel.currentSize
+                let grab = drag.startMouse.x - drag.startRect.midX
+                let limit = size.width / 2 - 10
+                let offset = min(max(grab, -limit), limit)
+                target = NSRect(x: mouse.x - offset - size.width / 2,
+                                y: target.midY - size.height / 2,
+                                width: size.width, height: size.height)
+            }
+            place(NotchGeometry.free(FreePlacement(rect: target, in: area), on: screen))
+        case .resize(let edges):
+            resize(edges, from: drag.startRect, dx: dx, dy: dy)
+        }
+        return true
+    }
+
+    private func resize(_ edges: ResizeEdges, from start: NSRect, dx: CGFloat, dy: CGFloat) {
+        guard let viewModel else { return }
+        // At the notch the panel stays centred, so both sides move.
+        let sides: CGFloat = viewModel.geometry.isFree ? 1 : 2
+        var width = start.width, height = start.height
+        if edges.contains(.left) { width -= dx * sides }
+        if edges.contains(.right) { width += dx * sides }
+        if edges.contains(.top) { height += dy }
+        if edges.contains(.bottom) { height -= dy }
+        let size = PanelLayout(width: width, height: height, screen: viewModel.geometry.screenFrame.size,
+                               notch: viewModel.geometry.isFree ? nil : viewModel.geometry.notchSize.height + 2).size
+        settings.setPanelSize(size)
+
+        if viewModel.geometry.isFree,
+           let screen = NSScreen.screens.first(where: { $0.frame == viewModel.geometry.screenFrame }) {
+            // The opposite edge stays where it is.
+            let rect = NSRect(x: edges.contains(.left) ? start.maxX - size.width : (edges.contains(.right) ? start.minX : start.midX - size.width / 2),
+                              y: edges.contains(.top) ? start.minY : start.maxY - size.height,
+                              width: size.width, height: size.height)
+            place(NotchGeometry.free(FreePlacement(rect: rect, in: viewModel.geometry.freeArea), on: screen))
+        }
+        updateInteractiveRect()
+    }
+
+    private func endDrag() {
+        guard let viewModel, let drag else { return }
+        self.drag = nil
+        guard drag.active else { return }
+        ignoreTapUntil = Date().addingTimeInterval(0.25)
+        // A moment's grace, so the panel doesn't snap shut on release.
+        forcedExpandUntil = Date().addingTimeInterval(0.6)
+        guard let free = viewModel.geometry.free,
+              let screen = NSScreen.screens.first(where: { $0.frame == viewModel.geometry.screenFrame }) else { return }
+
+        // Dropped on the notch: back home.
+        if case .move = drag.kind {
+            let home = NotchGeometry.atNotch(of: screen)
+            let mouse = NSEvent.mouseLocation
+            if abs(mouse.x - home.notchCenterX) < home.notchSize.width / 2 + 40,
+               mouse.y > screen.frame.maxY - home.notchSize.height - 24 {
+                FreePlacement.clearSaved()
+                Haptics.tick()
+                animate { place(home) }
+                return
+            }
+        }
+        free.save(on: screen)
+        Log.debug("moved to \(free)")
+    }
+
+    private func updateResizeHint(_ mouse: NSPoint) {
+        guard let viewModel else { return }
+        let edges = viewModel.state == .expanded
+            ? ResizeEdges.at(mouse, in: viewModel.islandScreenRect, docked: !viewModel.geometry.isFree) : []
+        if viewModel.resizeEdges != edges { viewModel.resizeEdges = edges }
+        if !edges.isEmpty {
+            edges.cursor.set()
+            showingResizeCursor = true
+        } else if showingResizeCursor {
+            NSCursor.arrow.set()
+            showingResizeCursor = false
         }
     }
 
@@ -986,3 +1176,12 @@ final class NotchController {
         reminderCard.show(points: settings.reminderPoints, below: viewModel.geometry)
     }
 }
+
+#if SILLTEST
+extension NotchController {
+    var testModel: NotchViewModel { viewModel! }
+    var testPanel: NSPanel { panel! }
+    func testReload() { screensChanged() }
+}
+extension NotchViewModel { func testFill() { calendarDeadlines.testFill() } }
+#endif

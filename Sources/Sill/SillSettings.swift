@@ -74,8 +74,9 @@ final class SillSettings: ObservableObject {
     @Published var glowEnabled: Bool { didSet { save(glowEnabled, "glowEnabled") } }
     /// Index into `glowColors` (0 = prism, the original white shimmer).
     @Published var glowColor: Int { didSet { UserDefaults.standard.set(glowColor, forKey: Self.prefix + "glowColor") } }
-    /// Index into `panelSizes`.
-    @Published var panelSize: Int { didSet { UserDefaults.standard.set(panelSize, forKey: Self.prefix + "panelSize") } }
+    /// The open panel's size in points. Drag its edges, or Settings → Island.
+    @Published var panelWidth: Double { didSet { UserDefaults.standard.set(panelWidth, forKey: Self.prefix + "panelWidth") } }
+    @Published var panelHeight: Double { didSet { UserDefaults.standard.set(panelHeight, forKey: Self.prefix + "panelHeight") } }
 
     enum DisplayMode: Int, CaseIterable {
         case builtIn = 0, primary = 1, pointer = 2
@@ -96,11 +97,25 @@ final class SillSettings: ObservableObject {
 
     /// (name, scale) for the open panel.
     static let panelSizes: [(name: String, scale: CGFloat)] = [
-        ("Small", 0.9), ("Standard", 1.0), ("Large", 1.15),
+        ("Small", 0.9), ("Standard", 1.0), ("Large", 1.4), ("Extra large", 1.9),
     ]
 
-    var panelScale: CGFloat {
-        Self.panelSizes.indices.contains(panelSize) ? Self.panelSizes[panelSize].scale : 1
+    func setPanelSize(_ size: CGSize) {
+        if panelWidth != Double(size.width) { panelWidth = Double(size.width) }
+        if panelHeight != Double(size.height) { panelHeight = Double(size.height) }
+    }
+
+    static func presetSize(_ index: Int) -> CGSize {
+        let scale = panelSizes[index].scale
+        return CGSize(width: (PanelLayout.base.width * scale).rounded(), height: (PanelLayout.base.height * scale).rounded())
+    }
+
+    /// The preset matching the current size, or -1 for a custom one.
+    var panelPreset: Int {
+        Self.panelSizes.indices.first {
+            let p = Self.presetSize($0)
+            return Double(p.width) == panelWidth && Double(p.height) == panelHeight
+        } ?? -1
     }
 
     var glowHue: Double? {
@@ -142,7 +157,14 @@ final class SillSettings: ObservableObject {
         hideInFullScreen = load("hideInFullScreen", false)
         glowEnabled = load("glowEnabled", true)
         glowColor = UserDefaults.standard.object(forKey: Self.prefix + "glowColor") as? Int ?? 0
-        panelSize = UserDefaults.standard.object(forKey: Self.prefix + "panelSize") as? Int ?? 1
+        // 1.0 saved a preset (small / standard / large) instead of a size.
+        let oldScales: [Double] = [0.9, 1.0, 1.15]
+        let oldIndex = UserDefaults.standard.object(forKey: Self.prefix + "panelSize") as? Int ?? 1
+        let oldScale = oldScales.indices.contains(oldIndex) ? oldScales[oldIndex] : 1
+        panelWidth = UserDefaults.standard.object(forKey: Self.prefix + "panelWidth") as? Double
+            ?? (Double(PanelLayout.base.width) * oldScale).rounded()
+        panelHeight = UserDefaults.standard.object(forKey: Self.prefix + "panelHeight") as? Double
+            ?? (Double(PanelLayout.base.height) * oldScale).rounded()
         let hidden = Set(UserDefaults.standard.array(forKey: Self.prefix + "hiddenPages") as? [Int] ?? [])
         hiddenPages = hidden
     }

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct NotchView: View {
     @ObservedObject var viewModel: NotchViewModel
     var onTap: () -> Void
+    @Environment(\.displayScale) private var displayScale
 
     /// Text typed into the Spotify search field on the media page.
     @State private var spotifySearchQuery: String = ""
@@ -48,16 +49,19 @@ struct NotchView: View {
     private var size: CGSize { viewModel.currentSize }
     private var radii: (top: CGFloat, bottom: CGFloat) { viewModel.cornerRadii }
 
+    private var isFree: Bool { viewModel.geometry.isFree }
+    /// The closed island's size before `compactScale` magnifies it.
+    private var compactSize: CGSize {
+        CGSize(width: size.width / viewModel.compactScale, height: size.height / viewModel.compactScale)
+    }
+
     var body: some View {
-        ZStack(alignment: .top) {
-            VStack(spacing: 0) {
-                island
-                Spacer(minLength: 0)
-            }
+        ZStack(alignment: .topLeading) {
+            island.offset(x: viewModel.islandOffset.x, y: viewModel.islandOffset.y)
         }
         .frame(width: NotchGeometry.canvasSize.width,
                height: NotchGeometry.canvasSize.height,
-               alignment: .top)
+               alignment: .topLeading)
         .ignoresSafeArea()
         // Applied once here rather than repeated on 15+ individual `Image`
         // calls throughout this file — `symbolRenderingMode` is an
@@ -80,7 +84,7 @@ struct NotchView: View {
 
     private var island: some View {
         ZStack(alignment: .top) {
-            NotchShape(topRadius: radii.top, bottomRadius: radii.bottom)
+            NotchShape(topRadius: radii.top, bottomRadius: radii.bottom, floating: isFree)
                 .fill(shapeBaseFill)
                 .overlay {
                     // The colour layer — album art, battery status, or a
@@ -89,13 +93,13 @@ struct NotchView: View {
                     // partly-transparent tint over real translucent
                     // material on the pages that have one, instead of a
                     // fully opaque colour replacing the material entirely.
-                    NotchShape(topRadius: radii.top, bottomRadius: radii.bottom)
+                    NotchShape(topRadius: radii.top, bottomRadius: radii.bottom, floating: isFree)
                         .fill(shapeTintOverlay)
                 }
                 .overlay {
                     // A hairline along the lip. Pure black on a dark desktop
                     // reads as a hole; this gives the shape an edge.
-                    NotchShape(topRadius: radii.top, bottomRadius: radii.bottom)
+                    NotchShape(topRadius: radii.top, bottomRadius: radii.bottom, floating: isFree)
                         .stroke(
                             LinearGradient(
                                 colors: [.white.opacity(0.14), .white.opacity(0.03)],
@@ -104,9 +108,9 @@ struct NotchView: View {
                             ),
                             lineWidth: 0.8
                         )
-                        .opacity(viewModel.state == .collapsed ? 0 : 1)
+                        .opacity(viewModel.state == .collapsed && !isFree ? 0 : 1)
                 }
-                .shadow(color: .black.opacity(viewModel.state == .expanded ? 0.55 : 0),
+                .shadow(color: .black.opacity(viewModel.state == .expanded ? 0.55 : (isFree ? 0.3 : 0)),
                         radius: 16, y: 7)
                 .background(glow)
                 // Explicit, rather than relying on whatever ambient
@@ -131,6 +135,11 @@ struct NotchView: View {
 
             content
                 .frame(width: size.width, height: size.height)
+
+            if viewModel.state == .expanded {
+                ResizeHint(edges: viewModel.resizeEdges, radius: radii.bottom)
+                    .allowsHitTesting(false)
+            }
         }
         .frame(width: size.width, height: size.height)
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
@@ -302,6 +311,20 @@ struct NotchView: View {
 
     @ViewBuilder
     private var content: some View {
+        if viewModel.state == .expanded {
+            expanded.transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+        } else {
+            compactContent
+                .frame(width: compactSize.width, height: compactSize.height)
+                .environment(\.displayScale, displayScale * max(1, viewModel.compactScale))
+                .scaleEffect(viewModel.compactScale)
+                .frame(width: size.width, height: size.height)
+                .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private var compactContent: some View {
         if viewModel.state == .collapsed, let hud = viewModel.volumeHUD {
             volumeHUDContent(hud).transition(.opacity)
         } else if viewModel.state == .collapsed, let chord = viewModel.chordHUD {
@@ -319,12 +342,7 @@ struct NotchView: View {
         } else if viewModel.state == .collapsed, let endsAt = viewModel.eyeBreakHUDEndsAt {
             eyeBreakHUDContent(endsAt).transition(.opacity)
         } else {
-            switch viewModel.state {
-            case .collapsed, .peeking:
-                compact.transition(.opacity)
-            case .expanded:
-                expanded.transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-            }
+            compact.transition(.opacity)
         }
     }
 
@@ -343,11 +361,20 @@ struct NotchView: View {
                     .padding(.leading, 8)
 
                 // The hardware notch is opaque; nothing may be drawn here.
-                Spacer(minLength: viewModel.geometry.notchSize.width)
+                Spacer(minLength: viewModel.geometry.notchGap)
 
                 BatteryPill(percentage: viewModel.battery.percentage,
                             charging: viewModel.battery.isCharging)
                     .padding(.trailing, 8)
+            } else if isFree {
+                // Away from the notch a blank pill would just be a black
+                // blob on the desktop, so it shows the time.
+                Spacer(minLength: 0)
+                TimeReadout(style: .short)
+                    .font(.system(size: 11, weight: .semibold, design: .default))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             } else {
                 // Collapsed (idle): intentionally blank. This used to widen and
                 // show an album-art thumbnail plus a meter whenever something
@@ -357,7 +384,7 @@ struct NotchView: View {
                 Spacer(minLength: 0)
             }
         }
-        .frame(height: size.height, alignment: .center)
+        .frame(height: compactSize.height, alignment: .center)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
     }
@@ -376,7 +403,7 @@ struct NotchView: View {
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
-            Spacer(minLength: viewModel.geometry.notchSize.width)
+            Spacer(minLength: viewModel.geometry.notchGap)
 
             Text(formattedTime(viewModel.pomodoro.remaining))
                 .font(.system(size: 10, weight: .semibold, design: .default))
@@ -436,7 +463,7 @@ struct NotchView: View {
         .padding(.leading, 8)
 
         // The hardware notch is opaque; nothing may be drawn here.
-        Spacer(minLength: viewModel.geometry.notchSize.width)
+        Spacer(minLength: viewModel.geometry.notchGap)
 
         if !hidden.isEmpty {
             Text("+\(hidden.count)")
@@ -572,7 +599,7 @@ struct NotchView: View {
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
-            Spacer(minLength: viewModel.geometry.notchSize.width)
+            Spacer(minLength: viewModel.geometry.notchGap)
 
             VStack(alignment: .trailing, spacing: 0) {
                 Text(reading.chord)
@@ -587,7 +614,7 @@ struct NotchView: View {
             }
             .padding(.trailing, 8)
         }
-        .frame(height: size.height, alignment: .center)
+        .frame(height: compactSize.height, alignment: .center)
     }
 
     // MARK: - Join HUD
@@ -606,7 +633,7 @@ struct NotchView: View {
                     .padding(.leading, 8)
 
                 // The hardware notch is opaque; nothing may be drawn here.
-                Spacer(minLength: viewModel.geometry.notchSize.width)
+                Spacer(minLength: viewModel.geometry.notchGap)
 
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(meeting.title)
@@ -620,7 +647,7 @@ struct NotchView: View {
                 }
                 .padding(.trailing, 8)
             }
-            .frame(height: size.height, alignment: .center)
+            .frame(height: compactSize.height, alignment: .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleButtonStyle())
@@ -640,7 +667,7 @@ struct NotchView: View {
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
-            Spacer(minLength: viewModel.geometry.notchSize.width)
+            Spacer(minLength: viewModel.geometry.notchGap)
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let secondsLeft = max(0, Int(endsAt.timeIntervalSince(context.date).rounded(.up)))
@@ -658,7 +685,7 @@ struct NotchView: View {
             }
             .padding(.trailing, 8)
         }
-        .frame(height: size.height, alignment: .center)
+        .frame(height: compactSize.height, alignment: .center)
     }
 
     // MARK: - Volume HUD
@@ -675,7 +702,7 @@ struct NotchView: View {
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
-            Spacer(minLength: viewModel.geometry.notchSize.width)
+            Spacer(minLength: viewModel.geometry.notchGap)
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -688,7 +715,7 @@ struct NotchView: View {
             .frame(height: 3)
             .padding(.trailing, 8)
         }
-        .frame(height: size.height, alignment: .center)
+        .frame(height: compactSize.height, alignment: .center)
     }
 
     private func speakerSymbol(for value: Float) -> String {
@@ -715,7 +742,7 @@ struct NotchView: View {
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
-            Spacer(minLength: viewModel.geometry.notchSize.width)
+            Spacer(minLength: viewModel.geometry.notchGap)
 
             VStack(alignment: .trailing, spacing: 0) {
                 Text(deadline.title)
@@ -729,7 +756,7 @@ struct NotchView: View {
             }
             .padding(.trailing, 8)
         }
-        .frame(height: size.height, alignment: .center)
+        .frame(height: compactSize.height, alignment: .center)
     }
 
     /// Icon + a short, fixed label — audited to fit the same budget as
@@ -744,7 +771,7 @@ struct NotchView: View {
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
-            Spacer(minLength: viewModel.geometry.notchSize.width)
+            Spacer(minLength: viewModel.geometry.notchGap)
 
             Text("New mail")
                 .font(.system(size: 10, weight: .semibold, design: .default))
@@ -752,7 +779,7 @@ struct NotchView: View {
                 .lineLimit(1)
                 .padding(.trailing, 8)
         }
-        .frame(height: size.height, alignment: .center)
+        .frame(height: compactSize.height, alignment: .center)
     }
 
     /// Icon + filename straddling the notch, same layout family as the
@@ -771,7 +798,7 @@ struct NotchView: View {
                     .padding(.leading, 8)
 
                 // The hardware notch is opaque; nothing may be drawn here.
-                Spacer(minLength: viewModel.geometry.notchSize.width)
+                Spacer(minLength: viewModel.geometry.notchGap)
 
                 Text(url.lastPathComponent)
                     .font(.system(size: 10, weight: .semibold, design: .default))
@@ -779,7 +806,7 @@ struct NotchView: View {
                     .lineLimit(1)
                     .padding(.trailing, 8)
             }
-            .frame(height: size.height, alignment: .center)
+            .frame(height: compactSize.height, alignment: .center)
         }
         .buttonStyle(PressScaleButtonStyle())
     }
@@ -789,7 +816,7 @@ struct NotchView: View {
     /// shown the checkmark yet, and a plain function returning `some View`
     /// can't hold state the way a `View`-conforming struct can.
     private func confirmationHUDContent(_ event: NotchViewModel.ConfirmationEvent) -> some View {
-        ConfirmationHUDBody(event: event, size: size, notchWidth: viewModel.geometry.notchSize.width)
+        ConfirmationHUDBody(event: event, size: compactSize, notchWidth: viewModel.geometry.notchGap)
             // A new event (e.g. "Working" → "Saved") gets a fresh view, so
             // its icon-to-tick animation plays again.
             .id(event)
@@ -897,8 +924,8 @@ struct NotchView: View {
     // MARK: - Expanded
 
     private var expanded: some View {
-        let base = NotchViewModel.expandedBaseSize
-        let scale = viewModel.panelScale
+        let base = viewModel.panel.logical
+        let scale = viewModel.panel.scale
         let pageWidth = base.width - 22
         // The pages actually shown (Settings can hide some), e.g. [0, 1, 2, 3, 4].
         let pages = viewModel.visiblePages
@@ -914,12 +941,22 @@ struct NotchView: View {
             // Keep the top strip clear of the physical notch. Divided by the
             // panel scale because the whole panel is scaled afterwards —
             // this way the gap is always exactly the notch height on screen.
-            Spacer().frame(height: (viewModel.geometry.notchSize.height + 2) / scale)
+            Spacer().frame(height: viewModel.panelTopInset / scale)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    // The drag bar, for a panel that isn't at the notch.
+                    if isFree {
+                        Capsule().fill(.white.opacity(0.28)).frame(width: 34, height: 3.5).padding(.top, 3)
+                    }
+                }
 
             HStack(spacing: 0) {
                 ForEach(Array(strip.enumerated()), id: \.offset) { slot, page in
                     pageView(page)
                         .frame(width: pageWidth, alignment: .leading)
+                        // The rings' strokes reach 2pt past their frames.
+                        .padding(.top, 2)
+                        .frame(minHeight: pageArea.height)
                         .opacity(visualPageIndex == slot ? 1 : 0)
                         .allowsHitTesting(visualPageIndex == slot)
                 }
@@ -988,9 +1025,27 @@ struct NotchView: View {
         // Laid out at the standard size, then scaled as a whole to the
         // chosen panel size (from the top-left, into an exactly-sized frame).
         .frame(width: base.width, height: base.height, alignment: .top)
+        // Drawn at the resolution it will be shown at, so enlarged text
+        // is sharp instead of a magnified small picture.
+        .environment(\.displayScale, displayScale * max(1, scale))
         .scaleEffect(scale, anchor: .topLeading)
         .frame(width: base.width * scale, height: base.height * scale, alignment: .topLeading)
     }
+
+    /// The room one page has, before `scale`: the panel minus the top
+    /// inset, side and bottom padding, and the row of page dots.
+    private var pageArea: CGSize {
+        let panel = viewModel.panel
+        return CGSize(width: panel.logical.width - 22,
+                      height: max(0, panel.logical.height - viewModel.panelTopInset / panel.scale - 27.5))
+    }
+
+    /// Height beyond what every page needs at the standard size. Pages
+    /// spend this on showing more; at the standard size it's zero and
+    /// they look exactly as they always did.
+    private var spare: CGFloat { max(0, pageArea.height - 84) }
+    /// The same for width.
+    private var spareWidth: CGFloat { max(0, pageArea.width - 274) }
 
     @ViewBuilder
     private func pageView(_ page: Int) -> some View {
@@ -1062,10 +1117,17 @@ struct NotchView: View {
     }
 
     private var mediaPage: some View {
-        HStack(alignment: .center, spacing: 8) {
+        // Tall and narrow: cover on top. Otherwise: cover on the left.
+        let stacked = pageArea.height > 210 && pageArea.height > pageArea.width * 0.72
+        let art = stacked ? min(pageArea.width * 0.8, pageArea.height - 134)
+                          : min(46 + spare, pageArea.width * 0.45)
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .center, spacing: 12))
+                             : AnyLayout(HStackLayout(alignment: .center, spacing: 8 + min(8, spare * 0.1)))
+        let bigger = min(4, spare * 0.04)
+        return layout {
             Artwork(image: viewModel.media.artwork,
                     seed: viewModel.media.nowPlaying?.title ?? "sill")
-                .frame(width: 46, height: 46)
+                .frame(width: art, height: art)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1075,27 +1137,27 @@ struct NotchView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(viewModel.media.nowPlaying?.title ?? "Nothing playing")
-                    .font(.system(size: 12, weight: .semibold, design: .default))
+                    .font(.system(size: 12 + bigger, weight: .semibold, design: .default))
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
                 Text(viewModel.media.nowPlaying?.artist ?? "Spotify or Music")
-                    .font(.system(size: 10, weight: .medium, design: .default))
+                    .font(.system(size: 10 + bigger * 0.6, weight: .medium, design: .default))
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(1)
 
                 Scrubber(viewModel: viewModel)
                     .frame(height: 6)
-                    .padding(.top, 1)
+                    .padding(.top, 1 + bigger)
 
-                HStack(spacing: 14) {
-                    TransportButton(symbol: "backward.fill") { viewModel.media.previous() }
+                HStack(spacing: 14 + bigger * 2) {
+                    TransportButton(symbol: "backward.fill", size: 11 + bigger) { viewModel.media.previous() }
                     TransportButton(
                         symbol: (viewModel.media.nowPlaying?.isPlaying ?? false)
                             ? "pause.fill" : "play.fill",
-                        size: 13
+                        size: 13 + bigger
                     ) { viewModel.media.playPause() }
-                    TransportButton(symbol: "forward.fill") { viewModel.media.next() }
+                    TransportButton(symbol: "forward.fill", size: 11 + bigger) { viewModel.media.next() }
                 }
                 .padding(.top, 2)
 
@@ -1112,14 +1174,13 @@ struct NotchView: View {
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
                 .background(Capsule().fill(.white.opacity(0.08)))
-                .padding(.top, 3)
+                .padding(.top, 3 + bigger)
             }
-
-            Spacer(minLength: 0)
 
             AudioOutputButton()
                 .padding(.trailing, 2)
         }
+        .frame(maxWidth: .infinity)
     }
 
     /// Battery and system facts — its own page rather than a squeezed corner
@@ -1134,16 +1195,18 @@ struct NotchView: View {
     /// real margin (22.5pt, verified before writing this) within the page's
     /// height budget once both pieces share one page.
     private var statusPage: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let grow = min(24, spare * 0.25, spareWidth / 3 + 14)
+        let rows = 2 + Int((spare - grow) / 18)
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 0) {
                 HStack(spacing: 10) {
                     BatteryGauge(percentage: viewModel.battery.percentage,
                                 charging: viewModel.battery.isCharging)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 40 + grow, height: 40 + grow)
 
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(viewModel.battery.percentage.map { "\($0)%" } ?? "—")
-                            .font(.system(size: 18, weight: .semibold, design: .default))
+                            .font(.system(size: 18 + grow * 0.25, weight: .semibold, design: .default))
                             .foregroundStyle(batteryStatusColor(percentage: viewModel.battery.percentage))
                         if viewModel.battery.isCharging {
                             Image(systemName: "bolt.fill")
@@ -1154,13 +1217,13 @@ struct NotchView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 }
-                .frame(width: 116, alignment: .leading)
+                .frame(width: 116 + grow * 1.7, alignment: .leading)
 
                 Spacer(minLength: 2)
 
                 VStack(alignment: .trailing, spacing: 2) {
                     TimeReadout(style: .short)
-                        .font(.system(size: 15, weight: .semibold, design: .default))
+                        .font(.system(size: 15 + grow * 0.25, weight: .semibold, design: .default))
                         .foregroundStyle(.white.opacity(0.9))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -1171,7 +1234,7 @@ struct NotchView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                .frame(width: 92, alignment: .trailing)
+                .frame(width: 92 + grow, alignment: .trailing)
             }
 
             if viewModel.calendarDeadlines.authorizationDenied {
@@ -1183,7 +1246,7 @@ struct NotchView: View {
                     .font(.system(size: 9, weight: .medium, design: .default))
                     .foregroundStyle(.white.opacity(0.4))
             } else {
-                ForEach(viewModel.calendarDeadlines.upcoming.prefix(2)) { deadline in
+                ForEach(viewModel.calendarDeadlines.upcoming.prefix(rows)) { deadline in
                     HStack(spacing: 6) {
                         Image(systemName: deadline.isReminder ? "checklist" : "calendar")
                             .font(.system(size: 7, weight: .semibold))
@@ -1200,7 +1263,7 @@ struct NotchView: View {
                             // empty space in between. Still capped so a
                             // genuinely long title can't push the due text
                             // off the page or overflow it.
-                            .frame(maxWidth: 140, alignment: .leading)
+                            .frame(maxWidth: 140 + spareWidth, alignment: .leading)
                         Text(relativeDue(deadline.dueDate))
                             .font(.system(size: 8, weight: .medium, design: .default))
                             .foregroundStyle(.white.opacity(0.5))
@@ -1279,7 +1342,8 @@ struct NotchView: View {
     /// `.frame(width: pageWidth, ...)` applied at the call site in
     /// `expanded`, so there's nothing left for the Spacer to have to infer.
     private var timerPage: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let grow = min(28, spare * 0.3)
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 14) {
                 if isAddingCustomTimer {
                     addCustomTimerRow
@@ -1295,11 +1359,11 @@ struct NotchView: View {
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.85))
                     }
-                    .frame(width: 40, height: 40)
+                    .frame(width: 40 + grow, height: 40 + grow)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(formattedTime(viewModel.pomodoro.remaining))
-                            .font(.system(size: 18, weight: .semibold, design: .default))
+                            .font(.system(size: 18 + grow * 0.2, weight: .semibold, design: .default))
                             .foregroundStyle(.white)
                             .monospacedDigit()
                             .lineLimit(1)
@@ -1337,7 +1401,7 @@ struct NotchView: View {
                     .font(.system(size: 8, weight: .medium, design: .default))
                     .foregroundStyle(.white.opacity(0.4))
                     .lineLimit(1)
-                focusHeatmap
+                focusHeatmap(spare: spare - grow)
             }
         }
         .padding(.horizontal, 8)
@@ -1360,23 +1424,26 @@ struct NotchView: View {
     /// squares with 1pt spacing specifically because the timer page's
     /// remaining slack (5.9pt after this) was checked before writing it,
     /// not assumed to have room.
-    private var focusHeatmap: some View {
+    private func focusHeatmap(spare: CGFloat) -> some View {
+        let gap: CGFloat = spare > 20 ? 2 : 1
+        let cellHeight = min(18, max(5, (29 + spare - 4 * gap) / 5))
+        let cellWidth = min(cellHeight * 3, cellHeight + spareWidth / 7)
         let days = heatmapDays
         // At least 1 so an all-zero history (nothing completed in the
         // whole 35-day window yet) doesn't divide by zero — every square
         // just renders at its dimmest in that case.
         let maxSessions = max(days.max() ?? 0, 1)
-        return VStack(spacing: 1) {
+        return VStack(alignment: .leading, spacing: gap) {
             ForEach(0..<5, id: \.self) { row in
-                HStack(spacing: 1) {
+                HStack(spacing: gap) {
                     ForEach(0..<7, id: \.self) { col in
                         let index = row * 7 + col
                         let count = index < days.count ? days[index] : 0
-                        RoundedRectangle(cornerRadius: 1)
+                        RoundedRectangle(cornerRadius: min(3, cellHeight / 5))
                             .fill(Color.green.opacity(
                                 count == 0 ? 0.08 : min(0.25 + Double(count) / Double(maxSessions) * 0.75, 1.0)
                             ))
-                            .frame(width: 5, height: 5)
+                            .frame(width: cellWidth, height: cellHeight)
                     }
                 }
             }
@@ -1446,6 +1513,8 @@ struct NotchView: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.7))
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .frame(width: 18, height: 18)
         .fixedSize()
     }
@@ -1516,16 +1585,18 @@ struct NotchView: View {
     private var studioPage: some View {
         let tempo = viewModel.studioTempo
         let times = tempo.delayTimes
-        return VStack(alignment: .leading, spacing: 4) {
+        let pad = 32 + min(28, spare * 0.3)
+        let rowHeight = 10 + min(12, spare * 0.1)
+        return VStack(alignment: .leading, spacing: 4 + min(14, spare * 0.12)) {
             // Row 1 (32pt): TAP pad, BPM, ÷2 / ×2.
             HStack(spacing: 10) {
                 Button {
                     tempo.tap()
                 } label: {
                     Text("TAP")
-                        .font(.system(size: 9, weight: .heavy, design: .default))
+                        .font(.system(size: pad * 0.28, weight: .heavy, design: .default))
                         .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
+                        .frame(width: pad, height: pad)
                         .background(Circle().fill(.pink.opacity(tempo.tapCount > 0 ? 0.55 : 0.3)))
                         .overlay(Circle().stroke(.white.opacity(0.2), lineWidth: 0.5))
                 }
@@ -1534,7 +1605,7 @@ struct NotchView: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text(String(format: "%.1f", tempo.bpm))
-                        .font(.system(size: 17, weight: .semibold, design: .default))
+                        .font(.system(size: 17 + (pad - 32) * 0.35, weight: .semibold, design: .default))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                     Text(tempo.tapCount >= 2 ? "BPM · \(tempo.tapCount) taps" : "BPM · tap 4+ times")
@@ -1550,12 +1621,12 @@ struct NotchView: View {
                     studioChip("×2") { tempo.double() }
                 }
             }
-            .frame(height: 32)
+            .frame(height: pad)
 
             // Row 2 (~21pt): delay times in ms — straight, then dotted/triplet.
             VStack(alignment: .leading, spacing: 1) {
-                delayRow(Array(times.prefix(3)))
-                delayRow(Array(times.suffix(3)))
+                delayRow(Array(times.prefix(3)), height: rowHeight)
+                delayRow(Array(times.suffix(3)), height: rowHeight)
             }
             .background(DotGridBackground())
 
@@ -1594,7 +1665,7 @@ struct NotchView: View {
         .padding(.horizontal, 8)
     }
 
-    private func delayRow(_ items: [(label: String, ms: Double)]) -> some View {
+    private func delayRow(_ items: [(label: String, ms: Double)], height: CGFloat) -> some View {
         HStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { index in
                 let item = items[index]
@@ -1604,11 +1675,11 @@ struct NotchView: View {
                     Text(item.ms >= 1000 ? String(format: "%.2f s", item.ms / 1000) : String(format: "%.0f ms", item.ms))
                         .foregroundStyle(.white.opacity(0.9))
                 }
-                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 8.5 + (height - 10) * 0.3, weight: .semibold, design: .monospaced))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(height: 10)
+        .frame(height: height)
     }
 
     private func studioChip(_ label: String, action: @escaping () -> Void) -> some View {
@@ -1655,6 +1726,32 @@ struct NotchView: View {
     }
 
     private var utilityPage: some View {
+        let count = viewModel.clipboardHistory.items.count
+        // Wide: clipboard and note side by side. Otherwise stacked, with
+        // spare height shared between more rows and a taller note.
+        let sideBySide = pageArea.width > 400
+        let rows: Int
+        let noteHeight: CGFloat
+        if sideBySide {
+            rows = max(2, Int((pageArea.height - 14) / 17.5))
+            noteHeight = pageArea.height - 18
+        } else {
+            let wanted = 2 + Int(spare * 0.6 / 17.5)
+            rows = max(2, min(wanted, count))
+            noteHeight = 16 + spare - CGFloat(rows - 2) * 17.5
+        }
+        let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                                : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+        return layout {
+            clipboardSection(rows: rows)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            noteSection(height: noteHeight)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 8)
+    }
+
+    private func clipboardSection(rows: Int) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             // Header: "Clipboard" plus an "All (N)" menu with the whole
             // history (both on one 9pt line, so the page height is
@@ -1664,7 +1761,7 @@ struct NotchView: View {
                     .font(.system(size: 9, weight: .medium, design: .default))
                     .foregroundStyle(.white.opacity(0.5))
                 Spacer(minLength: 0)
-                if viewModel.clipboardHistory.items.count > 2 {
+                if viewModel.clipboardHistory.items.count > rows {
                     ClipboardAllMenu(history: viewModel.clipboardHistory) { item in
                         viewModel.clipboardHistory.copyBack(item)
                         showConfirmation(icon: "doc.on.clipboard", label: "Copied")
@@ -1678,7 +1775,7 @@ struct NotchView: View {
                     .foregroundStyle(.white.opacity(0.5))
             } else {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(viewModel.clipboardHistory.items.prefix(2)) { item in
+                    ForEach(viewModel.clipboardHistory.items.prefix(rows)) { item in
                         Button {
                             viewModel.clipboardHistory.copyBack(item)
                             showConfirmation(icon: "doc.on.clipboard", label: "Copied")
@@ -1712,40 +1809,67 @@ struct NotchView: View {
                 }
                 .background(DotGridBackground())
             }
+        }
+    }
 
+    private func noteSection(height: CGFloat) -> some View {
+        let text = Binding(get: { viewModel.quickNote.text }, set: { viewModel.quickNote.text = $0 })
+        return VStack(alignment: .leading, spacing: 3) {
             Text("Note")
                 .font(.system(size: 9, weight: .medium, design: .default))
                 .foregroundStyle(.white.opacity(0.5))
-                .padding(.top, 3)
 
-            // Plain `TextField(_:text:)` — the same initializer every other
-            // working text field in this app uses (Spotify search, custom
-            // timer name/minutes). This field previously used the
-            // `axis: .vertical` variant paired with a fixed `.lineLimit(1)`
-            // — a contradictory combination once it's here: `axis: .vertical`
-            // exists specifically to let a field grow past one line, while
-            // `.lineLimit(1)` forbids exactly that growth. That mismatch is
-            // the most likely actual cause of the field being unclickable —
-            // every other TextField in this codebase uses the plain form,
-            // and this was the only one both using the more complex variant
-            // and reported as broken. The Binding is built explicitly with
-            // get/set closures rather than `$viewModel.quickNote.text` —
-            // SwiftUI doesn't provide automatic nested bindings through a
-            // plain (non-@Published-wrapped) sub-object property like
-            // `quickNote`.
-            TextField(
-                "Jot something down…",
-                text: Binding(
-                    get: { viewModel.quickNote.text },
-                    set: { viewModel.quickNote.text = $0 }
-                )
-            )
-            .textFieldStyle(.plain)
-            .font(.system(size: 12, weight: .semibold, design: .default))
-            .foregroundStyle(.white)
-            .background(RuledLinesBackground())
+            if height < 34 {
+                // One line: the plain `TextField` form, like every other
+                // field here (the `axis: .vertical` one wasn't clickable).
+                TextField("Jot something down…", text: text)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold, design: .default))
+                    .foregroundStyle(.white)
+                    .background(RuledLinesBackground())
+            } else {
+                TextEditor(text: text)
+                    .font(.system(size: 12, weight: .semibold, design: .default))
+                    .foregroundColor(.white)
+                    .scrollContentBackground(.hidden)
+                    .scrollIndicators(.never)
+                    // TextEditor insets its text 5pt; line it up again.
+                    .padding(.horizontal, -5)
+                    .frame(height: height)
+                    .background(alignment: .topLeading) {
+                        if viewModel.quickNote.text.isEmpty {
+                            Text("Jot something down…")
+                                .font(.system(size: 12, weight: .semibold, design: .default))
+                                .foregroundStyle(.white.opacity(0.3))
+                        }
+                    }
+                    .background(RuledLinesBackground(spacing: 15))
+            }
         }
-        .padding(.horizontal, 8)
+    }
+}
+
+/// Brightens the edges of the open panel you can pull, while the pointer is
+/// on them.
+private struct ResizeHint: View {
+    let edges: ResizeEdges
+    let radius: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                if edges.contains(.left) { bar(3, h * 0.3).position(x: 3.5, y: h / 2) }
+                if edges.contains(.right) { bar(3, h * 0.3).position(x: w - 3.5, y: h / 2) }
+                if edges.contains(.top) { bar(w * 0.2, 3).position(x: w / 2, y: 3.5) }
+                if edges.contains(.bottom) { bar(w * 0.2, 3).position(x: w / 2, y: h - 3.5) }
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: edges)
+    }
+
+    private func bar(_ width: CGFloat, _ height: CGFloat) -> some View {
+        Capsule().fill(.white.opacity(0.75)).frame(width: width, height: height)
     }
 }
 
@@ -1870,6 +1994,8 @@ private struct AudioOutputButton: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.7))
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .frame(width: 20, height: 20)
         .fixedSize()
     }
