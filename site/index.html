@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.3</span>
     </div>
   </header>
 
@@ -18841,7 +18841,7 @@ function texCompact(tex) {
       // Σ_β B_β θ^β yʲ (+ ∫ of the rest), and matching θ^β: B_β′ + (j/k)(P′/P)B_β + Σᵢ (βᵢ+1)B_{β+eᵢ}·uᵢ′/uᵢ = a_β, solved from the top degree down
       var M = typeof math !== "undefined" ? math : require("mathjs"), groups = [], keyOf = {};
       for (var i = 0; i < logs.length; i++) { var a = argOf(logs[i]), pz = parse(a, x, true); if (!pz || pz.P || !C.r1z(pz.B) || C.p1deg(C.p1t(pz.R.d)) > 0) return null;
-        var n = C.p1t(pz.R.n); if (C.p1deg(n) !== 1) return null; var mn = C.p1monic(n), key = C.qstr(mn[0]); if (!(key in keyOf)) { keyOf[key] = groups.length; groups.push({ u: { n: mn, d: [q1] }, s: a, sym: "LgM" + groups.length }); } logs[i].__g = keyOf[key]; }
+        var n = C.p1t(pz.R.n); if (C.p1deg(n) < 1) return null; var mn = C.p1monic(n), key = mn.map(C.qstr).join(","); if (!(key in keyOf)) { keyOf[key] = groups.length; groups.push({ u: { n: mn, d: [q1] }, s: a, sym: "LgM" + groups.length }); } logs[i].__g = keyOf[key]; }
       var G = groups.length; if (G < 2 || G > 4) return null;
       var g = root.transform(function (q) { return logs.indexOf(q) >= 0 ? new M.SymbolNode(groups[q.__g].sym) : q; });
       var at0 = function (nd) { return nd.transform(function (q) { return q.type === "SymbolNode" && /^LgM\d$/.test(q.name) ? new M.ConstantNode(0) : q; }).toString(); };
@@ -18896,13 +18896,24 @@ function texCompact(tex) {
       var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
       var hasX = function (q) { var h = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === x) h = true; }); return h; };
       if (!/sqrt\(|cbrt\(|nth[rR]oot\(|\^\s*\(?\s*-?\s*\(?\s*\d+\s*\)?\s*\/\s*\(?\s*\d+/.test(str)) return null;
+      // ln of a rational function = Σ m·ln|p| over its irreducible factors p over ℚ (plus a constant): the logarithms left are independent
+      var TWf = typeof SMTW !== "undefined" ? SMTW : require("./tower.js"), splitOk = true;
+      root = M.parse(root.transform(function (q) { if (!(q.type === "FunctionNode" && q.fn && (q.fn.name === "log" || q.fn.name === "ln") && q.args.length === 1 && hasX(q))) return q;
+        var a0 = strip(q.args[0]); if (a0.type === "FunctionNode" && a0.fn && a0.fn.name === "abs") a0 = strip(a0.args[0]); var pz = parse(a0.toString(), x, true); if (!pz || pz.P || !C.r1z(pz.B)) { splitOk = false; return q; }
+        var terms = [], cst = q1, side = function (Pl, sg) { Pl = C.p1t(Pl); if (!Pl.length) { splitOk = false; return; } cst = sg > 0 ? C.qmul(cst, C.p1lc(Pl)) : C.qdiv(cst, C.p1lc(Pl)); if (C.p1deg(Pl) < 1) return;
+            var sq = RI.PQ.sqf(C.p1monic(Pl)); sq.forEach(function (V, i) { if (C.p1deg(V) < 1) return; var rrt = C.p1ratRoots(V), fac = C.p1deg(rrt.rest) >= 1 ? TWf.factorQ(C.p1monic(rrt.rest)) : []; if (!fac) { splitOk = false; return; } rrt.roots.forEach(function (r0) { fac.push([C.qneg(r0), q1]); }); fac.forEach(function (fq) { terms.push((sg * (i + 1)) + "*log(abs(" + M.simplify(pstr(C.p1monic(fq), x)).toString() + "))"); }); }); };
+        side(pz.R.n, 1); side(pz.R.d, -1); if (!splitOk) return q;
+        if (!C.qeq(cst, q1)) { var fi = -1; terms.forEach(function (t0, ti) { if (fi < 0 && /^1\*log\(abs\(/.test(t0)) fi = ti; });   // the constant goes into a simple factor: ln|c·p| (one logarithm, no constant term)
+          if (fi >= 0) terms[fi] = terms[fi].replace(/^1\*log\(abs\(/, "1*log(abs(" + C.qstr(cst) + "*"); else terms.push("log(abs(" + C.qstr(cst) + "))"); }
+        return M.parse("(" + (terms.join("+") || "0") + ")"); }).toString());
+      if (!splitOk) return null;
       var logs = []; root.traverse(function (q) { if (q.type === "FunctionNode" && q.fn && (q.fn.name === "log" || q.fn.name === "ln") && q.args.length === 1 && hasX(q)) logs.push(q); });
       if (!logs.length) return null;
       var argOf = function (q) { var a = strip(q.args[0]); if (a.type === "FunctionNode" && a.fn && a.fn.name === "abs") a = strip(a.args[0]); return a.toString(); };
       var uS = argOf(logs[0]), uP = parse(uS, x, true); if (!uP || uP.P || !C.r1z(uP.B)) return null; var uQ = uP.R;
       if (logs.some(function (q) { var r0 = parse(argOf(q), x, true); return !r0 || r0.P || !C.r1eq(r0.R, uQ); })) return logAlgMulti(str, x, root, logs, argOf);
       var T = "LgTq", g = root.transform(function (q) { return logs.indexOf(q) >= 0 ? new M.SymbolNode(T) : q; });
-      if (/(^|[^A-Za-z])(log|ln|exp)\(/.test(g.toString().replace(/LgTq/g, ""))) return null;
+      var badF = false; g.traverse(function (q) { if (q.type === "FunctionNode" && q.fn && /^(log|ln|exp)$/.test(q.fn.name) && hasX(q)) badF = true; }); if (badF) return null;
       // coefficients of θⁱ: derivatives at θ = 0 divided by i!; checked polynomial at sample points
       var cs = [], d = g, fact = 1; for (var i = 0; i <= 6; i++) { if (i) { try { d = M.derivative(d, T); } catch (e) { return null; } fact *= i; }
         var ci = d.transform(function (q) { return q.type === "SymbolNode" && q.name === T ? new M.ConstantNode(0) : q; }).toString(); cs.push("(" + ci + ")/" + fact);
