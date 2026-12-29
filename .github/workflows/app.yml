@@ -33,7 +33,7 @@ jobs:
           cp -R Resources/tr.lproj Resources/en.lproj .build-test/debug/
           SILL_PAGES=1 "$B" -AppleLanguages '(tr)' > shots/turkish.log 2>&1 & P=$!
           for i in $(seq 90); do kill -0 $P 2>/dev/null || break; sleep 1; done
-          kill $P 2>/dev/null; cat shots/turkish.log; grep -q "TURKISH OK" shots/turkish.log
+          kill $P 2>/dev/null || true; cat shots/turkish.log; grep -q "TURKISH OK" shots/turkish.log
       - name: Check the files
         run: |
           vtool -show-build Sill.app/Contents/MacOS/Sill
