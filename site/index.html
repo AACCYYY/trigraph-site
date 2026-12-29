@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Kiln: a mixing and sound design plugin</title><meta name="description" content="Five modules on a ring: transient, saturate, filter, dynamics and stereo, in any order. For Windows, with an experimental Mac build. Pay what you want."><meta name="author" content="Ada Yasar">
+<meta property="og:title" content="Kiln: a mixing and sound design plugin"><meta property="og:description" content="Five modules on a ring: transient, saturate, filter, dynamics and stereo, in any order. For Windows, with an experimental Mac build. Pay what you want."><meta property="og:type" content="website"><meta property="og:url" content="https://getkiln.pages.dev/"><meta property="og:image" content="https://getkiln.pages.dev/share.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#262a31}@font-face{font-family:Sora;src:url(/sora-300.woff2);font-weight:300;font-display:swap}
+@font-face{font-family:Sora;src:url(/sora-400.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:Sora;src:url(/sora-600.woff2);font-weight:600;font-display:swap}
+@font-face{font-family:Sora;src:url(/sora-700.woff2);font-weight:700;font-display:swap}
+.k{--fog:#dadde2;--disc:#e8eaee;--ink:#262a31;--mut:#50565f;--line:#b4bac4;--amb:#d9821a;--sig:#3b47d6;background:var(--fog);color:var(--ink);font:400 17px/1.6 Sora,system-ui,sans-serif}
+.k *{box-sizing:border-box;min-width:0}
+.k .w{max-width:1180px;margin:auto;padding-inline:max(5vw,18px)}
+.k h1,.k h2,.k h3,.k p,.k ol,.k ul,.k dl,.k dd,.k figure{margin:0}
+.k h2,.k .kh1{font-weight:700;letter-spacing:-.025em;line-height:1.12;text-wrap:balance}.k h2{font-size:clamp(27px,3.8vw,42px)}.k .kh1{font-size:clamp(36px,5.6vw,66px)}
+.k h3{font-weight:600;font-size:19px;line-height:1.3;letter-spacing:-.01em}
+.k p,.k li,.k dd{color:var(--mut)}.k a{color:inherit;text-underline-offset:3px}
+.k .mark{font-weight:300;font-size:34px;letter-spacing:.24em;line-height:1;color:var(--ink)}
+.k .top{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:26px}.k .top nav{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:15px}.k .top nav a{padding-block:8px}
+.k .hero{padding-block:clamp(18px,3vw,38px) clamp(34px,5vw,64px)}
+.k .hg{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:clamp(28px,5vw,72px);align-items:start}
+.k .lead{font-size:19px;margin:20px 0 28px;max-width:34em}
+.k .btn{display:inline-flex;align-items:center;gap:10px;min-height:54px;padding:12px 28px;border-radius:30px;background:var(--ink);color:var(--disc);font:600 16px/1.2 Sora,sans-serif;text-decoration:none;border:0;cursor:pointer;transition:background .2s}
+.k .btn:hover{background:#3a3f48}.k :focus-visible{outline:3px solid var(--sig);outline-offset:3px}
+.k .sm{font-size:15px;margin-top:14px}
+.k .kpick fieldset{border:0;margin:0 0 16px;padding:0}.k .kpick legend{font-weight:600;padding:0;margin-bottom:10px;color:var(--ink)}
+.k .ch{display:flex;flex-wrap:wrap;gap:8px}.k .ch label{position:relative;cursor:pointer}.k .ch input[type=radio]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.k .ch label:not(.ot) span,.k .ot{display:flex;align-items:center;justify-content:center;min-width:58px;height:46px;padding:0 15px;border-radius:23px;border:1px solid #878d98;font-weight:600;font-size:16px;color:var(--ink)}
+.k .ch :checked+span,.k .ot.on{background:var(--ink);color:var(--disc);border-color:var(--ink)}.k .ch :focus-visible+span,.k .ot:focus-within{outline:3px solid var(--sig);outline-offset:2px}
+.k .ot{gap:2px}.k .ot input{width:58px;border:0;background:none;color:inherit;font:600 16px Sora,sans-serif;height:42px;padding:0;outline:0}.k .ot input::placeholder{color:inherit;opacity:.75}
+.k .inst{background:var(--disc);border-radius:20px;padding:24px 26px}.k .inst h2{font-size:20px;letter-spacing:-.01em}
+.k .tabs{display:flex;gap:8px;margin:16px 0 14px}.k .tabs button,.k .pill{min-height:44px;padding:8px 18px;border-radius:22px;border:1px solid #878d98;background:none;color:var(--ink);font:600 15px/1.2 Sora,sans-serif;cursor:pointer}
+.k .tabs button[aria-selected=true],.k .pill[aria-pressed=true]{background:var(--ink);color:var(--disc);border-color:var(--ink)}
+.k .inst ol{padding-left:22px}.k .inst li{margin-top:7px;font-size:16px}.k .inst li b,.k p b{color:var(--ink);font-weight:600}.k .inst li::marker{font-weight:600;color:var(--ink)}
+.k code{display:block;margin-top:8px;padding:12px 14px;border-radius:10px;background:var(--ink);color:var(--disc);font:13px/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.k .film{background:#262a31;padding-block:clamp(30px,5vw,64px)}.k .film video{display:block;width:100%;aspect-ratio:16/9;border-radius:16px;background:#1d2026}.k .film p{color:#b4bac4;margin-top:16px;font-size:15px}
+.k .sec{padding-block:clamp(48px,7vw,96px)}
+.k .try{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center;margin-top:clamp(22px,3.5vw,44px)}
+.k .ring{position:relative;width:min(100%,560px);aspect-ratio:1;justify-self:center}.k .ring svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.k .ring canvas{position:absolute;left:19%;top:19%;width:62%;height:62%;border-radius:50%;background:var(--disc)}
+.k .sg{cursor:pointer;outline:none}.k .sg path{fill:var(--ink);transition:fill .2s,transform .25s cubic-bezier(.2,.8,.3,1)}.k .sg:hover path{fill:#3a3f48}.k .sg[aria-pressed=true] path{fill:var(--amb)}.k .sg text{fill:var(--disc);font:600 25px Sora;pointer-events:none}.k .sg[aria-pressed=true] text{fill:var(--ink);font-weight:700}
+.k .sg:focus-visible path{stroke:var(--sig);stroke-width:6}
+.k .play{position:absolute;left:50%;top:50%;translate:-50% -50%;width:88px;height:88px;border-radius:50%;border:0;background:var(--ink);color:var(--disc);cursor:pointer;display:grid;place-items:center;transition:opacity .25s,scale .2s}.k .play:hover{scale:1.05}.k .play svg{position:static;width:30px;height:30px}
+.k .ring.on .play{top:80%;width:52px;height:52px}.k .ring.on .play svg{width:20px;height:20px}
+.k .read h3{font-size:30px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:13px}.k .read h3::before{content:"";width:13px;height:13px;border-radius:50%;background:var(--amb);flex:none}
+.k .read p{margin-top:10px}.k .read ul{list-style:none;padding:0;margin-top:16px;border-top:1px solid var(--line)}.k .read li{display:grid;grid-template-columns:8.4em 1fr;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:16px}.k .read li b{color:var(--ink);font-weight:600}
+.k .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.k .st{margin-top:14px;font-size:15px;min-height:3.2em}
+.k .dark{background:#262a31;--ink:#e8eaee;--mut:#b4bac4;--line:#4b515c;--disc:#262a31;color:var(--ink)}
+.k .cl{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(26px,5vw,72px);align-items:center}.k .cl p{margin-top:14px}.k .cl dl{margin-top:24px;border-top:1px solid var(--line)}.k .cl dl div{padding:14px 0;border-bottom:1px solid var(--line)}.k dt{font-weight:600;color:var(--ink)}
+.k .shot{display:block;width:100%;height:auto;border-radius:14px}
+.k .gal{margin-top:clamp(20px,3vw,36px)}.k .gal .big{border-radius:16px;box-shadow:0 20px 50px rgba(38,42,49,.2);background:var(--disc)}.k .gal .row{margin:0 0 20px}
+.k .more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px clamp(22px,3.6vw,52px);margin-top:clamp(24px,3.5vw,44px)}.k .more p{margin-top:5px;font-size:16px}
+.k .need{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px clamp(22px,3.6vw,52px)}.k .need dd{margin-top:6px}
+.k .buy2{margin-top:clamp(36px,5vw,64px);padding-top:clamp(30px,4vw,52px);border-top:1px solid var(--line)}.k .buy2 h2{margin-bottom:22px}
+.k .supk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:26px clamp(28px,6vw,80px);align-items:center}.k .supk p{margin-top:14px;max-width:38em}.k .dark .btn{background:var(--amb);color:#1d2026}.k .dark .btn:hover{background:#e8963a}.k .dark .ch :checked+span,.k .dark .ot.on{color:#262a31}
+.k .foot{font-size:14.5px;padding-block:22px 30px}.k .foot p{color:#b4bac4}.k .foot nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:4px}.k .foot nav a{padding-block:10px;color:#e8eaee}
+@media(max-width:860px){.k .hg,.k .try,.k .cl,.k .supk{grid-template-columns:minmax(0,1fr)}.k .more,.k .need{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.k .more,.k .need{grid-template-columns:minmax(0,1fr)}.k .read li{grid-template-columns:1fr;gap:2px}.k .read h3{font-size:26px}}
+@media(prefers-reduced-motion:reduce){.k *{transition:none!important}}
+</style></head><body class="k"><div class="w top"><a class="mark" href="/" style="text-decoration:none" aria-label="Kiln, home">kiln</a><nav aria-label="Pages"><a href="/#kiln-install">Install</a><a href="/help">Help</a><a href="/privacy">Privacy</a></nav></div><main><header class="hero"><div class="w hg"><div>
+<h1 class="kh1">Five modules. Any order.</h1>
+<p class="lead">Kiln is a mixing and sound design plugin built around a ring. Shape the sound, drag the modules into the order you want, and check the result on the meters.</p>
+<form class="kpick" data-tip="0"><div class="paid" hidden><fieldset><legend>Pay what you want</legend><div class="ch"><label><input type="radio" name="khero" value="0"><span>$0</span></label><label><input type="radio" name="khero" value="5"><span>$5</span></label><label><input type="radio" name="khero" value="15" checked><span>$15</span></label><label><input type="radio" name="khero" value="25"><span>$25</span></label><label class="ot"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" placeholder="Other" aria-label="Another amount in US dollars" maxlength="6" autocomplete="off"></label></div></fieldset></div><a class="btn" href="https://payhip.com/SillACY/contact">Ask Ada Yasar for Kiln</a></form>
+<p class="sm">Public beta. For Windows, plus an experimental Mac build. Every feature is included, even for $0.</p></div>
+<section class="inst" id="kiln-install"><h2>How to install it</h2>
+<div class="tabs" role="tablist" aria-label="Your computer"><button role="tab" aria-selected="true" aria-controls="ki-w" id="kt-w">Windows</button><button role="tab" aria-selected="false" aria-controls="ki-m" id="kt-m" tabindex="-1">Mac</button></div>
+<div role="tabpanel" id="ki-w" aria-labelledby="kt-w"><ol><li>Unzip the download, close FL Studio and run <b>Kiln-Setup.exe</b>.</li><li>If Windows shows a warning, click <b>More info</b>, then <b>Run anyway</b>.</li><li>In FL Studio, open <b>Options</b>, <b>Manage plugins</b>, <b>Find installed plugins</b>.</li><li>Kiln appears under effects. Click the star to keep it handy.</li></ol><p class="sm">Windows asks because Kiln isn’t code-signed yet.</p></div>
+<div role="tabpanel" id="ki-m" aria-labelledby="kt-m" hidden><ol><li>Unzip the download and quit FL Studio.</li><li>In Finder, choose <b>Go</b>, <b>Go to Folder</b>. Put <b>Kiln.vst3</b> in ~/Library/Audio/Plug-Ins/VST3 and <b>Kiln.component</b> in ~/Library/Audio/Plug-Ins/Components.</li><li>Open Terminal and run this once:<code>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Kiln.vst3 ~/Library/Audio/Plug-Ins/Components/Kiln.component</code></li><li>In FL Studio, open <b>Options</b>, <b>Manage plugins</b>, <b>Find installed plugins</b>.</li></ol><p class="sm">The Mac build is experimental and Apple hasn’t checked it, which is why step 3 is needed. Only run it for a copy you got from Kiln’s shop.</p></div></section></div></header>
+<section class="film"><div class="w"><video id="kfilm" src="kiln.mp4" poster="poster.jpg" muted autoplay loop playsinline controls preload="metadata" aria-label="A 48 second demo of Kiln shaping a loop"></video><p>Turn the sound on. This is the real plugin, and the sound is what comes out of it.</p></div></section>
+<section class="sec"><div class="w"><h2>Hear what each module does</h2>
+<div class="try" data-base=""><div class="ring" id="kring"><canvas width="640" height="640" aria-hidden="true"></canvas><svg viewBox="0 0 1000 1000" role="group" aria-label="Kiln’s five modules"><g class="sg" role="button" tabindex="0" aria-pressed="false" aria-label="Transient" data-m="0"><path d="M524.4 34.6A466 466 0 0 1 935.0 333.0L834.2 371.7A358 358 0 0 0 518.7 142.5Z"/><path id="ka0" d="M521.1 97.6A403 403 0 0 1 876.2 355.6" style="fill:none"/><text text-anchor="middle"><textPath href="#ka0" startOffset="50%">Transient</textPath></text></g><g class="sg" role="button" tabindex="0" aria-pressed="true" aria-label="Saturate" data-m="1"><path d="M950.1 379.4A466 466 0 0 1 793.3 862.2L725.3 778.2A358 358 0 0 0 845.8 407.3Z"/><path id="ka1" d="M889.3 395.7A403 403 0 0 1 753.6 813.2" style="fill:none"/><text text-anchor="middle"><textPath href="#ka1" startOffset="50%">Saturate</textPath></text></g><g class="sg" role="button" tabindex="0" aria-pressed="false" aria-label="Filter" data-m="2"><path d="M753.8 890.8A466 466 0 0 1 246.2 890.8L305.0 800.2A358 358 0 0 0 695.0 800.2Z"/><path id="ka2" d="M270.7 853.1A421 421 0 0 0 729.3 853.1" style="fill:none"/><text text-anchor="middle"><textPath href="#ka2" startOffset="50%">Filter</textPath></text></g><g class="sg" role="button" tabindex="0" aria-pressed="false" aria-label="Dynamics" data-m="3"><path d="M206.7 862.2A466 466 0 0 1 49.9 379.4L154.2 407.3A358 358 0 0 0 274.7 778.2Z"/><path id="ka3" d="M246.4 813.2A403 403 0 0 1 110.7 395.7" style="fill:none"/><text text-anchor="middle"><textPath href="#ka3" startOffset="50%">Dynamics</textPath></text></g><g class="sg" role="button" tabindex="0" aria-pressed="false" aria-label="Stereo" data-m="4"><path d="M65.0 333.0A466 466 0 0 1 475.6 34.6L481.3 142.5A358 358 0 0 0 165.8 371.7Z"/><path id="ka4" d="M123.8 355.6A403 403 0 0 1 478.9 97.6" style="fill:none"/><text text-anchor="middle"><textPath href="#ka4" startOffset="50%">Stereo</textPath></text></g></svg><button class="play" type="button" aria-label="Play the example"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button></div><div class="read" aria-live="polite"><h3>Saturate</h3><p></p><ul></ul><div class="row"></div><p class="st"></p></div></div></div></section>
+<section class="sec dark"><div class="w cl"><div><h2>Clean up your mix in ten seconds</h2><p>Press one button while your song plays. Kiln measures it, sets its own controls, and shows what it heard and what it changed. One click undoes everything.</p>
+<dl><div><dt>On a track</dt><dd>Cuts rumble, centres wide bass and sets the level going in, while keeping your balance.</dd></div><div><dt>On the master</dt><dd>Also sets a −1 dBTP ceiling and moves towards −14 LUFS, and stops early rather than squash the sound.</dd></div></dl><p>It’s a starting point based on measurements. Trust your ears, and undo what you don’t like.</p></div>
+<img class="shot" src="shots/cleanup.webp" width="1650" height="990" loading="lazy" alt="Kiln after a clean up, listing a low cut at 25 Hz, the limiter at −1 dBTP and output raised towards −14 LUFS"></div></section>
+<section class="sec"><div class="w"><h2>See every page</h2><div class="gal"><div class="row"><button class="pill" type="button" aria-pressed="true" data-s="saturate">Saturate</button><button class="pill" type="button" aria-pressed="false" data-s="transient">Transient</button><button class="pill" type="button" aria-pressed="false" data-s="filter">Filter</button><button class="pill" type="button" aria-pressed="false" data-s="dynamics">Dynamics</button><button class="pill" type="button" aria-pressed="false" data-s="stereo">Stereo</button><button class="pill" type="button" aria-pressed="false" data-s="lfo">LFO</button><button class="pill" type="button" aria-pressed="false" data-s="master">Master</button><button class="pill" type="button" aria-pressed="false" data-s="cleanup">Clean up</button></div><img class="shot big" src="shots/saturate.webp" width="1650" height="990" loading="lazy" alt="Kiln’s Saturate page"></div>
+<div class="more"><div><h3>Movement</h3><p>A tempo-synced LFO and an envelope follower can each move any of 15 controls.</p></div><div><h3>Honest meters</h3><p>Loudness in LUFS, true peak and stereo correlation, in and out.</p></div><div><h3>Level match</h3><p>Keeps the processed sound about as loud as the original, so louder doesn’t fool you.</p></div><div><h3>Safety limiter</h3><p>Holds peaks under the ceiling you choose.</p></div><div><h3>Cleaner saturation</h3><p>Up to 8x oversampling, to reduce harsh digital artefacts.</p></div><div><h3>Fits your screen</h3><p>Drag a corner to resize the window. Double-click a module to bypass it.</p></div><div><h3>Settings that stay</h3><p>Everything saves with your project, and your DAW’s own presets work too.</p></div><div><h3>Delay handled</h3><p>It reports its few milliseconds of delay, so your DAW keeps tracks in time.</p></div><div><h3>A real manual</h3><p>Every control explained in a <a href="Kiln-Manual.pdf">short PDF</a>.</p></div></div>
+<div class="buy2"><dl class="need"><div><dt>Windows</dt><dd>64-bit Windows 10 or later, and a DAW that loads VST3 plugins, such as FL Studio.</dd></div><div><dt>Mac, experimental</dt><dd>macOS 11 or later, Apple Silicon or Intel, VST3 and AU. You need to run one Terminal command.</dd></div><div><dt>It’s a beta</dt><dd>Expect some bugs and keep backups of your projects. Updates to the beta are free.</dd></div></dl></div>
+<div class="buy2"><h2>Put it on your next track</h2><form class="kpick" data-tip="0"><div class="paid" hidden><fieldset><legend>Pay what you want</legend><div class="ch"><label><input type="radio" name="kend" value="0"><span>$0</span></label><label><input type="radio" name="kend" value="5"><span>$5</span></label><label><input type="radio" name="kend" value="15" checked><span>$15</span></label><label><input type="radio" name="kend" value="25"><span>$25</span></label><label class="ot"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" placeholder="Other" aria-label="Another amount in US dollars" maxlength="6" autocomplete="off"></label></div></fieldset></div><a class="btn" href="https://payhip.com/SillACY/contact">Ask Ada Yasar for Kiln</a></form><p class="sm">Use Kiln on any music, including commercial releases, royalty-free.</p></div></div></section><section class="sec dark" id="kiln-support"><div class="w supk"><div><h2>Support Ada Yasar, who makes Kiln</h2><p>Ada Yasar designs and builds Kiln alone. If it helps your music, you can send any amount, whenever you like. It pays for Ada’s time to keep improving it, and goes towards signing it so the warnings can disappear.</p></div><form class="kpick" data-tip="1"><div class="paid" hidden><fieldset><legend>Send any amount</legend><div class="ch"><label><input type="radio" name="ktip" value="3"><span>$3</span></label><label><input type="radio" name="ktip" value="5" checked><span>$5</span></label><label><input type="radio" name="ktip" value="10"><span>$10</span></label><label class="ot"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" placeholder="Other" aria-label="Another amount in US dollars" maxlength="6" autocomplete="off"></label></div></fieldset></div><a class="btn" href="https://payhip.com/SillACY/contact">Message Ada Yasar</a></form></div></section></main><footer class="dark"><div class="w foot"><nav aria-label="More"><a href="/">Get Kiln</a><a href="/help">Help and contact</a><a href="/privacy">Privacy</a><a href="https://adayasar.pages.dev">More by Ada Yasar</a></nav><p>Made by Ada Yasar. FL Studio is a trademark of Image-Line and VST is a trademark of Steinberg. Kiln isn’t affiliated with either.</p></div></footer><script>{
+  // Kiln's shop page. While this is empty the buttons open the contact form; with a link they show the prices.
+  const SHOP = '';
+  if (!SHOP) document.getElementById('kiln-support')?.setAttribute('hidden', '');
+  for (const f of document.querySelectorAll('.kpick')) {
+    const a = f.querySelector('.btn'), o = f.querySelector('.ot input'), tip = f.dataset.tip === '1';
+    if (!SHOP) continue;
+    f.querySelector('.paid').hidden = false;
+    let last = f.querySelector(':checked');
+    const amount = () => { const t = o.value.trim().replace(',', '.'); if (!t) return +f.querySelector('input[type=radio]:checked')?.value || 0; const n = parseFloat(t); return isFinite(n) && n > 0 ? Math.min(500, Math.max(1, Math.round(n * 100) / 100)) : 0; };
+    const draw = () => { const n = amount(), s = '$' + (Number.isInteger(n) ? n : n.toFixed(2)); a.textContent = tip ? (n ? `Support with ${s}` : 'Support Ada Yasar') : n ? `Get Kiln for ${s}` : 'Get Kiln free'; const u = new URL(SHOP); u.searchParams.set('wanted', 'true'); u.searchParams.set('price', n); a.href = u; };
+    f.addEventListener('change', e => { if (e.target.type === 'radio') { last = e.target; o.value = ''; o.parentNode.classList.remove('on'); } draw(); });
+    o.addEventListener('input', () => { o.value = o.value.replace(/[^0-9.,]/g, ''); const on = o.value !== ''; o.parentNode.classList.toggle('on', on); f.querySelectorAll('input[type=radio]').forEach(x => x.checked = !on && x === last); draw(); });
+    f.addEventListener('submit', e => { e.preventDefault(); location.href = a.href; }); draw();
+  }
+
+  // install tabs
+  const tabs = [...document.querySelectorAll('.k .tabs [role=tab]')];
+  const choose = t => tabs.forEach(x => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute('aria-controls')).hidden = !on; });
+  tabs.forEach((t, i) => { t.onclick = () => choose(t); t.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(i + 1) % 2]; choose(n); n.focus(); } }; });
+  if (/Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2) choose(tabs[1]);
+
+  // the ring: pick a module, read about it, hear it
+  const T = document.querySelector('.try'), base = T.dataset.base, ring = T.querySelector('.ring'), read = T.querySelector('.read'), segs = [...ring.querySelectorAll('.sg')];
+  const M = [
+    ['Transient', 'Makes the hit and the tail of a sound louder or softer.', [['Attack', 'more or less punch'], ['Sustain', 'longer or shorter tails'], ['Speed', '1 to 50 ms, peak or RMS']], [['punch', 'More punch']]],
+    ['Saturate', 'Adds harmonics, from soft tape to wavefolding.', [['Curves', 'tape, tube, hard clip and fold'], ['Shape', 'drive, bias, tone and mix'], ['Auto gain', 'evens out the added level']], [['tape', 'Tape'], ['fold', 'Fold']]],
+    ['Filter', 'Cuts, tilts and resonates the sound.', [['Cuts', 'low and high, 12 or 24 dB'], ['Tilt', 'darker or brighter in one move'], ['Resonant', 'low, band, high-pass or notch']], [['sweep', 'Sweep on the beat']]],
+    ['Dynamics', 'Evens out the level and quietens the gaps.', [['Compressor', 'with knee, makeup and mix'], ['Sidechain', 'low cut, so bass doesn’t trigger it'], ['Gate', 'threshold, range, hold and release']], [['squeeze', 'Compressed']]],
+    ['Stereo', 'Sets the width and keeps the bass in the middle.', [['Width', '0 to 200 %'], ['Mono below', 'centres the low end'], ['Haas delay', 'up to 30 ms, for extra width']], [['wide', 'Wider']]]
+  ];
+  let mod = 1, want = 'tape', ctx, master, an, playing = false, nodes = {}, now = 'original', loading;
+  const names = ['original', ...M.flatMap(m => m[3].map(x => x[0])), 'cleanup'];
+  const status = t => read.querySelector('.st').textContent = t;
+  function show() {
+    const m = M[mod]; read.querySelector('h3').textContent = m[0]; read.querySelector('p').textContent = m[1];
+    read.querySelector('ul').innerHTML = m[2].map(x => `<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join('');
+    segs.forEach((s, i) => s.setAttribute('aria-pressed', i === mod));
+    const row = read.querySelector('.row'); row.innerHTML = '';
+    for (const [id, label] of [['original', 'Original'], ...m[3], ['cleanup', 'Clean up']]) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pill'; b.textContent = label; b.setAttribute('aria-pressed', id === now && (playing || id === 'original' && !playing ? playing : false)); b.dataset.v = id;
+      b.onclick = () => { hear(id); }; row.append(b);
+    }
+    mark();
+  }
+  const mark = () => { read.querySelectorAll('.pill').forEach(b => b.setAttribute('aria-pressed', playing && b.dataset.v === now)); };
+  async function load() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); an = [ctx.createAnalyser(), ctx.createAnalyser()]; const sp = ctx.createChannelSplitter(2);
+    an.forEach((x, i) => { x.fftSize = 2048; sp.connect(x, i); }); master.connect(sp); master.connect(ctx.destination);
+    const bufs = await Promise.all(names.map(async n => { const r = await fetch(`${base}audio/${n}.m4a`); if (!r.ok) throw r.status; const d = await r.arrayBuffer(); return new Promise((ok, no) => ctx.decodeAudioData(d, ok, no)); }));
+    const at = ctx.currentTime + .08;      // every version runs together, so switching never loses the beat
+    names.forEach((n, i) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = bufs[i]; s.loop = true; s.loopStart = 2; s.loopEnd = 10; g.gain.value = 0; s.connect(g); g.connect(master); s.start(at, 2); nodes[n] = g; });
+  }
+  async function hear(id) {
+    now = id; if (!loading) { status('Loading the sound…'); loading = load(); }
+    try { await loading; } catch { loading = null; status('The sound didn’t load. Check your connection and try again.'); return; }
+    if (now !== id) return;
+    await ctx.resume(); playing = true;
+    for (const n in nodes) nodes[n].gain.setTargetAtTime(n === id ? 1 : 0, ctx.currentTime, .008);
+    ring.classList.add('on'); icon(); mark();
+    status(id === 'original' ? 'The loop with nothing on it.' : id === 'cleanup' ? 'After Clean up on the master. It’s meant to be louder: that’s part of what it fixed.' : 'Set to the same loudness as the original, so you compare the sound and not the volume.');
+    draw();
+  }
+  function stop() { playing = false; ctx?.suspend(); ring.classList.remove('on'); icon(); mark(); }
+  const btn = ring.querySelector('.play'), P = btn.querySelector('path'), dPlay = P.getAttribute('d');
+  const icon = () => { P.setAttribute('d', playing ? 'M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z' : dPlay); btn.setAttribute('aria-label', playing ? 'Pause' : 'Play the example'); };
+  btn.onclick = () => playing ? stop() : hear(now === 'original' ? want : now);
+  segs.forEach((s, i) => { const go = () => { mod = i; want = M[i][3][0][0]; show(); if (playing) hear(want); else now = want, mark(); }; s.onclick = go; s.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
+  // the scope: left and right drawn against each other, like the one in the plugin
+  const cv = ring.querySelector('canvas'), g = cv.getContext('2d'), R = 320, L = new Float32Array(2048), Q = new Float32Array(2048); let zoom = 300, busy = false;
+  function grid() {
+    g.clearRect(0, 0, 640, 640); g.strokeStyle = '#c3c8d0'; g.lineWidth = 2; const k = R * .7071; g.beginPath(); g.moveTo(R - k, R - k); g.lineTo(R + k, R + k); g.moveTo(R + k, R - k); g.lineTo(R - k, R + k); g.stroke();
+    g.fillStyle = '#50565f'; g.font = '400 21px Sora'; g.textAlign = 'center'; g.fillText('L', R - k + 34, R - k + 26); g.fillText('R', R + k - 34, R - k + 26); g.fillText('mono', R, 44);
+  }
+  function draw() {
+    if (busy) return; busy = true;
+    const step = () => {
+      grid(); if (!playing) { busy = false; idle(); return; }
+      an[0].getFloatTimeDomainData(L); an[1].getFloatTimeDomainData(Q);
+      let pk = .03; for (let i = 0; i < 1024; i++) pk = Math.max(pk, Math.abs(L[i] + Q[i]) * .7071, Math.abs(L[i] - Q[i]) * .7071);
+      const to = (R - 50) / pk; zoom = to < zoom ? to : zoom + .06 * (to - zoom); g.lineWidth = 2.4; g.lineJoin = 'round';
+      for (let c = 0; c < 8; c++) { g.strokeStyle = `rgba(59,71,214,${.12 + .1 * c})`; g.beginPath(); for (let i = c * 128; i <= (c + 1) * 128; i++) g.lineTo(R + (L[i] - Q[i]) * .7071 * zoom, R - (L[i] + Q[i]) * .7071 * zoom); g.stroke(); }
+      requestAnimationFrame(step);
+    }; step();
+  }
+  function idle() { grid(); g.lineWidth = 2.4; for (let c = 0; c < 8; c++) { g.strokeStyle = `rgba(59,71,214,${.1 + .07 * c})`; g.beginPath(); for (let i = c * 40; i <= (c + 1) * 40; i++) { const t = i / 320; g.lineTo(R + 74 * Math.sin(t * 13 + 1) * Math.sin(t * 3.1), R - 210 * Math.cos(t * 5.2) * (.6 + .4 * Math.sin(t * 9))); } g.stroke(); } }
+  idle(); document.fonts?.ready.then(() => { if (!playing) idle(); }); show();
+  status('Press play, then click around the ring.');
+  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) stop(); });
+
+  // screenshots
+  const G = document.querySelector('.k .gal'), big = G.querySelector('.big');
+  G.querySelectorAll('.pill').forEach(b => b.onclick = () => { G.querySelectorAll('.pill').forEach(x => x.setAttribute('aria-pressed', x === b)); big.src = `${base}shots/${b.dataset.s}.webp`; big.alt = `Kiln’s ${b.textContent} page`; });
+  const v = document.getElementById('kfilm'); if (matchMedia('(prefers-reduced-motion:reduce)').matches) { v.autoplay = false; v.pause(); }
+  v.addEventListener('volumechange', () => { if (!v.muted && playing) stop(); });
+}
+</script></body></html>

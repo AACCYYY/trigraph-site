@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Kiln privacy</title><meta name="description" content="Your music stays on your computer."><meta name="author" content="Ada Yasar">
+<meta property="og:title" content="Kiln privacy"><meta property="og:description" content="Your music stays on your computer."><meta property="og:type" content="website"><meta property="og:url" content="https://getkiln.pages.dev/"><meta property="og:image" content="https://getkiln.pages.dev/share.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#262a31}@font-face{font-family:Sora;src:url(/sora-300.woff2);font-weight:300;font-display:swap}
+@font-face{font-family:Sora;src:url(/sora-400.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:Sora;src:url(/sora-600.woff2);font-weight:600;font-display:swap}
+@font-face{font-family:Sora;src:url(/sora-700.woff2);font-weight:700;font-display:swap}
+.k{--fog:#dadde2;--disc:#e8eaee;--ink:#262a31;--mut:#50565f;--line:#b4bac4;--amb:#d9821a;--sig:#3b47d6;background:var(--fog);color:var(--ink);font:400 17px/1.6 Sora,system-ui,sans-serif}
+.k *{box-sizing:border-box;min-width:0}
+.k .w{max-width:1180px;margin:auto;padding-inline:max(5vw,18px)}
+.k h1,.k h2,.k h3,.k p,.k ol,.k ul,.k dl,.k dd,.k figure{margin:0}
+.k h2,.k .kh1{font-weight:700;letter-spacing:-.025em;line-height:1.12;text-wrap:balance}.k h2{font-size:clamp(27px,3.8vw,42px)}.k .kh1{font-size:clamp(36px,5.6vw,66px)}
+.k h3{font-weight:600;font-size:19px;line-height:1.3;letter-spacing:-.01em}
+.k p,.k li,.k dd{color:var(--mut)}.k a{color:inherit;text-underline-offset:3px}
+.k .mark{font-weight:300;font-size:34px;letter-spacing:.24em;line-height:1;color:var(--ink)}
+.k .top{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:26px}.k .top nav{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:15px}.k .top nav a{padding-block:8px}
+.k .hero{padding-block:clamp(18px,3vw,38px) clamp(34px,5vw,64px)}
+.k .hg{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:clamp(28px,5vw,72px);align-items:start}
+.k .lead{font-size:19px;margin:20px 0 28px;max-width:34em}
+.k .btn{display:inline-flex;align-items:center;gap:10px;min-height:54px;padding:12px 28px;border-radius:30px;background:var(--ink);color:var(--disc);font:600 16px/1.2 Sora,sans-serif;text-decoration:none;border:0;cursor:pointer;transition:background .2s}
+.k .btn:hover{background:#3a3f48}.k :focus-visible{outline:3px solid var(--sig);outline-offset:3px}
+.k .sm{font-size:15px;margin-top:14px}
+.k .kpick fieldset{border:0;margin:0 0 16px;padding:0}.k .kpick legend{font-weight:600;padding:0;margin-bottom:10px;color:var(--ink)}
+.k .ch{display:flex;flex-wrap:wrap;gap:8px}.k .ch label{position:relative;cursor:pointer}.k .ch input[type=radio]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.k .ch label:not(.ot) span,.k .ot{display:flex;align-items:center;justify-content:center;min-width:58px;height:46px;padding:0 15px;border-radius:23px;border:1px solid #878d98;font-weight:600;font-size:16px;color:var(--ink)}
+.k .ch :checked+span,.k .ot.on{background:var(--ink);color:var(--disc);border-color:var(--ink)}.k .ch :focus-visible+span,.k .ot:focus-within{outline:3px solid var(--sig);outline-offset:2px}
+.k .ot{gap:2px}.k .ot input{width:58px;border:0;background:none;color:inherit;font:600 16px Sora,sans-serif;height:42px;padding:0;outline:0}.k .ot input::placeholder{color:inherit;opacity:.75}
+.k .inst{background:var(--disc);border-radius:20px;padding:24px 26px}.k .inst h2{font-size:20px;letter-spacing:-.01em}
+.k .tabs{display:flex;gap:8px;margin:16px 0 14px}.k .tabs button,.k .pill{min-height:44px;padding:8px 18px;border-radius:22px;border:1px solid #878d98;background:none;color:var(--ink);font:600 15px/1.2 Sora,sans-serif;cursor:pointer}
+.k .tabs button[aria-selected=true],.k .pill[aria-pressed=true]{background:var(--ink);color:var(--disc);border-color:var(--ink)}
+.k .inst ol{padding-left:22px}.k .inst li{margin-top:7px;font-size:16px}.k .inst li b,.k p b{color:var(--ink);font-weight:600}.k .inst li::marker{font-weight:600;color:var(--ink)}
+.k code{display:block;margin-top:8px;padding:12px 14px;border-radius:10px;background:var(--ink);color:var(--disc);font:13px/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.k .film{background:#262a31;padding-block:clamp(30px,5vw,64px)}.k .film video{display:block;width:100%;aspect-ratio:16/9;border-radius:16px;background:#1d2026}.k .film p{color:#b4bac4;margin-top:16px;font-size:15px}
+.k .sec{padding-block:clamp(48px,7vw,96px)}
+.k .try{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center;margin-top:clamp(22px,3.5vw,44px)}
+.k .ring{position:relative;width:min(100%,560px);aspect-ratio:1;justify-self:center}.k .ring svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.k .ring canvas{position:absolute;left:19%;top:19%;width:62%;height:62%;border-radius:50%;background:var(--disc)}
+.k .sg{cursor:pointer;outline:none}.k .sg path{fill:var(--ink);transition:fill .2s,transform .25s cubic-bezier(.2,.8,.3,1)}.k .sg:hover path{fill:#3a3f48}.k .sg[aria-pressed=true] path{fill:var(--amb)}.k .sg text{fill:var(--disc);font:600 25px Sora;pointer-events:none}.k .sg[aria-pressed=true] text{fill:var(--ink);font-weight:700}
+.k .sg:focus-visible path{stroke:var(--sig);stroke-width:6}
+.k .play{position:absolute;left:50%;top:50%;translate:-50% -50%;width:88px;height:88px;border-radius:50%;border:0;background:var(--ink);color:var(--disc);cursor:pointer;display:grid;place-items:center;transition:opacity .25s,scale .2s}.k .play:hover{scale:1.05}.k .play svg{position:static;width:30px;height:30px}
+.k .ring.on .play{top:80%;width:52px;height:52px}.k .ring.on .play svg{width:20px;height:20px}
+.k .read h3{font-size:30px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:13px}.k .read h3::before{content:"";width:13px;height:13px;border-radius:50%;background:var(--amb);flex:none}
+.k .read p{margin-top:10px}.k .read ul{list-style:none;padding:0;margin-top:16px;border-top:1px solid var(--line)}.k .read li{display:grid;grid-template-columns:8.4em 1fr;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:16px}.k .read li b{color:var(--ink);font-weight:600}
+.k .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.k .st{margin-top:14px;font-size:15px;min-height:3.2em}
+.k .dark{background:#262a31;--ink:#e8eaee;--mut:#b4bac4;--line:#4b515c;--disc:#262a31;color:var(--ink)}
+.k .cl{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(26px,5vw,72px);align-items:center}.k .cl p{margin-top:14px}.k .cl dl{margin-top:24px;border-top:1px solid var(--line)}.k .cl dl div{padding:14px 0;border-bottom:1px solid var(--line)}.k dt{font-weight:600;color:var(--ink)}
+.k .shot{display:block;width:100%;height:auto;border-radius:14px}
+.k .gal{margin-top:clamp(20px,3vw,36px)}.k .gal .big{border-radius:16px;box-shadow:0 20px 50px rgba(38,42,49,.2);background:var(--disc)}.k .gal .row{margin:0 0 20px}
+.k .more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px clamp(22px,3.6vw,52px);margin-top:clamp(24px,3.5vw,44px)}.k .more p{margin-top:5px;font-size:16px}
+.k .need{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px clamp(22px,3.6vw,52px)}.k .need dd{margin-top:6px}
+.k .buy2{margin-top:clamp(36px,5vw,64px);padding-top:clamp(30px,4vw,52px);border-top:1px solid var(--line)}.k .buy2 h2{margin-bottom:22px}
+.k .supk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:26px clamp(28px,6vw,80px);align-items:center}.k .supk p{margin-top:14px;max-width:38em}.k .dark .btn{background:var(--amb);color:#1d2026}.k .dark .btn:hover{background:#e8963a}.k .dark .ch :checked+span,.k .dark .ot.on{color:#262a31}
+.k .foot{font-size:14.5px;padding-block:22px 30px}.k .foot p{color:#b4bac4}.k .foot nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:4px}.k .foot nav a{padding-block:10px;color:#e8eaee}
+@media(max-width:860px){.k .hg,.k .try,.k .cl,.k .supk{grid-template-columns:minmax(0,1fr)}.k .more,.k .need{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.k .more,.k .need{grid-template-columns:minmax(0,1fr)}.k .read li{grid-template-columns:1fr;gap:2px}.k .read h3{font-size:26px}}
+@media(prefers-reduced-motion:reduce){.k *{transition:none!important}}
+
+.k .doc{max-width:820px}.k .doc h2{font-size:23px;margin-top:46px;scroll-margin-top:20px}.k .doc p,.k .doc ul,.k .doc ol{margin-top:12px}.k .doc ul,.k .doc ol{padding-left:22px}.k .doc li{margin-top:7px}.k .doc li b{color:var(--ink);font-weight:600}.k .doc .inst{margin-top:30px}.k .doc .inst h2{margin-top:0}.k .doc .btn{margin-top:6px}</style></head><body class="k"><div class="w top"><a class="mark" href="/" style="text-decoration:none" aria-label="Kiln, home">kiln</a><nav aria-label="Pages"><a href="/#kiln-install">Install</a><a href="/help">Help</a><a href="/privacy">Privacy</a></nav></div><main class="w doc" style="padding-block:20px 80px"><h1 class="kh1">Privacy</h1><p class="lead" style="margin-bottom:0">Your music stays on your computer.</p><h2>What Kiln does with your music</h2><p>Kiln works inside your DAW, on your computer. It never goes online, so your music, projects and settings aren’t sent anywhere. There are no accounts, ads or tracking.</p>
+<h2>What it saves</h2><p>Your settings are saved inside your project by your DAW. Clean up measures the sound while it plays and doesn’t record it.</p><h2>Getting Kiln</h2><p>The shop that sells Kiln handles your payment and follows its own privacy policy. Ada Yasar, who makes and sells Kiln, can see the name and email you give there, but never your card number.</p><h2>This website</h2><p>It’s hosted by Cloudflare. It has no cookies and doesn’t count visitors. As with any website, the server that answers sees your internet address.</p><h2>Questions, or want your details removed?</h2><p><a href="https://payhip.com/SillACY/contact">Message Ada Yasar</a>. Last changed 28 December 2026.</p></main><footer class="dark"><div class="w foot"><nav aria-label="More"><a href="/">Get Kiln</a><a href="/help">Help and contact</a><a href="/privacy">Privacy</a><a href="https://adayasar.pages.dev">More by Ada Yasar</a></nav><p>Made by Ada Yasar. FL Studio is a trademark of Image-Line and VST is a trademark of Steinberg. Kiln isn’t affiliated with either.</p></div></footer></body></html>
