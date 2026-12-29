@@ -1118,7 +1118,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 24.7</span>
     </div>
   </header>
 
@@ -18966,33 +18966,50 @@ function texCompact(tex) {
     var gcdB = function (a, b) { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) { var t = a % b; a = b; b = t; } return a; };
     var sqfree = function (n) { var sg = n < 0n ? -1n : 1n; n = n < 0n ? -n : n; var s = 1n, f = 1n; for (var p = 2n; p * p <= n && p < 2000000n; p++) { var e = 0; while (n % p === 0n) { n /= p; e++; } if (e % 2) s *= p; for (var i = 0; i < Math.floor(e / 2); i++) f *= p; } return { s: sg * s * n, f: f }; };
     var primesOf = function (m) { var out = [], n = m < 0n ? -m : m; for (var p = 2n; p * p <= n; p++) if (n % p === 0n) { out.push(p); while (n % p === 0n) n /= p; } if (n > 1n) out.push(n); if (m < 0n) out.push(-1n); return out; };
-    // ---- the field: { "m": q } with squarefree m (BigInt as string; "1" the rational part, negative m = i·√|m|)
-    var F = {};
-    F.z = {}; F.one = { "1": q1 };
-    F.q = function (r) { var o = {}; if (!C.qz(r)) o["1"] = r; return o; };
-    F.clean = function (u) { var o = {}; for (var k in u) if (!C.qz(u[k])) o[k] = u[k]; return o; };
-    F.isz = function (u) { for (var k in u) if (!C.qz(u[k])) return false; return true; };
-    F.add = function (u, v) { var o = {}, k; for (k in u) o[k] = u[k]; for (k in v) o[k] = o[k] ? C.qadd(o[k], v[k]) : v[k]; return F.clean(o); };
-    F.neg = function (u) { var o = {}; for (var k in u) o[k] = C.qneg(u[k]); return o; };
+    // ---- the field: a tower ℚ = K₀ ⊂ K₁ ⊂ … with K_k = K_{k−1}(√δ_k), grown as square roots are needed (nested radicals included).
+    // An element of level k is { k, a, b } = a + b·√δ_k with a, b of lower level; level 0 is a rational q. Exact throughout.
+    var F = {}, LEV = [];
+    F.reset = function () { LEV = []; };
+    var lvl = function (u) { return Array.isArray(u) ? 0 : u.k; };
+    var lift = function (u, k) { return lvl(u) >= k ? u : { k: k, a: lift(u, k - 1), b: q0 }; };
+    var norm = function (u) { while (!Array.isArray(u) && F.isz(u.b)) u = u.a; return u; };
+    F.z = q0; F.one = q1;
+    F.q = function (r) { return r; };
+    F.isz = function (u) { return Array.isArray(u) ? C.qz(u) : F.isz(u.a) && F.isz(u.b); };
+    F.add = function (u, v) { var k = Math.max(lvl(u), lvl(v)); if (!k) return C.qadd(u, v); u = lift(u, k); v = lift(v, k); return norm({ k: k, a: F.add(u.a, v.a), b: F.add(u.b, v.b) }); };
+    F.neg = function (u) { return Array.isArray(u) ? C.qneg(u) : { k: u.k, a: F.neg(u.a), b: F.neg(u.b) }; };
     F.sub = function (u, v) { return F.add(u, F.neg(v)); };
-    // √m·√n = g·√(mn/g²), and −g·√(|m||n|/g²) when both are negative (i·i = −1)
-    F.mulBasis = function (m, n) { m = BigInt(m); n = BigInt(n); var am = m < 0n ? -m : m, an = n < 0n ? -n : n, g = gcdB(am, an), r = (am * an) / (g * g), neg = (m < 0n) !== (n < 0n);
-      return { c: (m < 0n && n < 0n) ? -g : g, m: neg ? -r : r }; };
-    F.mul = function (u, v) { var o = {}; for (var a in u) for (var b in v) { var pr = F.mulBasis(a, b), k = String(pr.m), val = C.qmul(C.qmul(u[a], v[b]), Q(pr.c)); o[k] = o[k] ? C.qadd(o[k], val) : val; } return F.clean(o); };
-    F.scale = function (u, r) { var o = {}; for (var k in u) o[k] = C.qmul(u[k], r); return F.clean(o); };
-    F.gens = function (u) { var g = {}; for (var k in u) primesOf(BigInt(k)).forEach(function (p) { g[String(p)] = 1; }); return Object.keys(g).map(function (s) { return BigInt(s); }); };
-    F.conj = function (u, p) { var o = {}; for (var k in u) { var m = BigInt(k), am = m < 0n ? -m : m, flip = p === -1n ? m < 0n : (am % p === 0n); o[k] = flip ? C.qneg(u[k]) : u[k]; } return o; };
-    F.inv = function (u) { var w = u, acc = F.one; F.gens(u).forEach(function (p) { var c = F.conj(w, p); acc = F.mul(acc, c); w = F.mul(w, c); });
-      var ks = Object.keys(w); if (ks.length !== 1 || ks[0] !== "1") throw new Error("inv"); return F.scale(acc, C.qinv(w["1"])); };
+    F.mul = function (u, v) { var k = Math.max(lvl(u), lvl(v)); if (!k) return C.qmul(u, v); u = lift(u, k); v = lift(v, k); var d = LEV[k - 1].d;
+      return norm({ k: k, a: F.add(F.mul(u.a, v.a), F.mul(F.mul(u.b, v.b), d)), b: F.add(F.mul(u.a, v.b), F.mul(u.b, v.a)) }); };
+    F.scale = function (u, r) { return F.mul(u, r); };
+    F.inv = function (u) { u = norm(u); if (Array.isArray(u)) return C.qinv(u); var d = LEV[u.k - 1].d, den = F.sub(F.mul(u.a, u.a), F.mul(F.mul(u.b, u.b), d)), di = F.inv(den);
+      return norm({ k: u.k, a: F.mul(u.a, di), b: F.neg(F.mul(u.b, di)) }); };
     F.div = function (u, v) { return F.mul(u, F.inv(v)); };
-    F.isReal = function (u) { for (var k in u) if (BigInt(k) < 0n && !C.qz(u[k])) return false; return true; };
-    F.isRat = function (u) { for (var k in u) if (k !== "1" && !C.qz(u[k])) return false; return true; };
-    F.f = function (u) { var re = 0, im = 0; for (var k in u) { var m = Number(BigInt(k)), c = qf(u[k]); if (m >= 0) re += c * Math.sqrt(m); else im += c * Math.sqrt(-m); } return [re, im]; };
-    F.str = function (u) { var o = []; Object.keys(u).sort().forEach(function (k) { var c = u[k]; if (C.qz(c)) return; if (k === "1") { o.push(C.qstr(c)); return; }
-        var rt = "sqrt(" + k + ")"; o.push(C.qeq(c, q1) ? rt : C.qeq(c, C.qneg(q1)) ? "-" + rt : C.qstr(c) + "*" + rt); });
-      return o.length ? "(" + o.join("+") + ")" : "(0)"; };
-    F.sqrtQ = function (r) { if (C.qz(r)) return F.z; var sf = sqfree(r[0] * r[1]), o = {}; o[String(sf.s)] = Q(sf.f, r[1]); return F.clean(o); };
+    F.isRat = function (u) { return Array.isArray(norm(u)); };
+    F.f = function (u) { if (Array.isArray(u)) return [qf(u), 0]; var A = F.f(u.a), B = F.f(u.b), s = LEV[u.k - 1].f; return [A[0] + B[0] * s[0] - B[1] * s[1], A[1] + B[0] * s[1] + B[1] * s[0]]; };
+    F.isReal = function (u) { var z = F.f(u); return Math.abs(z[1]) <= 1e-12 * (1 + Math.abs(z[0])); };
+    F.str = function (u) { u = norm(u); if (Array.isArray(u)) return "(" + C.qstr(u) + ")"; var o = [], A = norm(u.a), B = norm(u.b);
+      if (!F.isz(A)) o.push(F.str(A).slice(1, -1)); var rt = LEV[u.k - 1].s; o.push(F.isRat(B) && C.qeq(B, q1) ? rt : F.isRat(B) && C.qeq(B, C.qneg(q1)) ? "-" + rt : F.str(B) + "*" + rt); return "(" + o.join("+") + ")"; };
     F.minus = function (v, b) { if (F.isz(b)) return v; var nb = F.str(F.neg(b)); if (nb.charAt(1) !== "-") return "(" + v + "+" + nb.slice(1, -1) + ")"; return "(" + v + "-" + F.str(b) + ")"; };
+    var csqrt = function (z) { var r = Math.hypot(z[0], z[1]), re = Math.sqrt((r + z[0]) / 2), im = Math.sqrt(Math.max(0, (r - z[0]) / 2)); return [re, z[1] < 0 ? -im : im]; };
+    // √u: inside the tower when it is a square there (rationals by their squarefree part, a + b√δ by denesting), else a new level √u
+    var sqrtIn = function (u) { u = norm(u); if (F.isz(u)) return q0;
+      if (Array.isArray(u)) { var sf = sqfree(u[0] * u[1]), c = Q(sf.f, u[1]); if (sf.s === 1n) return c; return null; }
+      var r0 = sqrtIn(u.a), d = LEV[u.k - 1].d, sq = LEV[u.k - 1];
+      if (F.isz(u.b)) { if (r0 !== null) return r0; var r1 = sqrtIn(F.div(u.a, d)); return r1 === null ? null : { k: u.k, a: q0, b: r1 }; }
+      var N = F.sub(F.mul(u.a, u.a), F.mul(F.mul(u.b, u.b), d)), rN = sqrtIn(N); if (rN === null) return null;
+      for (var sgn = 1; sgn >= -1; sgn -= 2) { var x2 = F.mul(F.add(u.a, sgn > 0 ? rN : F.neg(rN)), Q(1n, 2n)), x = sqrtIn(x2); if (x === null || F.isz(x)) continue;
+        var cand = norm({ k: u.k, a: x, b: F.div(u.b, F.mul(Q(2n), x)) }); if (F.isz(F.sub(F.mul(cand, cand), u))) return cand; }
+      return null; };
+    F.sqrt = function (u) { u = norm(u); if (F.isz(u)) return q0; var r = sqrtIn(u); if (r !== null) return r;
+      // u = t²·Π δ_j over a set of existing levels (rational δ: √−2 = √2·√−1 when both are there), so no level depends on others
+      var ratL = []; LEV.forEach(function (L0, j) { if (Array.isArray(L0.d)) ratL.push(j); });
+      for (var msk = 1; msk < (1 << Math.min(ratL.length, 8)); msk++) { var pd = q1, el = q1; for (var bi = 0; bi < ratL.length && bi < 8; bi++) if (msk & (1 << bi)) { pd = C.qmul(pd, LEV[ratL[bi]].d); el = F.mul(el, { k: ratL[bi] + 1, a: q0, b: q1 }); }
+        var tq = Array.isArray(u) ? sqrtIn(C.qdiv(u, pd)) : null; if (tq !== null) return F.mul(tq, el); }
+      for (var j = 0; j < LEV.length; j++) { var t = sqrtIn(F.div(u, LEV[j].d)); if (t !== null) return F.mul(t, { k: j + 1, a: q0, b: q1 }); }   // u = t²·δ_j
+      var sv = u; if (Array.isArray(u)) { var sf = sqfree(u[0] * u[1]); sv = Q(sf.s); var cf = Q(sf.f, u[1]); LEV.push({ d: sv, s: "sqrt(" + sf.s + ")", f: csqrt([Number(sf.s), 0]) }); return F.mul(cf, { k: LEV.length, a: q0, b: q1 }); }
+      LEV.push({ d: u, s: "sqrt(" + F.str(u) + ")", f: csqrt(F.f(u)) }); return { k: LEV.length, a: q0, b: q1 }; };
+    F.sqrtQ = function (r) { return F.sqrt(r); };
     // ---- polynomials over the field, low → high
     var P = {};
     P.t = function (p) { p = p.slice(); while (p.length && F.isz(p[p.length - 1])) p.pop(); return p; };
@@ -19076,14 +19093,8 @@ function texCompact(tex) {
       for (var n = 0; n < BN.length; n++) { fact *= (n + 1); if (BN[n] !== 0) s = cx.add(s, [wp[0] * BN[n] / fact, wp[1] * BN[n] / fact]); wp = cx.mul(wp, w); }
       return s;
     }
-    // √u in the field: u rational, or u = a + b√d with a² − d·b² a rational square: √u = √((a + r)/2) + sgn(b)·√((a − r)/2) (or with √d·…)
-    function sqrtF(u) { if (F.isz(u)) return F.z; if (F.isRat(u)) return F.sqrtQ(u["1"]); var ks = Object.keys(u).filter(function (k) { return k !== "1"; }); if (ks.length !== 1) return null;
-      var a = u["1"] || q0, b = u[ks[0]], d = Q(BigInt(ks[0])), n2 = C.qsub(C.qmul(a, a), C.qmul(d, C.qmul(b, b))); if (n2[0] < 0n) return null; var rr = F.sqrtQ(n2); if (!F.isRat(rr) && !F.isz(rr)) return null; var r0 = rr["1"] || q0;
-      var tryS = function (r) { var X = C.qdiv(C.qadd(a, r), Q(2n)), Y = C.qdiv(C.qsub(a, r), Q(2n)), s1 = F.add(F.sqrtQ(X), F.scale(F.sqrtQ(Y), b[0] < 0n ? Q(-1n) : q1));
-        if (F.isz(F.sub(F.mul(s1, s1), u))) return s1; var s2 = F.sub(F.sqrtQ(X), F.sqrtQ(Y)); if (F.isz(F.sub(F.mul(s2, s2), u))) return s2; var s3 = F.add(F.sqrtQ(X), F.sqrtQ(Y)); if (F.isz(F.sub(F.mul(s3, s3), u))) return s3; return null; };
-      return tryS(r0) || tryS(C.qneg(r0)); }
     function logSqrt(str, x) {
-      var M = typeof math !== "undefined" ? math : require("mathjs"), root; try { root = M.parse(str); } catch (e) { return null; }
+      var M = typeof math !== "undefined" ? math : require("mathjs"), root; try { root = M.parse(str); } catch (e) { return null; } F.reset();
       var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
       var hasX = function (q) { var h = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === x) h = true; }); return h; };
       var sq = null, okS = true, logs = [];
@@ -19133,7 +19144,7 @@ function texCompact(tex) {
         // irreducible quadratic factors: ξ = (−p ± √Δ)/2
         quads.forEach(function (qq) { var Dl = C.qsub(C.qmul(qq[1], qq[1]), C.qmul(Q(4n), qq[0])), sd = F.scale(F.sqrtQ(Dl), Q(1n, 2n)), mid = F.q(C.qneg(C.qdiv(qq[1], Q(2n)))); xis.push(F.add(mid, sd)); xis.push(F.sub(mid, sd)); }); quads = [];
         xis.forEach(function (xi) { var key = F.str(xi); if (seenXi[key]) return; seenXi[key] = 1;
-          var mu = F.div(F.add(xi, F.q(sh)), kap), m2 = F.add(F.mul(mu, mu), F.q(sg > 0 ? q1 : C.qneg(q1))), sd = sqrtF(m2); if (!sd) return;
+          var mu = F.div(F.add(xi, F.q(sh)), kap), m2 = F.add(F.mul(mu, mu), F.q(sg > 0 ? q1 : C.qneg(q1))), sd = F.sqrt(m2);
           cands.push(F.add(mu, sd)); cands.push(F.sub(mu, sd)); }); }
       var fN = P.split(PV.n, cands), fD = P.split(PV.d, cands); if (!fN || !fD) return null;
       var tv = "QzT", lcR = F.div(fN.lc, fD.lc); if (!F.isReal(lcR)) return null;
@@ -19144,9 +19155,9 @@ function texCompact(tex) {
         for (var i = 0; i < mult.length; i++) { var sub = new Acc(); if (!logInt(BV.n, BV.d, mult[i].r, tv, cands, sub)) return null; accB.merge(sub, mult[i].m); } }
       var cf = function (e, s) { if (s === "0") return null; return (e && !C.qeq(acp, q1) ? "sqrt(" + C.qstr(acp) + ")*" : "") + "(" + s + ")"; };
       var parts = [cf(AV.e, accA.str(tv)), cf(BV.e, accB.str(tv))].filter(function (z) { return z; }); if (!parts.length) return null;
-      var Ft = parts.join("+"); if (/mcli2\(|sqrt\(-/.test(Ft)) Ft = "re(" + Ft + ")";
+      var Ft = parts.join("+"); if (/mcli2\(|sqrt\(-/.test(Ft) || LEV.some(function (L0) { return Math.abs(L0.f[1]) > 1e-12; })) Ft = "re(" + Ft + ")";
       var tX = "((sqrt(" + C.qstr(a) + ")*(" + x + "+" + C.qstr(sh) + ")+sqrt(" + sq + "))/sqrt(" + C.qstr(acp) + "))";
-      return { F: Ft.split(tv).join(tX), Ft: Ft, tv: tv, tX: tX, elem: false, D: Object.keys(kap).join(",") };
+      return { F: Ft.split(tv).join(tX), Ft: Ft, tv: tv, tX: tX, elem: false, D: LEV.map(function (L0) { return L0.s; }).join(",") };
     }
     return { logSqrt: logSqrt, F: F, P: P, cli2: cli2 };
   })();
@@ -44202,7 +44213,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                 if (rcA.euler && rcA.tex) latA = rcA.tex;
                 if (agA >= 3 && !bdA && latA && !/undefined|NaN/.test(latA)) { latA = latA.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; }).replace(/\+\s*-/g, "-");
                   row.odeLatex = "=" + latA + "+C" + (rcA.euler && rcA.tex ? ",\\quad " + rcA.wTex : ""); row.odeText = null; row.odeNumFallback = false;
-                  row.odeNote = "not elementary — proved " + (/^(θ = (e\^|ln)|the logarithms)/.test(rz.why) ? "by Risch's algorithm: " : /^Chebyshev/.test(rz.why) ? "by " : "(Risch–Trager): ") + rz.why + "; in closed form with special functions " + (rcA.powExp ? "(∫ x^a e^{px} dx = x^{a+1}/(a+1)·₁F₁(a+1; a+2; px), Kummer's function)" : rcA.q2 ? "after x + b/(2a) = κ(t² ∓ 1)/(2t), with exact arithmetic in a field ℚ(√m₁, √m₂, …) of square roots (i included): the logarithm splits into linear factors over it (dilogarithms Li₂, complex ones through their real part)" : rcA.euler ? "after Euler's substitution (√(ax² + bx + c) = t − √a·x, x·t + √c or t·(x − α)), the logarithm split into linear factors in t (dilogarithms Li₂)" : "after the substitution t = √(ax + b)") + " · F′ = f checked at " + agA + " points"; return; } } } catch (eAl) { }
+                  row.odeNote = "not elementary — proved " + (/^(θ = (e\^|ln)|the logarithms)/.test(rz.why) ? "by Risch's algorithm: " : /^Chebyshev/.test(rz.why) ? "by " : "(Risch–Trager): ") + rz.why + "; in closed form with special functions " + (rcA.powExp ? "(∫ x^a e^{px} dx = x^{a+1}/(a+1)·₁F₁(a+1; a+2; px), Kummer's function)" : rcA.q2 ? "after x + b/(2a) = κ(t² ∓ 1)/(2t), with exact arithmetic in a tower of square roots ℚ ⊂ ℚ(√δ₁) ⊂ ℚ(√δ₁, √δ₂) ⊂ … (nested ones included, i included): the logarithm splits into linear factors over it (dilogarithms Li₂, complex ones through their real part)" : rcA.euler ? "after Euler's substitution (√(ax² + bx + c) = t − √a·x, x·t + √c or t·(x − α)), the logarithm split into linear factors in t (dilogarithms Li₂)" : "after the substitution t = √(ax + b)") + " · F′ = f checked at " + agA + " points"; return; } } } catch (eAl) { }
           }
           // e^{px+q}·(a sin + b cos)(kx+m)·(1 or ln x), proved non-elementary: Re(e^{q+im}·∫R(x)e^{(p+ik)x}…) with Ei of complex argument
           if (!ast && body && rz && !rz.elem && /\bexp\(|\be\)?\s*\^/.test(body) && /\b(sin|cos)\(/.test(body)) {
