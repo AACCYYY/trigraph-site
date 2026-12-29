@@ -7,6 +7,10 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === '/buy') return Response.redirect(SHOP || new URL('/', request.url).href, 302);
     if (path === '/support') return Response.redirect(SUPPORT || SHOP || new URL('/', request.url).href, 302);
+    // Opening /me once stops this browser being counted as a visitor.
+    if (path === '/me') return new Response('<!doctype html><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Not counted</title><body style="font:18px system-ui;padding:3rem">This browser is no longer counted as a visitor. <a href="/">Open Sill</a>', {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'set-cookie': 'notrack=1; Path=/; Max-Age=34560000; Secure; SameSite=Lax' }
+    });
     if (path.endsWith('.mp4')) return video(request, env);
     return env.ASSETS.fetch(request);
   }

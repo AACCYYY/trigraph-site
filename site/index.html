@@ -159,4 +159,13 @@ dt{font:560 18px/1.3 Unbounded,sans-serif;letter-spacing:-.03em;margin-bottom:6p
   const v = document.getElementById('film');
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) { v.autoplay = false; v.pause(); }
 }
+</script><script>
+// Visitor count (Cloudflare Web Analytics). Skipped in browsers that opened /me, and in automated ones.
+if (!navigator.webdriver && !/(^|; )notrack=1(;|$)/.test(document.cookie)) {
+  const s = document.createElement('script');
+  s.type = 'module';
+  s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  s.setAttribute('data-cf-beacon', '{"token": "10b4c0c52f1c445783db598b8fd46a6d"}');
+  document.body.appendChild(s);
+}
 </script></body></html>
