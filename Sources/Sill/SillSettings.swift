@@ -64,6 +64,10 @@ final class SillSettings: ObservableObject {
     /// Also keep copied images, not just text.
     @Published var clipboardImages: Bool { didSet { save(clipboardImages, "clipboardImages") } }
 
+    // Updates
+    /// Read the newest version number from Sill's website once a day.
+    @Published var checkForUpdates: Bool { didSet { save(checkForUpdates, "checkForUpdates") } }
+
     // Display
     /// Which screen the island lives on — see `DisplayMode`.
     @Published var displayMode: Int { didSet { UserDefaults.standard.set(displayMode, forKey: Self.prefix + "displayMode") } }
@@ -146,6 +150,7 @@ final class SillSettings: ObservableObject {
         eyeBreaks = load("eyeBreaks", true)
         haptics = load("haptics", true)
         midiChords = load("midiChords", true)
+        checkForUpdates = load("checkForUpdates", true)
         reminderEnabled = load("reminderEnabled", false)
         reminderOnlyWhileWorking = load("reminderOnlyWhileWorking", true)
         reminderInterval = UserDefaults.standard.object(forKey: Self.prefix + "reminderInterval") as? Int ?? 30

@@ -35,7 +35,7 @@ jobs:
           lipo -archs Sill.app/Contents/MacOS/Sill
           plutil -lint Sill.app/Contents/Info.plist
           codesign --verify --strict --verbose=2 Sill.app
-          hdiutil verify Sill-1.2.dmg
+          hdiutil verify Sill-1.3.dmg
           ! strings Sill.app/Contents/MacOS/Sill | grep -iE "open-meteo|nordvpn|really hurt|managebac"
       - name: Run it
         run: |
@@ -87,16 +87,30 @@ jobs:
           open(p,'w').write(s)
           PY
           shot settings-island
+          python3 - <<'PY'
+          p='Sources/Sill/SettingsView.swift'; s=open(p).read()
+          assert s.count('                SupportSection()\n')==1
+          s=s.replace('                SupportSection()\n','')
+          k='            Form {\n                Section {\n                    Toggle("Open Sill at login"'; assert s.count(k)==1
+          g=s.index(k); s=s[:g]+s[g:].replace('            Form {\n','            Form {\n                SupportSection()\n',1)
+          e='            .tabItem { Label("General", systemImage: "gearshape") }\n'
+          j=s.index(e)+len(e); t=s[g:s.index(e)+len(e)]; 
+          s=s[:s.index(k)]+s[s.index(e)+len(e):]
+          s=s.replace('        TabView {\n','        TabView {\n'+t,1); open(p,'w').write(s)
+          p='Sources/Sill/UpdateChecker.swift'; s=open(p).read()
+          s=s.replace('private(set) var available: String?','private(set) var available: String? = "1.4"').replace('        checkIfDue()\n    }\n\n    private func checkIfDue','    }\n\n    private func checkIfDue'); open(p,'w').write(s)
+          PY
+          shot settings-about
           cd "$GITHUB_WORKSPACE/shots"
-          for n in settings-general shelf-notch-1 shelf-notch-5 shelf-notch-12 shelf-notch-34 shelf-notch-name shelf-free-5 shelf-free-12 shelf-free-34 shelf-free-name shelf-low-name; do
+          for n in welcome settings-general settings-about; do
             sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
             echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
             base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $n /"; echo
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Sill-1.2
-          path: Sill-1.2.dmg
+          name: Sill-1.3
+          path: Sill-1.3.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:

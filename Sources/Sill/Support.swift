@@ -5,6 +5,8 @@ import SwiftUI
 /// trial. This is only the link to the shop and the first-launch welcome.
 enum Support {
     static let shopURL = URL(string: "https://getsill.pages.dev/buy")!
+    static let helpURL = URL(string: "https://getsill.pages.dev/help")!
+    static let privacyURL = URL(string: "https://getsill.pages.dev/privacy")!
     static func openShop() { NSWorkspace.shared.open(shopURL) }
 
     /// False until the welcome window has been shown once.
@@ -16,11 +18,27 @@ enum Support {
 
 /// Last section of Settings → General.
 struct SupportSection: View {
-    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    @ObservedObject private var settings = SillSettings.shared
+    @ObservedObject private var updates = UpdateChecker.shared
 
     var body: some View {
         Section {
-            LabeledContent("Version", value: version)
+            LabeledContent("Version", value: UpdateChecker.installedVersion)
+            if let newer = updates.available {
+                LabeledContent("Sill \(newer) is out") {
+                    Button("Get the Update…") { NSWorkspace.shared.open(UpdateChecker.updateURL) }
+                }
+            }
+            Toggle("Tell me about new versions", isOn: $settings.checkForUpdates)
+            LabeledContent("Something not working?") {
+                Button("Help and Contact…") { NSWorkspace.shared.open(Support.helpURL) }
+            }
+        } header: {
+            Text("About")
+        } footer: {
+            Text("Once a day, Sill reads the newest version number from its website. Nothing about you is sent. [Privacy](\(Support.privacyURL.absoluteString))")
+        }
+        Section {
             Button("Pay What You Want…") { Support.openShop() }
         } header: {
             Text("Support Sill")
@@ -49,7 +67,7 @@ struct WelcomeView: View {
                 row("tray.and.arrow.down", "Drop a file on the notch to keep it there for later.")
                 row("gearshape", "Settings and Quit are in the capsule icon in your menu bar.")
             }
-            Text("macOS will now ask for a few permissions, such as Calendar and Reminders. Each one is optional, and Sill doesn't upload your calendar, files or clipboard.")
+            Text("macOS will now ask for a few permissions, such as Calendar and Reminders. Each one is optional, and Sill doesn't upload your calendar, files or clipboard. [Privacy](\(Support.privacyURL.absoluteString))")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

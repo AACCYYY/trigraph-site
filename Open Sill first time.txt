@@ -15,7 +15,9 @@ GOOD TO KNOW
 
 - Every feature is unlocked. If Sill is useful to you, you can pay what you want
   at any time: click the capsule icon in the menu bar, then Pay What You Want.
-- Settings and Quit are in the same menu.
+- Settings, Help and Quit are in the same menu.
+- Drag Sill anywhere on your screen. Open it and pull an edge to resize it.
+- Help, updates and privacy: getsill.pages.dev/help
 - macOS asks for a few permissions. Each one is optional:
     Calendar and Reminders: shows what's due and what's next
     Downloads: tells you when a download has finished

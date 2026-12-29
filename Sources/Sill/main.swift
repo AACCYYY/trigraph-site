@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private var keepAwakeMenu: NSMenu?
     private var keepAwakeObserver: AnyCancellable?
+    private var updateObserver: AnyCancellable?
 
     private var welcomeWindow: NSWindow?
 
@@ -40,11 +41,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.start()
         self.controller = controller
         installStatusItem()
+        UpdateChecker.shared.start()
         StartProjects.shared.onStarted = { [weak controller] _ in controller?.showStarted() }
         StartProjects.shared.activate()
         #if SILLTEST
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            let test = SelfTest(controller)
+            let test = SelfTest(controller); test.menu = self.statusItem?.menu
             Thread.detachNewThread { test.run() }
         }
         #endif
@@ -133,6 +135,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         let menu = NSMenu()
+        // Hidden until there's a newer version.
+        let update = NSMenuItem(title: "", action: #selector(openUpdate), keyEquivalent: "")
+        update.target = self
+        update.isHidden = true
+        let updateLine = NSMenuItem.separator()
+        updateLine.isHidden = true
+        menu.addItem(update)
+        menu.addItem(updateLine)
+
         let toggle = NSMenuItem(title: "Toggle Sill", action: #selector(toggleIsland), keyEquivalent: "")
         toggle.target = self
         menu.addItem(toggle)
@@ -163,6 +174,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         support.target = self
         menu.addItem(support)
 
+        let help = NSMenuItem(title: "Help and Contact…", action: #selector(openHelp), keyEquivalent: "")
+        help.target = self
+        menu.addItem(help)
+
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Sill",
                                 action: #selector(NSApplication.terminate(_:)),
@@ -173,6 +188,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A coffee cup in the menu bar while Keep Awake is on.
         keepAwakeObserver = KeepAwake.shared.$mode.sink { [weak self] mode in
             self?.updateStatusIcon(awake: mode != .off)
+        }
+        updateObserver = UpdateChecker.shared.$available.sink { [weak self, weak update, weak updateLine] version in
+            update?.title = "Get Sill \(version ?? "")…"
+            update?.isHidden = version == nil
+            updateLine?.isHidden = version == nil
+            // A small dot next to the icon, so it can be noticed.
+            self?.statusItem?.button?.title = version == nil ? "" : "•"
+            self?.statusItem?.button?.imagePosition = .imageLeading
         }
     }
 
@@ -214,6 +237,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         default: KeepAwake.shared.turnOn(forHours: Double(sender.tag))
         }
     }
+
+    @objc private func openUpdate() { NSWorkspace.shared.open(UpdateChecker.updateURL) }
+    @objc private func openHelp() { NSWorkspace.shared.open(Support.helpURL) }
 
     @objc private func returnToNotch() { controller?.returnToNotch() }
 

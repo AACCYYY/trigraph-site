@@ -6,6 +6,7 @@ import AppKit
 final class SelfTest {
     let c: NotchController
     var failures = 0
+    var menu: NSMenu?
     init(_ c: NotchController) { self.c = c }
 
     func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
@@ -86,6 +87,18 @@ close(); ui { c.returnToNotch() }; pause(0.5)
         }
         ui { s.setPanelSize(CGSize(width: 296, height: 150)) }
         close(); check(vm.state == .collapsed, "closes when the pointer leaves")
+
+        // Updates.
+        typealias U = UpdateChecker
+        func feed(_ s: String) -> String? { U.version(in: Data(s.utf8)) }
+        check(U.isNewer("1.10", than: "1.9") && U.isNewer("1.3.1", than: "1.3") && U.isNewer("2", than: "1.99"), "newer versions are newer")
+        check(!U.isNewer("1.3", than: "1.3") && !U.isNewer("1.3.0", than: "1.3") && !U.isNewer("1.2", than: "1.3") && !U.isNewer("x", than: "1.3"), "same, older and odd versions aren't")
+        check(feed("{\"version\":\"1.4\"}") == "1.4", "reads the version file")
+        check(["", "<html>", "{}", "{\"version\":\"\"}", "{\"version\":\"1.4 beta\"}", "{\"version\":\"1..4\"}", "{\"version\":4}", "{\"version\":\"99999\"}"].allSatisfy { feed($0) == nil }, "ignores anything else")
+        ui { U.shared.pretend("9.9") }; pause(0.2)
+        check(ui { self.menu?.items.first.map { !$0.isHidden && $0.title == "Get Sill 9.9…" } } == true, "the menu offers an update")
+        ui { U.shared.pretend(nil) }; pause(0.2)
+        check(ui { self.menu?.items.first?.isHidden } == true, "and is quiet without one")
 
         // The shelf: every file has an icon, names on hover.
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("shelf")
