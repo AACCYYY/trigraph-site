@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26-intel # the macOS 26 SDK gives Settings the current Mac look
+    runs-on: macos-26 # the macOS 26 SDK gives Settings the current Mac look
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
