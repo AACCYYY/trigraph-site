@@ -32,7 +32,7 @@ jobs:
           # Every page once more, in Turkish.
           cp -R Resources/tr.lproj Resources/en.lproj .build-test/debug/
           SILL_PAGES=1 "$B" -AppleLanguages '(tr)' > shots/turkish.log 2>&1 & P=$!
-          for i in $(seq 90); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          for i in $(seq 150); do kill -0 $P 2>/dev/null || break; sleep 1; done
           kill $P 2>/dev/null || true; cat shots/turkish.log; grep -q "TURKISH OK" shots/turkish.log
       - name: Check the files
         run: |
@@ -41,7 +41,7 @@ jobs:
           lipo -archs Sill.app/Contents/MacOS/Sill
           plutil -lint Sill.app/Contents/Info.plist
           codesign --verify --strict --verbose=2 Sill.app
-          hdiutil verify Sill-1.4.1.dmg
+          hdiutil verify Sill-1.5.dmg
           ! strings Sill.app/Contents/MacOS/Sill | grep -iE "open-meteo|nordvpn|really hurt|managebac"
       - name: Run it
         run: |
@@ -106,20 +106,20 @@ jobs:
           s=s[:g]+s[j:]
           s=s.replace('        TabView {\n','        TabView {\n'+t,1); open(p,'w').write(s)
           p='Sources/Sill/UpdateChecker.swift'; s=open(p).read()
-          s=s.replace('private(set) var available: String?','private(set) var available: String? = "1.5"').replace('        checkIfDue()\n    }\n\n    private func checkIfDue','    }\n\n    private func checkIfDue'); open(p,'w').write(s)
+          s=s.replace('private(set) var available: String?','private(set) var available: String? = "1.6"').replace('        checkIfDue()\n    }\n\n    private func checkIfDue','    }\n\n    private func checkIfDue'); open(p,'w').write(s)
           PY
           shot tr-about
           ARGS=""; shot settings-about
           cd "$GITHUB_WORKSPACE/shots"
-          for n in tr-0 tr-1 tr-2 tr-3 tr-4 tr-big tr-hud tr-settings tr-island tr-about tr-welcome settings-about; do
+          for n in theme-0 theme-1 theme-2 theme-3 theme-4 theme-5 theme-timer theme-notes theme-media theme-pill theme-notch tr-1 tr-island; do
             sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
             echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
             base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $n /"; echo
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: Sill-1.4.1
-          path: Sill-1.4.1.dmg
+          name: Sill-1.5
+          path: Sill-1.5.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:

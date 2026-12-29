@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 
 struct NotchView: View {
     @ObservedObject var viewModel: NotchViewModel
+    /// So a change in Settings shows straight away.
+    @ObservedObject var settings = SillSettings.shared
     var onTap: () -> Void
     @Environment(\.displayScale) private var displayScale
 
@@ -103,7 +105,7 @@ struct NotchView: View {
                     NotchShape(topRadius: radii.top, bottomRadius: radii.bottom, floating: isFree)
                         .stroke(
                             LinearGradient(
-                                colors: [.white.opacity(0.14), .white.opacity(0.03)],
+                                colors: [Theme.accent(.white).opacity(Theme.current == nil ? 0.14 : 0.3), Theme.accent(.white).opacity(0.03)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             ),
@@ -166,7 +168,11 @@ struct NotchView: View {
     /// specifically so reverting to solid colour, if this doesn't render
     /// well in practice, is a small, contained change.
     private var shapeBaseFill: AnyShapeStyle {
-        viewModel.state == .expanded ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color.black)
+        if viewModel.state == .expanded { return AnyShapeStyle(.ultraThinMaterial) }
+        // At the notch the closed island stays black, or it would stop
+        // looking like the notch. Anywhere else it can wear the colours.
+        if isFree, let theme = Theme.current { return AnyShapeStyle(theme.pill) }
+        return AnyShapeStyle(Color.black)
     }
 
     private var shapeTintOverlay: AnyShapeStyle {
@@ -177,13 +183,17 @@ struct NotchView: View {
         // on the pages or states without one — "frosted dark glass"
         // consistently, with colour layered on top only where a page has a
         // natural one to show.
-        let baseline = AnyShapeStyle(Color.black.opacity(0.55))
+        let theme = Theme.current
+        let baseline = theme.map { AnyShapeStyle($0.panel) } ?? AnyShapeStyle(Color.black.opacity(0.55))
 
         switch viewModel.expandedPage {
         case 0:
             if let averageColor = viewModel.media.artworkAverageColor {
                 return AnyShapeStyle(albumGradient(from: averageColor))
             }
+            return baseline
+        case _ where theme != nil:
+            // A low battery still shows: its ring and number turn yellow or red.
             return baseline
         case 1:
             // Reuses the shared batteryStatusColor function — the same one
@@ -624,7 +634,7 @@ struct NotchView: View {
         HStack(spacing: 0) {
             Image(systemName: "pianokeys")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.pink.opacity(0.9))
+                .foregroundStyle(Theme.accent(.pink).opacity(0.9))
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
@@ -737,7 +747,7 @@ struct NotchView: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.16))
                     Capsule()
-                        .fill(.white.opacity(hud.muted ? 0.3 : 0.85))
+                        .fill(Theme.accent(.white).opacity(hud.muted ? 0.3 : 0.85))
                         .frame(width: max(0, geo.size.width * CGFloat(hud.muted ? 0 : hud.value)))
                 }
             }
@@ -767,7 +777,7 @@ struct NotchView: View {
         HStack(spacing: 0) {
             Image(systemName: "graduationcap.fill")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.purple.opacity(0.9))
+                .foregroundStyle(Theme.accent(.purple).opacity(0.9))
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
@@ -796,7 +806,7 @@ struct NotchView: View {
         HStack(spacing: 0) {
             Image(systemName: "envelope.fill")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.blue.opacity(0.9))
+                .foregroundStyle(Theme.accent(.blue).opacity(0.9))
                 .padding(.leading, 8)
 
             // The hardware notch is opaque; nothing may be drawn here.
@@ -823,7 +833,7 @@ struct NotchView: View {
             HStack(spacing: 0) {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.cyan.opacity(0.9))
+                    .foregroundStyle(Theme.accent(.cyan).opacity(0.9))
                     .padding(.leading, 8)
 
                 // The hardware notch is opaque; nothing may be drawn here.
@@ -1090,6 +1100,7 @@ struct NotchView: View {
 
     /// White normally; the glow colour when one is chosen in Settings.
     private var activeDotColor: Color {
+        if let theme = Theme.current { return theme.accent }
         if let hue = SillSettings.shared.glowHue, SillSettings.shared.glowEnabled {
             return Color(hue: hue, saturation: 0.55, brightness: 1)
         }
@@ -1279,7 +1290,7 @@ struct NotchView: View {
                     HStack(spacing: 6) {
                         Image(systemName: deadline.isReminder ? "checklist" : "calendar")
                             .font(.system(size: 7, weight: .semibold))
-                            .foregroundStyle(.purple.opacity(0.55))
+                            .foregroundStyle(Theme.accent(.purple).opacity(Theme.current == nil ? 0.55 : 0.85))
                             .frame(width: 8, alignment: .center)
                         Text(deadline.title)
                             .font(.system(size: 10, weight: .semibold, design: .default))
@@ -1325,7 +1336,7 @@ struct NotchView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "clock.fill")
                         .font(.system(size: 7, weight: .semibold))
-                        .foregroundStyle(.purple.opacity(0.7))
+                        .foregroundStyle(Theme.accent(.purple).opacity(0.7))
                     Text(line)
                         .font(.system(size: 8, weight: .semibold, design: .default))
                         .foregroundStyle(.white.opacity(0.7))
@@ -1381,7 +1392,7 @@ struct NotchView: View {
                         Circle().stroke(.white.opacity(0.15), lineWidth: 4)
                         Circle()
                             .trim(from: 0, to: viewModel.pomodoro.progress)
-                            .stroke(viewModel.pomodoro.isBreakLike ? Color.green : Color.white.opacity(0.85),
+                            .stroke(Theme.accent(viewModel.pomodoro.isBreakLike ? .green : .white.opacity(0.85)),
                                    style: StrokeStyle(lineWidth: 4, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         Image(systemName: viewModel.pomodoro.isBreakLike ? "cup.and.saucer.fill" : "brain.head.profile")
@@ -1468,7 +1479,7 @@ struct NotchView: View {
                         let index = row * 7 + col
                         let count = index < days.count ? days[index] : 0
                         RoundedRectangle(cornerRadius: min(3, cellHeight / 5))
-                            .fill(Color.green.opacity(
+                            .fill(Theme.accent(.green).opacity(
                                 count == 0 ? 0.08 : min(0.25 + Double(count) / Double(maxSessions) * 0.75, 1.0)
                             ))
                             .frame(width: cellWidth, height: cellHeight)
@@ -1625,7 +1636,7 @@ struct NotchView: View {
                         .font(.system(size: pad * 0.28, weight: .heavy, design: .default))
                         .foregroundStyle(.white)
                         .frame(width: pad, height: pad)
-                        .background(Circle().fill(.pink.opacity(tempo.tapCount > 0 ? 0.55 : 0.3)))
+                        .background(Circle().fill(Theme.accent(.pink).opacity(tempo.tapCount > 0 ? 0.55 : 0.3)))
                         .overlay(Circle().stroke(.white.opacity(0.2), lineWidth: 0.5))
                 }
                 .buttonStyle(PressScaleButtonStyle())
@@ -1678,7 +1689,7 @@ struct NotchView: View {
                 HStack(spacing: 3) {
                     Image(systemName: "pianokeys")
                         .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(.pink.opacity(0.75))
+                        .foregroundStyle(Theme.accent(.pink).opacity(0.75))
                     Text(viewModel.midi.lastChord ?? (viewModel.midi.sourceCount == 0 ? L("no MIDI") : "—"))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
@@ -1730,7 +1741,7 @@ struct NotchView: View {
         HStack(spacing: 6) {
             Image(systemName: item.pinned ? "pin.fill" : (item.isImage ? "photo" : "doc.on.clipboard"))
                 .font(.system(size: 7, weight: .semibold))
-                .foregroundStyle(item.pinned ? Color.yellow.opacity(0.8) : Color.white.opacity(0.4))
+                .foregroundStyle(item.pinned ? Theme.accent(.yellow).opacity(0.8) : Theme.accent(.white).opacity(Theme.current == nil ? 0.4 : 0.65))
                 .frame(width: 8, alignment: .center)
             if let text = item.text {
                 Text(text)
@@ -2120,7 +2131,7 @@ private struct Scrubber: View {
                         ZStack(alignment: .leading) {
                             Capsule().fill(.white.opacity(0.16))
                             Capsule()
-                                .fill(.white.opacity(0.85))
+                                .fill(Theme.accent(.white).opacity(0.85))
                                 .frame(width: max(0, geo.size.width * p))
                         }
                         .frame(height: 2.5)

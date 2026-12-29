@@ -72,6 +72,16 @@ final class SelfTest {
             for page in 0..<5 { open(page); shot("tr-\(page)") }
             ui { s.setPanelSize(CGSize(width: 560, height: 360)) }; open(1); shot("tr-big")
             ui { s.setPanelSize(CGSize(width: 296, height: 150)) }; close()
+            // Every colour scheme, on a page with a lot on it.
+            ui { s.colorScheme = 1 }
+            for color in SillSettings.glowColors.indices {
+                ui { s.glowColor = color }
+                open(color % 2 == 0 ? 1 : 4); shot("theme-\(color)")
+            }
+            ui { s.glowColor = 1 }; open(2); shot("theme-timer"); open(3); shot("theme-notes"); open(0); shot("theme-media")
+            close(); dragMouse(NSPoint(x: rect.midX, y: rect.midY), NSPoint(x: 500, y: 420)); pause(0.5); shot("theme-pill")
+            ui { c.returnToNotch() }; pause(0.8); close(); shot("theme-notch")
+            ui { s.colorScheme = 0; s.glowColor = 0 }
             ui { vm.confirmationHUD = .init(icon: "tray", label: "Saved") }; pause(0.8); shot("tr-hud")
             print(L("Clipboard") == "Pano" && Language.isTurkish ? "TURKISH OK" : "NOT TURKISH: \(L("Clipboard")) \(Bundle.main.preferredLocalizations)")
             print("menu:", ui { menu?.items.map(\.title).joined(separator: " | ") ?? "" }); fflush(stdout); exit(0)

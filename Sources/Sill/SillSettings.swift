@@ -89,6 +89,9 @@ final class SillSettings: ObservableObject {
         }
     }
 
+    /// 0 = classic black, 1 = colours that match the glow (see Theme).
+    @Published var colorScheme: Int { didSet { UserDefaults.standard.set(colorScheme, forKey: Self.prefix + "colorScheme") } }
+
     /// (name, hue) — hue nil means the prism shimmer.
     static let glowColors: [(name: String, hue: Double?)] = [
         ("Prism", nil), ("Blue", 0.60), ("Purple", 0.76), ("Pink", 0.92),
@@ -157,6 +160,7 @@ final class SillSettings: ObservableObject {
         displayMode = UserDefaults.standard.object(forKey: Self.prefix + "displayMode") as? Int ?? 0
         hideInFullScreen = load("hideInFullScreen", false)
         glowEnabled = load("glowEnabled", true)
+        colorScheme = UserDefaults.standard.object(forKey: Self.prefix + "colorScheme") as? Int ?? 0
         glowColor = UserDefaults.standard.object(forKey: Self.prefix + "glowColor") as? Int ?? 0
         // 1.0 saved a preset (small / standard / large) instead of a size.
         let oldScales: [Double] = [0.9, 1.0, 1.15]

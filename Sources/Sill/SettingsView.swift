@@ -184,13 +184,17 @@ struct SettingsView: View {
                             Text(L(SillSettings.glowColors[index].name)).tag(index)
                         }
                     }
-                    .disabled(!settings.glowEnabled)
+                    .disabled(!settings.glowEnabled && settings.colorScheme == 0)
+                    Picker("Sill's colours", selection: $settings.colorScheme) {
+                        Text("Classic black").tag(0)
+                        Text("Match the glow colour").tag(1)
+                    }
                     Toggle("Trackpad feedback", isOn: $settings.haptics)
                     Toggle("Show chords from a MIDI keyboard", isOn: $settings.midiChords)
                 } header: {
                     Text("Look")
                 } footer: {
-                    Text("The glow colour also tints the active page dot. Trackpad feedback is a light tick when you swipe pages or open the island (Force Touch trackpads). MIDI chords: play a connected keyboard and the closed island names the chord; it only listens, so FL Studio keeps using the keyboard as normal.")
+                    Text("Match the glow colour gives the open panel, icons and bars the same mood as the glow. While music plays, the music page still takes its colours from the album cover. Trackpad feedback is a light tick when you swipe pages or open the island (Force Touch trackpads). MIDI chords: play a connected keyboard and the closed island names the chord; it only listens, so FL Studio keeps using the keyboard as normal.")
                 }
             }
             .formStyle(.grouped)

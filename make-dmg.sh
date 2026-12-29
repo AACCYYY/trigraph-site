@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds Sill and packages it as a distributable disk image.
 #
-# Produces Sill-1.4.1.dmg containing Sill.app next to an /Applications shortcut,
+# Produces Sill-1.5.dmg containing Sill.app next to an /Applications shortcut,
 # which is the drag-to-install convention people expect.
 
 set -euo pipefail
@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 APP="Sill.app"
 VOL="Sill"
-VERSION="1.4.1"
+VERSION="1.5"
 DMG="Sill-${VERSION}.dmg"
 STAGE=".dmg-stage"
 TMP_DMG=".dmg-rw.dmg"

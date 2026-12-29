@@ -174,7 +174,7 @@ final class NotchController {
         display mode: \(settings.displayMode) (0 built-in, 1 main, 2 pointer) — hide in full screen: \(settings.hideInFullScreen), hidden now: \(hiddenForFullScreen)
         keep awake: \(KeepAwake.shared.statusText ?? "off") — background paused (screen asleep/locked): \(backgroundPaused)
         next event: \(viewModel.calendarDeadlines.nextEvent.map { "\($0.title) — meeting link: \($0.meetingURL != nil)" } ?? "none")
-        look: glow \(settings.glowEnabled ? "on" : "off"), colour \(settings.glowColor), panel \(viewModel.panel.size) at text scale \(viewModel.panel.scale), moved: \(g.free.map { "\($0)" } ?? "no")
+        look: glow \(settings.glowEnabled ? "on" : "off"), colour \(settings.glowColor), scheme \(settings.colorScheme), panel \(viewModel.panel.size) at text scale \(viewModel.panel.scale), moved: \(g.free.map { "\($0)" } ?? "no")
         volume HUD: \(viewModel.volumeHUD.map { "value=\($0.value) muted=\($0.muted)" } ?? "hidden")
         battery.isCharging: \(viewModel.battery.isCharging)
         deadline HUD: \(viewModel.deadlineHUD.map { "showing (\($0.title))" } ?? "hidden") — Calendar access denied: \(viewModel.calendarDeadlines.authorizationDenied), Reminders access denied: \(viewModel.calendarDeadlines.remindersAuthorizationDenied), next deadline: \(viewModel.calendarDeadlines.nextDeadline?.title ?? "none"), upcoming count: \(viewModel.calendarDeadlines.upcoming.count)

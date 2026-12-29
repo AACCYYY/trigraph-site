@@ -200,7 +200,7 @@
 "Tempo" = "Tempo";
 "The conversion didn't finish." = "Dönüştürme tamamlanmadı.";
 "The file is too short to measure." = "Dosya ölçmek için çok kısa.";
-"The glow colour also tints the active page dot. Trackpad feedback is a light tick when you swipe pages or open the island (Force Touch trackpads). MIDI chords: play a connected keyboard and the closed island names the chord; it only listens, so FL Studio keeps using the keyboard as normal." = "Işığın rengi etkin sayfa noktasını da boyar. Trackpad tepkisi, sayfa kaydırdığında ya da adayı açtığında hafif bir tıklamadır (Force Touch trackpad’lerde). MIDI akorları: bağlı bir klavyede çaldığında kapalı ada akorun adını gösterir; yalnızca dinler, FL Studio klavyeyi her zamanki gibi kullanır.";
+"Match the glow colour gives the open panel, icons and bars the same mood as the glow. While music plays, the music page still takes its colours from the album cover. Trackpad feedback is a light tick when you swipe pages or open the island (Force Touch trackpads). MIDI chords: play a connected keyboard and the closed island names the chord; it only listens, so FL Studio keeps using the keyboard as normal." = "“Işığın rengine uysun” seçiliyken açık panel, simgeler ve çubuklar ışıkla aynı havayı alır. Müzik çalarken müzik sayfası renklerini yine albüm kapağından alır. Trackpad tepkisi, sayfa kaydırdığında ya da adayı açtığında hafif bir tıklamadır (Force Touch trackpad’lerde). MIDI akorları: bağlı bir klavyede çaldığında kapalı ada akorun adını gösterir; yalnızca dinler, FL Studio klavyeyi her zamanki gibi kullanır.";
 "This file can't be converted that way." = "Bu dosya bu biçime dönüştürülemez.";
 "Timer" = "Zamanlayıcı";
 "Timer finished (opens Timer)" = "Zamanlayıcı bitti (Zamanlayıcı sayfasını açar)";
@@ -236,3 +236,6 @@
 "no MIDI" = "MIDI yok";
 "note ↔ Hz" = "nota ↔ Hz";
 "or its relative, %@ — same notes" = "ya da ilgili tonu, %@ (aynı notalar)";
+"Classic black" = "Klasik siyah";
+"Match the glow colour" = "Işığın rengine uysun";
+"Sill's colours" = "Sill’in renkleri";
