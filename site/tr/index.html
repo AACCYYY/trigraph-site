@@ -47,7 +47,7 @@ figcaption{font-size:13.5px;text-align:center;margin-top:12px}
 <h1>Günün, çentiğinde.</h1>
 <p class="lead">Sill, MacBook’unun çentiğini teslim tarihlerini gördüğün, çalışmaya başladığın ve dosyalarını el altında tuttuğun bir yere çevirir.</p>
 <form class="pick" data-word="Get Sill"><fieldset><legend>İstediğin kadar öde</legend><div class="chips"><label><input type="radio" name="hero" value="0" id="hero-0"><span>$0</span></label><label><input type="radio" name="hero" value="3" id="hero-3"><span>$3</span></label><label><input type="radio" name="hero" value="5" id="hero-5" checked><span>$5</span></label><label><input type="radio" name="hero" value="10" id="hero-10"><span>$10</span></label><label class="oth"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" id="hero-other" placeholder="Diğer" aria-label="ABD doları olarak başka bir tutar" maxlength="6" autocomplete="off"></label></div></fieldset><a class="btn" href="/buy">Sill’i al</a></form>
-<p class="small">$0 ödesen bile bütün özellikler dahil. macOS 13 veya üzeri gerekir. Uygulamanın menüleri şimdilik İngilizce.<br><a class="txt" href="#support">Sill’i zaten kullanıyor musun? Ada Yaşar’a destek ol</a></p>
+<p class="small">Sürüm <span data-v>1.3</span>. $0 ödesen bile bütün özellikler dahil. macOS 13 veya üzeri gerekir. <br><a class="txt" href="#support">Sill’i zaten kullanıyor musun? Ada Yaşar’a destek ol</a></p>
 <section class="how" id="install"><h2>Nasıl kurulur</h2>
 <ol><li>İndirdiğin dosyayı aç ve Sill’i Uygulamalar klasörüne sürükle.</li><li>Sill’i Uygulamalar’dan aç. Mac’in onu denetleyemediğini söyleyecek. <b>Bitti</b>’ye tıkla.</li><li><b>Sistem Ayarları</b>’nda <b>Gizlilik ve Güvenlik</b>’e gir ve aşağı kaydır.</li><li>Sill’in yanındaki <b>Yine de Aç</b>’a tıkla ve parolanı gir.</li></ol>
 <p class="small">Mac’in bunu soruyor, çünkü Sill’in henüz ücretli bir Apple geliştirici hesabı yok. Her sürümde bir kez yapman yeterli. <a class="in-t" href="/tr/help">Daha fazla yardım ve güncelleme</a></p></section>
@@ -172,4 +172,4 @@ if (!navigator.webdriver && !/(^|; )notrack=1(;|$)/.test(document.cookie)) {
   s.setAttribute('data-cf-beacon', '{"token": "10b4c0c52f1c445783db598b8fd46a6d"}');
   document.body.appendChild(s);
 }
-</script></body></html>
+</script><script id="v">fetch("https://getsill.pages.dev/latest.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>{if(/^\d+(\.\d+)*$/.test(j.version))document.querySelectorAll("[data-v]").forEach(e=>e.textContent=j.version)}).catch(()=>{})</script></body></html>

@@ -9,7 +9,11 @@ JS=[("`Support with ${show(n)}`","`Destek ol: ${show(n)}`"),("`Support with ${s}
 ('Cuts, tilts and resonates the sound.','Sesi keser, eğer ve rezonans katar.'),('low and high, 12 or 24 dB','alt ve üst, 12 veya 24 dB'),('darker or brighter in one move','tek hareketle daha koyu ya da parlak'),('low, band, high-pass or notch','low, band, high-pass veya notch'),('Sweep on the beat','Ritimle süpürme'),
 ('Evens out the level and quietens the gaps.','Seviyeyi dengeler ve boşlukları susturur.'),('with knee, makeup and mix','knee, makeup ve mix ile'),('low cut, so bass doesn’t trigger it','low cut, bas tetiklemesin diye'),('threshold, range, hold and release','threshold, range, hold ve release'),('Compressed','Sıkıştırılmış'),
 ('Sets the width and keeps the bass in the middle.','Genişliği ayarlar ve bası ortada tutar.'),('0 to 200 %','%0–200'),('centres the low end','alt frekansları ortalar'),('up to 30 ms, for extra width','ek genişlik için 30 ms’ye kadar'),("'Wider'","'Daha geniş'")]
-SAME=set('Sill Kiln kiln Windows Mac Transient Saturate Filter Dynamics Stereo LFO Master Notes.pdf Payhip English EN'.split())|{'Clean up','4:12 PM','4:12','Slow Morning','Juno Hale','$','TR'}
+SAME=set('V Sill Kiln kiln Windows Mac Transient Saturate Filter Dynamics Stereo LFO Master Notes.pdf Payhip English EN'.split())|{'Clean up','4:12 PM','4:12','Slow Morning','Juno Hale','$','TR'}
+import json
+VERSION=json.load(open('/home/claude/trigraph-site/site/latest.json'))['version']   # the only place Sill's version is written
+VSCRIPT='<script id="v">fetch("https://getsill.pages.dev/latest.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>{if(/^\\d+(\\.\\d+)*$/.test(j.version))document.querySelectorAll("[data-v]").forEach(e=>e.textContent=j.version)}).catch(()=>{})</script>'
+def number(x): return re.sub(r'(<span data-v>)[^<]*',lambda m:m[1]+VERSION,x)
 FONT=open(W+'trfont/face.css').read()
 def build(site,pages,origin):
     left=set()
@@ -18,6 +22,8 @@ def build(site,pages,origin):
         h=open(site+p).read(); name=p[:-5]; path='/' if name=='index' else '/'+name; tpath='/tr/' if name=='index' else '/tr/'+name
         # the English page: tell browsers and people about the Turkish one
         h=re.sub(r'<link rel="alternate" hreflang.*?><!--l-->','',h); h=re.sub(r'<a class="lang".*?</a><!--l-->','',h); h=re.sub(r'<style id="lang">.*?</style>','',h)
+        h=re.sub(r'<script id="v">.*?</script>','',h); h=re.sub(r'(<span data-v>)[^<]*',r'\1V',h)
+        if 'data-v' in h: h=h.replace('</body>',VSCRIPT+'</body>',1)
         alt=f'<link rel="alternate" hreflang="en" href="{origin}{path}"><!--l--><link rel="alternate" hreflang="tr" href="{origin}{tpath}"><!--l-->'
         inbar='<div class="bar">' in h; kiln='<div class="w top">' in h
         def link(href,lang,label,short): return f'<a class="lang" href="{href}" lang="{lang}" hreflang="{lang}"'+(f' aria-label="{label}">{short}' if inbar else f'>{label}')+'</a><!--l-->'
@@ -27,7 +33,7 @@ def build(site,pages,origin):
             if inbar: return x.replace('</nav></div>',l+'</nav></div>',1)
             if kiln: return x.replace('</nav></div>',l+'</nav></div>',1)
             return re.sub(r'(<body[^>]*>)',lambda m:m[1]+l,x,count=1)
-        en=put(h,link(tpath,'tr','Türkçe','TR')); open(site+p,'w').write(en)
+        en=put(h,link(tpath,'tr','Türkçe','TR')); open(site+p,'w').write(number(en))
         # the Turkish page
         parts=re.split(r'(<style\b.*?</style>|<script\b.*?</script>)',h,flags=re.S)
         for i,x in enumerate(parts):
@@ -49,5 +55,5 @@ def build(site,pages,origin):
             parts[i]=x
         t=''.join(parts).replace('<html lang="en">','<html lang="tr">').replace("location.replace('/'+","location.replace('/tr/'+")
         t=t.replace('</head>',f'<style>{FONT}</style></head>',1)
-        open(site+('tr/index.html' if name=='index' else f'tr/{name}.html'),'w').write(put(t,link(path,'en','English','EN')))
+        open(site+('tr/index.html' if name=='index' else f'tr/{name}.html'),'w').write(number(put(t,link(path,'en','English','EN'))))
     return {x for x in left if not any(x in v for v in T.values())}

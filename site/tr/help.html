@@ -26,7 +26,7 @@ footer{background:#0d0f14;color:#a5a2b1;font-size:14px;padding-block:16px 24px}.
 <h2 id="update">Sill’i güncelleme</h2>
 <ol><li>Menü çubuğundaki simgesinden Sill’den çık.</li><li>En yeni sürümü aşağıdan al. Güncellemeler ücretsiz: fiyatı $0 olarak bırak.</li><li>Uygulamalar klasörüne sürükle ve mevcut olanın yerine geçir. Ayarların, notun ve kopyaladıkların kalır.</li><li>İlk seferki gibi aç. Mac’in izinleri yeniden sorabilir.</li></ol>
 <a class="btn" href="https://payhip.com/buy?link[]=qXlny&amp;pwyw[qXlny]=0">En yeni Sill’i al</a>
-<p class="q">En yeni sürüm 1.3. Sendekini görmek için Sill’in ayarlarını (Settings) aç ve General sayfasının sonuna bak. 1.3’ten itibaren Sill, güncelleme çıkınca sana haber verir.</p>
+<p class="q">En yeni sürüm <span data-v>1.3</span>. Sendekini görmek için Sill’in ayarlarını (Settings) aç ve General sayfasının sonuna bak. 1.3’ten itibaren Sill, güncelleme çıkınca sana haber verir.</p>
 
 <h2 id="new">Yenilikler</h2>
 <ul><li><b>1.3</b>: güncellemeleri haber veriyor; yardım ve gizlilik bağlantıları eklendi.</li><li><b>1.2</b>: raftaki her dosya kendi simgesiyle duruyor ve üstüne gelince adını gösteriyor.</li><li><b>1.1</b>: Sill’i ekranın istediğin yerine sürükle ve boyutunu değiştir.</li></ul>
@@ -44,4 +44,4 @@ footer{background:#0d0f14;color:#a5a2b1;font-size:14px;padding-block:16px 24px}.
 <p>Hangi Mac’i kullandığını, macOS sürümünü ve ne olduğunu yaz. Türkçe yazabilirsin. Ada Yaşar Sill’i tek başına yapıyor, bu yüzden cevap birkaç gün sürebilir.</p>
 <a class="btn" href="https://payhip.com/SillACY/contact">Ada Yaşar’a yaz</a>
 <p class="q">Bu, Sill’in satıldığı mağaza Payhip’te bir form açar.</p>
-</div></main><footer><div class="in"><p class="foot"><a href="/tr/">Sill’i al</a><a href="/tr/help">Yardım ve iletişim</a><a href="/tr/privacy">Gizlilik</a></p>Ada Yaşar yaptı. Sill bağımsız bir uygulamadır; Apple veya Spotify tarafından yapılmamış ya da onaylanmamıştır.</div></footer></body></html>
+</div></main><footer><div class="in"><p class="foot"><a href="/tr/">Sill’i al</a><a href="/tr/help">Yardım ve iletişim</a><a href="/tr/privacy">Gizlilik</a></p>Ada Yaşar yaptı. Sill bağımsız bir uygulamadır; Apple veya Spotify tarafından yapılmamış ya da onaylanmamıştır.</div></footer><script id="v">fetch("https://getsill.pages.dev/latest.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>{if(/^\d+(\.\d+)*$/.test(j.version))document.querySelectorAll("[data-v]").forEach(e=>e.textContent=j.version)}).catch(()=>{})</script></body></html>

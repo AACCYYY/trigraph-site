@@ -2,7 +2,7 @@ Sill: your day, in your MacBook’s notch|||Sill: günün, MacBook’unun çenti
 Your day, in your notch.|||Günün, çentiğinde.
 Sill turns the notch on your MacBook into a place to see what’s due, start working and keep your files handy.|||Sill, MacBook’unun çentiğini teslim tarihlerini gördüğün, çalışmaya başladığın ve dosyalarını el altında tuttuğun bir yere çevirir.
 Pay what you want|||İstediğin kadar öde
-Every feature is included, even for $0. For macOS 13 or later.<br>|||$0 ödesen bile bütün özellikler dahil. macOS 13 veya üzeri gerekir. Uygulamanın menüleri şimdilik İngilizce.<br>
+Version <span data-v>V</span>. Every feature is included, even for $0. For macOS 13 or later.<br>|||Sürüm <span data-v>V</span>. $0 ödesen bile bütün özellikler dahil. macOS 13 veya üzeri gerekir. <br>
 Already use Sill? Support Ada Yasar|||Sill’i zaten kullanıyor musun? Ada Yaşar’a destek ol
 How to install it|||Nasıl kurulur
 Open the download and drag Sill into Applications.|||İndirdiğin dosyayı aç ve Sill’i Uygulamalar klasörüne sürükle.
@@ -81,7 +81,7 @@ Quit Sill from its icon in the menu bar.|||Menü çubuğundaki simgesinden Sill�
 Get the newest version below. Updates are free: leave the price at $0.|||En yeni sürümü aşağıdan al. Güncellemeler ücretsiz: fiyatı $0 olarak bırak.
 Drag it into Applications and choose Replace. Your settings, note and copied items stay.|||Uygulamalar klasörüne sürükle ve mevcut olanın yerine geçir. Ayarların, notun ve kopyaladıkların kalır.
 Open it the same way as the first time. Your Mac may ask for its permissions again.|||İlk seferki gibi aç. Mac’in izinleri yeniden sorabilir.
-The newest version is 1.3. To see yours, open Sill’s Settings and look at the end of General. From version 1.3, Sill tells you when there’s an update.|||En yeni sürüm 1.3. Sendekini görmek için Sill’in ayarlarını (Settings) aç ve General sayfasının sonuna bak. 1.3’ten itibaren Sill, güncelleme çıkınca sana haber verir.
+The newest version is <span data-v>V</span>. To see yours, open Sill’s Settings and look at the end of General. From version 1.3, Sill tells you when there’s an update.|||En yeni sürüm <span data-v>V</span>. Sendekini görmek için Sill’in ayarlarını (Settings) aç ve General sayfasının sonuna bak. 1.3’ten itibaren Sill, güncelleme çıkınca sana haber verir.
 What’s new|||Yenilikler
 <b>1.3</b>: tells you about updates, and adds links to help and privacy.|||<b>1.3</b>: güncellemeleri haber veriyor; yardım ve gizlilik bağlantıları eklendi.
 <b>1.2</b>: every file on the shelf keeps its icon, and shows its name when you point at it.|||<b>1.2</b>: raftaki her dosya kendi simgesiyle duruyor ve üstüne gelince adını gösteriyor.
@@ -223,7 +223,7 @@ The shop that sells Kiln handles your payment and follows its own privacy policy
 It’s hosted by Cloudflare. It has no cookies and doesn’t count visitors. As with any website, the server that answers sees your internet address.|||Site Cloudflare’de barınıyor. Çerez kullanmaz ve ziyaretçi saymaz. Her sitede olduğu gibi, cevap veren sunucu internet adresini görür.
 Ada Yasar: Sill and Kiln|||Ada Yaşar: Sill ve Kiln
 small tools for your Mac and your music|||Mac’in ve müziğin için küçük araçlar
-Sill puts your day in your MacBook’s notch|||Sill, gününü MacBook’unun çentiğine koyar
+Sill puts your day in your MacBook’s notch<br><small>Version <span data-v>V</span></small>|||Sill, gününü MacBook’unun çentiğine koyar<br><small>Sürüm <span data-v>V</span></small>
 Kiln is a plugin for mixing and sound design|||Kiln, miks ve ses tasarımı için bir eklenti
 Hi! I’m Ada Yasar, and I make these on my own. Both are pay what you want, even $0.|||Merhaba! Ben Ada Yaşar, bunları tek başıma yapıyorum. İkisi için de istediğin kadar ödersin, $0 bile olur.
 Sill isn’t made or endorsed by Apple or Spotify.|||Sill, Apple veya Spotify tarafından yapılmamış ya da onaylanmamıştır.
@@ -245,3 +245,4 @@ Quick answers, and a way to reach Ada Yasar if they don’t work.|||Kısa cevapl
 Say whether it’s about Sill or Kiln, which computer and version you have, and what happened. Ada Yasar makes both alone, so a reply can take a few days.|||Konunun Sill mi Kiln mi olduğunu, hangi bilgisayarı ve sürümü kullandığını ve ne olduğunu yaz. Türkçe yazabilirsin. Ada Yaşar ikisini de tek başına yapıyor, bu yüzden cevap birkaç gün sürebilir.
 Privacy for Sill and Kiln|||Sill ve Kiln gizlilik
 What you do in Sill and Kiln stays on your computer.|||Sill’de ve Kiln’de yaptıkların bilgisayarında kalır.
+Sill <span data-v>V</span> for Mac|||Mac için Sill <span data-v>V</span>
