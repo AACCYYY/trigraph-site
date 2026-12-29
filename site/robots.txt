@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://adayasar.pages.dev/sitemap.xml
