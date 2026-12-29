@@ -56,6 +56,12 @@ jobs:
           open(p,'w').write(s)
           PY
           shot settings-start
+          cd "$GITHUB_WORKSPACE/shots"
+          for n in settings-general settings-start; do
+            sips -Z 1500 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null
+            echo "IMG $n $(base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | wc -l)"
+            base64 -i /tmp/$n.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/B64 $n /"; echo
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
