@@ -12,8 +12,8 @@ JS=[("`Support with ${show(n)}`","`Destek ol: ${show(n)}`"),("`Support with ${s}
 SAME=set('V Sill Kiln kiln Windows Mac Transient Saturate Filter Dynamics Stereo LFO Master Notes.pdf Payhip English EN'.split())|{'Clean up','4:12 PM','4:12','Slow Morning','Juno Hale','$','TR'}
 import json
 VERSION=json.load(open('/home/claude/trigraph-site/site/latest.json'))['version']   # the only place Sill's version is written
-VSCRIPT='<script id="v">fetch("https://getsill.pages.dev/latest.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>{if(/^\\d+(\\.\\d+)*$/.test(j.version))document.querySelectorAll("[data-v]").forEach(e=>e.textContent=j.version)}).catch(()=>{})</script>'
-def number(x): return re.sub(r'(<span data-v>)[^<]*',lambda m:m[1]+VERSION,x)
+VSCRIPT='<script id="v">fetch("https://getsill.pages.dev/latest.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>{if(/^\\d+(\\.\\d+)*$/.test(j.version))document.querySelectorAll("[data-sillv]").forEach(e=>e.textContent=j.version)}).catch(()=>{})</script>'
+def number(x): return re.sub(r'(<span data-sillv>)[^<]*',lambda m:m[1]+VERSION,x)
 FONT=open(W+'trfont/face.css').read()
 def build(site,pages,origin):
     left=set()
@@ -22,8 +22,8 @@ def build(site,pages,origin):
         h=open(site+p).read(); name=p[:-5]; path='/' if name=='index' else '/'+name; tpath='/tr/' if name=='index' else '/tr/'+name
         # the English page: tell browsers and people about the Turkish one
         h=re.sub(r'<link rel="alternate" hreflang.*?><!--l-->','',h); h=re.sub(r'<a class="lang".*?</a><!--l-->','',h); h=re.sub(r'<style id="lang">.*?</style>','',h)
-        h=re.sub(r'<script id="v">.*?</script>','',h); h=re.sub(r'(<span data-v>)[^<]*',r'\1V',h)
-        if 'data-v' in h: h=h.replace('</body>',VSCRIPT+'</body>',1)
+        h=re.sub(r'<script id="v">.*?</script>','',h); h=re.sub(r'(<span data-sillv>)[^<]*',r'\1V',h)
+        if "data-sillv" in h: h=h.replace('</body>',VSCRIPT+'</body>',1)
         alt=f'<link rel="alternate" hreflang="en" href="{origin}{path}"><!--l--><link rel="alternate" hreflang="tr" href="{origin}{tpath}"><!--l-->'
         inbar='<div class="bar">' in h; kiln='<div class="w top">' in h
         def link(href,lang,label,short): return f'<a class="lang" href="{href}" lang="{lang}" hreflang="{lang}"'+(f' aria-label="{label}">{short}' if inbar else f'>{label}')+'</a><!--l-->'

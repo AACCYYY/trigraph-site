@@ -26,7 +26,7 @@ footer{background:#0d0f14;color:#a5a2b1;font-size:14px;padding-block:16px 24px}.
 <h2 id="update">Updating Sill</h2>
 <ol><li>Quit Sill from its icon in the menu bar.</li><li>Get the newest version below. Updates are free: leave the price at $0.</li><li>Drag it into Applications and choose Replace. Your settings, note and copied items stay.</li><li>Open it the same way as the first time. Your Mac may ask for its permissions again.</li></ol>
 <a class="btn" href="https://payhip.com/buy?link[]=qXlny&amp;pwyw[qXlny]=0">Get the newest Sill</a>
-<p class="q">The newest version is <span data-v>1.3</span>. To see yours, open Sill’s Settings and look at the end of General. From version 1.3, Sill tells you when there’s an update.</p>
+<p class="q">The newest version is <span data-sillv>1.3</span>. To see yours, open Sill’s Settings and look at the end of General. From version 1.3, Sill tells you when there’s an update.</p>
 
 <h2 id="new">What’s new</h2>
 <ul><li><b>1.3</b>: tells you about updates, and adds links to help and privacy.</li><li><b>1.2</b>: every file on the shelf keeps its icon, and shows its name when you point at it.</li><li><b>1.1</b>: drag Sill anywhere on your screen and resize it.</li></ul>
@@ -44,4 +44,4 @@ footer{background:#0d0f14;color:#a5a2b1;font-size:14px;padding-block:16px 24px}.
 <p>Say which Mac you have, your macOS version and what happened. Ada Yasar makes Sill alone, so a reply can take a few days.</p>
 <a class="btn" href="https://payhip.com/SillACY/contact">Message Ada Yasar</a>
 <p class="q">This opens a form on Payhip, the shop that sells Sill.</p>
-</div></main><footer><div class="in"><p class="foot"><a href="/">Get Sill</a><a href="/help">Help and contact</a><a href="/privacy">Privacy</a></p>Made by Ada Yasar. Sill is an independent app, not made or endorsed by Apple or Spotify.</div></footer><script id="v">fetch("https://getsill.pages.dev/latest.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>{if(/^\d+(\.\d+)*$/.test(j.version))document.querySelectorAll("[data-v]").forEach(e=>e.textContent=j.version)}).catch(()=>{})</script></body></html>
+</div></main><footer><div class="in"><p class="foot"><a href="/">Get Sill</a><a href="/help">Help and contact</a><a href="/privacy">Privacy</a></p>Made by Ada Yasar. Sill is an independent app, not made or endorsed by Apple or Spotify.</div></footer><script id="v">fetch("https://getsill.pages.dev/latest.json",{cache:"no-cache"}).then(r=>r.json()).then(j=>{if(/^\d+(\.\d+)*$/.test(j.version))document.querySelectorAll("[data-sillv]").forEach(e=>e.textContent=j.version)}).catch(()=>{})</script></body></html>
