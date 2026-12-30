@@ -1126,7 +1126,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.7</span>
     </div>
   </header>
 
@@ -28329,6 +28329,32 @@ function texCompact(tex) {
     // (a numeric a or discriminant picks the right one); checked by differentiating at sample points
     // N(v)/(v⁴ + p v² + q), deg N < 4, q > 0, |p| < 2√q: v⁴ + pv² + q = (v² + sv + t)(v² − sv + t), t = √q, s = √(2t − p), both irreducible;
     // partial fractions in closed form (A, C = (a₃ ∓ (a₂ − a₀/t)/s)/2, B, D = (a₀/t ∓ (a₁ − t·a₃)/s)/2), then ln and arctan of each quadratic
+    // ---------- rewrite search (an e-graph-style simplifier) ----------
+    // Identities as rewrite rules; a beam search over their applications (each rule once per step, 3 steps, the 6 shortest kept), every
+    // candidate checked equal to the original at sample points (parameters random) before it can win — so a rule whose side condition
+    // fails somewhere is never used where it would change the value. Cost: length of the expression text
+    var EG_RULES = ["csc(n) - cot(n) -> tan(n / 2)", "csc(n) + cot(n) -> cot(n / 2)", "-cot(n) + csc(n) -> tan(n / 2)", "(1 - cos(n)) / sin(n) -> tan(n / 2)", "sin(n) / (1 + cos(n)) -> tan(n / 2)",
+      "log(n1) + log(n2) -> log(n1 * n2)", "log(n1) - log(n2) -> log(n1 / n2)", "log(abs(n1)) + log(abs(n2)) -> log(abs(n1 * n2))", "log(abs(n1)) - log(abs(n2)) -> log(abs(n1 / n2))",
+      "exp(log(n)) -> n", "log(exp(n)) -> n", "log(abs(exp(n))) -> n", "exp(n1) * exp(n2) -> exp(n1 + n2)", "exp(n1) / exp(n2) -> exp(n1 - n2)", "e ^ n1 * e ^ n2 -> e ^ (n1 + n2)",
+      "sin(n) / cos(n) -> tan(n)", "cos(n) / sin(n) -> cot(n)", "1 / cos(n) -> sec(n)", "1 / sin(n) -> csc(n)", "sin(n) ^ 2 + cos(n) ^ 2 -> 1", "cos(n) ^ 2 - sin(n) ^ 2 -> cos(2 * n)",
+      "2 * sin(n) * cos(n) -> sin(2 * n)", "(exp(n) + exp(-n)) / 2 -> cosh(n)", "(exp(n) - exp(-n)) / 2 -> sinh(n)", "sqrt(n1) * sqrt(n2) -> sqrt(n1 * n2)", "sqrt(n1) / sqrt(n2) -> sqrt(n1 / n2)",
+      "c * log(abs(n)) -> log(abs(n) ^ c)", "log(abs(n1) ^ c) -> c * log(abs(n1))", "n1 * (n2 + n3) -> n1 * n2 + n1 * n3", "n1 * n2 + n1 * n3 -> n1 * (n2 + n3)", "n1 / n2 + n3 / n2 -> (n1 + n3) / n2", "-(n1 / (-n2 + n3)) -> n1 / (n2 - n3)", "-n1 / (-n2 + n3) -> n1 / (n2 - n3)", "n1 / (n2 / c1 + n3 / c1) -> c1 * n1 / (n2 + n3)", "n1 / (n2 / c1 - n3 / c1) -> c1 * n1 / (n2 - n3)"];
+    var EG_C = null;
+    function egSimp(e0, opts) {
+      opts = opts || {}; var e = String(e0); if (e.length < 12) return e;
+      if (!EG_C) { EG_C = []; EG_RULES.forEach(function (rl) { try { EG_C.push([rl]); } catch (eR) { } }); }
+      var vars = Object.keys(syms(e)), pts = []; SEED = 777; for (var t = 0; t < 40 && pts.length < 6; t++) { var env = {}; vars.forEach(function (k) { env[k] = 0.3 + 1.9 * rnd(); }); var v0 = ev(e, env); if (isFinite(v0)) pts.push([env, v0]); }
+      if (pts.length < 3) return e;
+      var same0 = function (c) { for (var i = 0; i < pts.length; i++) { var v = ev(c, pts[i][0]); if (!isFinite(v) || Math.abs(v - pts[i][1]) > 1e-9 * (1 + Math.abs(pts[i][1]))) return false; } return true; };
+      var cost = function (c) { return c.replace(/\s+/g, "").length; }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;
+      var add = function (c, next) { if (!c) return; var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * cost(e) + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
+      for (var step = 0; step < (opts.steps || 3) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
+        beam.forEach(function (b) { if (Date.now() - t0 > (opts.ms || 1500)) return; var tb; try { tb = math.parse(b); } catch (eP) { return; }
+          EG_C.forEach(function (rl) { try { add(math.simplify(tb, rl, {}, { exactFractions: true }).toString(), next); } catch (eS) { } });
+          try { add(simp(b), next); } catch (eS2) { } });
+        if (!next.length) break; next.sort(function (a, b) { return cost(a) - cost(b); }); beam = next.slice(0, 6); }
+      return best;
+    }
     // string tidying that simplify leaves: (1)*u, u^(1), (C)/(1), ±(0)*(…), +(-u)
     function cleanS(str0) { var o, t = String(str0); do { o = t; t = t.replace(/\(\s*1\s*\)\s*\*\s*/g, "").replace(/\^\(\s*1\s*\)/g, "").replace(/\(\(([A-Za-z0-9_]+)\)\/\(1\)\)/g, "($1)").replace(/\(([A-Za-z0-9_]+)\)\/\(1\)/g, "$1")
         .replace(/[-+]\s*\(0\)\s*\*\s*\((?:[^()]|\([^()]*\))*\)/g, "").replace(/\(\(([A-Za-z0-9_.]+)\)\)/g, "($1)").replace(/\(\(1\/2\)\)/g, "(1/2)").replace(/\+\s*\(\s*-/g, "-(").replace(/\+\s*\(1\)\s*\)/g, "+1)"); } while (o !== t); return t; }
@@ -29159,6 +29185,7 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       function explicitOrImplicit(G, how, eqLatex) {   // G(x, y) = C: explicit if y can be isolated
         var ys = null;
         try { ys = isolate(G, C, y, C); } catch (e) { ys = null; }
+        if (!ys && depth === 0) { var Gs = null; try { Gs = egSimp(G, { ms: 1200 }); } catch (eEg) { Gs = null; } if (Gs && Gs !== G) { try { ys = isolate(Gs, C, y, C); } catch (e2) { ys = null; } if (!ys) G = Gs; } }
         if (ys) { ys = tidy(ys);
           // C more than once (Ce^{st}/(Ce^{st}/L + 1)): C → 1/C often leaves it once (e^{st}/(e^{st}/L + C)), which initial conditions can then fix
           var cntC = function (z) { return (String(z).match(new RegExp("(^|[^A-Za-z0-9_])" + C + "(?![A-Za-z0-9_])", "g")) || []).length; };
@@ -29994,7 +30021,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     }
     function second(E, x, Cs, scope) { SCOPE = scopeWithout(scope, [x].concat(Cs)); SEED = 11; return budgeted(function () { return solve2(E, x, Cs); }); }
     return { same: same, isConstIn: isConstIn, branches: branchesOf, derivSp: derivSp, first: first, second: second, lat: lat, simpSurd: simpSurd, simp: simp, sub: sub, ev: ev, certExplicitN: certExplicitN, linearParts: linearParts, varParams: varParams, anti: anti,
-      explicitTop: function (E, v) { try { return explicitTop(E, v, {}); } catch (e) { return null; } }, tidyExpRat: tidyExpRat, ratFitK: ratFitK, ratStr: ratStr, isolate: isolate, logCombine: logCombine, _solve2: solve2, _solve1: solve1, _g: function () { return { guessY1: guessY1, expOf: expOf, tidy: tidy, anti: anti, simp: simp, certExplicitN: certExplicitN, explicitFromG: explicitFromG, certExplicit1: certExplicit1 }; } };
+      explicitTop: function (E, v) { try { return explicitTop(E, v, {}); } catch (e) { return null; } }, tidyExpRat: tidyExpRat, ratFitK: ratFitK, ratStr: ratStr, isolate: isolate, logCombine: logCombine, egSimp: egSimp, _solve2: solve2, _solve1: solve1, _g: function () { return { guessY1: guessY1, expOf: expOf, tidy: tidy, anti: anti, simp: simp, certExplicitN: certExplicitN, explicitFromG: explicitFromG, certExplicit1: certExplicit1 }; } };
   })();
   // ---- the DE engine wired into rows ----
   // ODE LaTeX → E(x, y, yd1, yd2, …) = 0 as a math.js string; dep/ind read off the Leibniz notation if any
@@ -30435,11 +30462,13 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   }
   function deApply(row, mode, q, sol, cN) {
     row._lie = sol && sol.lie ? sol.lie : null;
+    // long answers through the rewrite search (each candidate checked equal at sample points), kept only if clearly shorter
+    if (sol && !sol.series) { ["y", "G"].forEach(function (k) { var v0 = sol[k]; if (!v0 || String(v0).length < 80) return; try { var vs = DE.egSimp(v0, { ms: 1500 }); if (vs && vs.length < 0.9 * String(v0).length) { sol = Object.assign({}, sol); sol[k] = vs; } } catch (eEg) { } }); }
     // C more than once in y (Ce^{st}/(Ce^{st}/L + 1)): relabel C → 1/C, numerator and denominator times C (an exact identity), when that leaves C once
     if (sol && sol.y && cN && cN[0] && q.order === 1) { try { var cRe = new RegExp("(^|[^A-Za-z0-9_])" + cN[0] + "(?![A-Za-z0-9_])", "g"), cnt = function (z) { return (String(z).match(cRe) || []).length; };
-        if (cnt(sol.y) > 1) { var nY = math.parse(sol.y); while (nY.type === "ParenthesisNode") nY = nY.content;
+        if (cnt(sol.y) > 1) { var nY = math.parse(sol.y), negY = false; while (nY.type === "ParenthesisNode") nY = nY.content; if (nY.type === "OperatorNode" && nY.fn === "unaryMinus") { negY = true; nY = nY.args[0]; while (nY.type === "ParenthesisNode") nY = nY.content; }
           if (nY.type === "OperatorNode" && nY.op === "/") { var mC = {}; mC[cN[0]] = "(1/" + cN[0] + ")"; var yI = "(" + DE.simp(cN[0] + "*(" + DE.sub(nY.args[0].toString(), mC) + ")") + ")/(" + DE.simp(cN[0] + "*(" + DE.sub(nY.args[1].toString(), mC) + ")") + ")";
-            yI = DE.simp(yI); if (cnt(yI) === 1) sol = Object.assign({}, sol, { y: yI }); } } } catch (eRp) { } }
+            yI = DE.simp((negY ? "-" : "") + "(" + yI + ")"); if (cnt(yI) === 1) { try { var yE = DE.egSimp(yI, { ms: 800 }); if (yE && cnt(yE) === 1) yI = yE; } catch (eE) { } sol = Object.assign({}, sol, { y: yI }); } } } } catch (eRp) { } }
     var scope = makeScope(mode);
     row.odeDep = q.dep; row.odeIndep = q.ind;
     if (sol.y) {
@@ -58133,7 +58162,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["j\\left(t\\right)=t^{2}",""],
 ["\\frac{dB}{dt}=jB\\left(1-\\frac{B}{L}\\right)","t^{3}"],
 ["\\frac{dN}{ds}=N\\left(1-N\\right),N\\left(0\\right)=0.5","e^{-s}"],
-["y'=xy\\left(2-y\\right)","\\frac{e^{x^{2}}}{\\frac{e^{x^{2}}}{2}"],
+["y'=xy\\left(2-y\\right)"," - e^{x^{2}}}"],
 ["\\frac{dR}{dt}=R\\left(R-1\\right)\\left(R-3\\right),R\\left(0\\right)=2","\\left(4e^{6t} + 1\\right)^{3}"],
 ["\\frac{dV}{dt}=V\\left(1-V\\right)\\left(V-2\\right)","\\pm\\sqrt"],
 ["y'=y\\left(y-1\\right)\\left(y-2\\right)\\left(y-3\\right)\\left(y-5\\right),y\\left(0\\right)=1.5","numerical"],
@@ -58251,7 +58280,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
   ["xy''=y'+y'^{3}","- x^{2}}"],
   ["x^{2}y''=y'^{2}x","\\operatorname{Ei}"],
   ["A_{29}\\left(x\\right)=\\int\\frac{1}{x^{4}+1}dx","\\arctan"],
-  ["y'=e^{x}+\\sin\\left(y-e^{x}\\right)","\\cot"],
+  ["y'=e^{x}+\\sin\\left(y-e^{x}\\right)","\\arctan"],
   ["A_{28}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{7}+x+1\\right)}{\\sqrt{x^{2}+1}}dx","\\sum_{"],
 ["y'=e^{-2x}x^{\\frac{2}{3}}","{}_{1}F_{1}"],
 ["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
