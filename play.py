@@ -3,7 +3,7 @@ from selenium import webdriver
 from selenium.webdriver.safari.options import Options
 from selenium.webdriver.common.actions.pointer_input import PointerInput
 from selenium.webdriver.common.actions.action_builder import ActionBuilder
-IOS=sys.argv[1]=='ios';KIND='touch' if IOS else 'mouse';os.makedirs('shots',exist_ok=True)
+WANT=['start','daily-5','daily-end','snow-2','snow-agent','snow-board','astro-6','you-1','kid-board'];IOS=sys.argv[1]=='ios';KIND='touch' if IOS else 'mouse';os.makedirs('shots',exist_ok=True)
 o=Options()
 if IOS:
     o.set_capability('platformName','iOS');o.set_capability('safari:useSimulator',True);o.set_capability('safari:deviceType','iPhone')
@@ -18,11 +18,21 @@ d.get('http://localhost:8080/');time.sleep(3);print(sys.argv[1],J('return naviga
 def seed(mute):
     J("localStorage['onebag.v1']=JSON.stringify({lang:'en',mute:%d,BOOK:{saves:{},done:{},day:{}}})"%mute)
 HOOK="window.__e=window.__e||[];if(!window.__h){window.__h=1;addEventListener('error',e=>__e.push(e.message));addEventListener('unhandledrejection',e=>__e.push('p:'+e.reason))}"
+import base64,subprocess
 def shot(n):
-    try:d.save_screenshot('shots/%s-%s.png'%(sys.argv[1],n))
+    f='shots/%s-%s.png'%(sys.argv[1],n)
+    try:
+        d.save_screenshot(f)
+        if n in WANT:
+            subprocess.run(['sips','-Z','900','-s','format','jpeg','-s','formatOptions','45',f,'--out','x.jpg'],capture_output=True);b=base64.b64encode(open('x.jpg','rb').read()).decode()
+            for k in range(0,len(b),3000):print('IMG',n,b[k:k+3000])
     except Exception as e:print('shot',e)
 def st():return J("dispatchEvent(new Event('pagehide'));return JSON.parse(localStorage['onebag.v1']).S")
+def fake(x,y,x2,y2):
+    d.execute_async_script('''const[x,y,X,Y,cb]=arguments,T=document.elementFromPoint(x,y);const f=(n,a,b,t)=>t.dispatchEvent(new PointerEvent(n,{bubbles:true,cancelable:true,composed:true,pointerId:7,pointerType:'touch',isPrimary:true,button:n==='pointermove'?-1:0,buttons:n==='pointerup'?0:1,clientX:a,clientY:b}));
+    f('pointerdown',x,y,T);let i=0;const k=setInterval(()=>{i++;f('pointermove',x+(X-x)*i/6,y+(Y-y)*i/6,T);if(i===6){clearInterval(k);setTimeout(()=>{f('pointerup',X,Y,T);setTimeout(()=>cb(1),60)},60)}},25)''',x,y,x2,y2)
 def drag(x,y,x2,y2):
+    if IOS:return fake(x,y,x2,y2)
     a=ActionBuilder(d,mouse=PointerInput(KIND,'p'));p=a.pointer_action;p.move_to_location(int(x),int(y));p.pointer_down();p.pause(.05)
     for k in range(1,7):p.move_to_location(int(x+(x2-x)*k/6),int(y+(y2-y)*k/6));p.pause(.03)
     p.pause(.05);p.pointer_up();a.perform()
@@ -64,6 +74,6 @@ def trip(T,upto=99):
         if L>=upto:print(T,'reached rule',L+1,'misses',bad,'errors',J('return window.__e||[]'),'sideways',J('return document.documentElement.scrollWidth-innerWidth'));return
 seed(2 if IOS else 0);d.get('http://localhost:8080/?v=2');time.sleep(3);J(HOOK);shot('start')
 trip('daily')
-trip('snow') if not IOS else trip('snow',2)
+trip('snow') if not IOS else (trip('snow',3),trip('you',2))
 if not IOS:trip('astro')
 print('sound state',J("try{return typeof MACSAFARI!=='undefined'}catch(e){return 'hidden'}"));d.quit()

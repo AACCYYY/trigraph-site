@@ -2,7 +2,7 @@ name: Safari sound test
 on: {push: {branches: [onebag-test]}}
 jobs:
   safari:
-    strategy: {fail-fast: false, matrix: {kind: [mac, ios]}}
+    strategy: {fail-fast: false, matrix: {kind: [mac, ios, freeze]}}
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -10,9 +10,6 @@ jobs:
       - run: |
           sudo safaridriver --enable
           pip3 install --break-system-packages -q selenium
-          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &) ; sleep 2
-          if [ ${{ matrix.kind }} = ios ]; then U=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE '[0-9A-F-]{36}'); xcrun simctl list devices available | grep -m1 iPhone; xcrun simctl boot $U; xcrun simctl bootstatus $U -b | tail -1; fi
-          python3 -u play.py ${{ matrix.kind }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: "shots-${{ matrix.kind }}", path: shots, if-no-files-found: ignore, retention-days: 1}
+          (python3 srv.py >/dev/null 2>&1 &) ; sleep 2
+          if [ ${{ matrix.kind }} != mac ]; then U=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE '[0-9A-F-]{36}'); xcrun simctl list devices available | grep -m1 iPhone; xcrun simctl boot $U; xcrun simctl bootstatus $U -b | tail -1; fi
+          if [ ${{ matrix.kind }} = freeze ]; then python3 -u freeze.py; else python3 -u play.py ${{ matrix.kind }}; fi
