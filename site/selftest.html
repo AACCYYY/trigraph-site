@@ -1126,7 +1126,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.4</span>
     </div>
   </header>
 
@@ -28321,7 +28321,54 @@ function texCompact(tex) {
       if (r0 === null && !depth) { try { var Rc = rischClosed(f, v); if (Rc && Rc.F && !Rc.euler && !/complex\(|rsl\(/.test(Rc.F)) { var cF0 = math.compile(Rc.F), cf0 = math.compile(f), okc = 0, badc = 0;
           [0.37, 0.83, 1.31, 1.97, 2.71, 3.6].forEach(function (x0) { var sc = {}, ev = function (t) { sc[v] = t; var rr = cF0.evaluate(sc); return typeof rr === "number" ? rr : NaN; }, h = 1e-5 * (1 + x0), d = (ev(x0 + h) - ev(x0 - h)) / (2 * h); sc[v] = x0; var fv = cf0.evaluate(sc); if (typeof fv !== "number" || !isFinite(fv) || !isFinite(d)) return; if (Math.abs(d - fv) <= 1e-5 * (1 + Math.abs(fv))) okc++; else badc++; });
           if (okc >= 3 && !badc) r0 = simp(Rc.F); } } catch (eRc) { r0 = null; } }
+      if (r0 === null && !depth) { try { r0 = antiParam(f, v); } catch (eAP) { r0 = null; } }
       return r0; }
+    // (m·v + n)/(av² + bv + c) and (m·v + n)/√(av² + bv + c) with symbolic coefficients (parameters, constants of integration):
+    // ln and arctan, or √Q and ln / arcsin; the arctan and ln forms hold where the discriminant and a have the signs they need
+    // (a numeric a or discriminant picks the right one); checked by differentiating at sample points
+    function antiParam(f, v) {
+      var others = Object.keys(syms(f)).filter(function (k) { return k !== v; }); if (!others.length) return null;
+      // a constant factor c(params)·g(v): ∫ = c·∫g
+      var cF = [], gF = [], okF = true, walkF = function (q, inv) { q = strip(q); if (q.isOperatorNode && q.op === "*" && q.args.length === 2) { walkF(q.args[0], inv); walkF(q.args[1], inv); return; }
+          if (q.isOperatorNode && q.op === "/" && q.args.length === 2) { walkF(q.args[0], inv); walkF(q.args[1], !inv); return; } if (q.isOperatorNode && q.fn === "unaryMinus") { cF.push("(-1)"); walkF(q.args[0], inv); return; }
+          var qs = str(q), hv = has(qs, v), hp = Object.keys(syms(qs)).some(function (k) { return k !== v; }); if (hv && hp) okF = false; (hv ? gF : cF).push(inv ? "1/(" + qs + ")" : "(" + qs + ")"); };
+      try { walkF(P(f), false); } catch (eW) { okF = false; }
+      if (okF && cF.length && gF.length) { var gV = gF.join("*"), Ig = anti(gV, v); if (Ig !== null) return simp("(" + cF.join("*") + ")*(" + String(Ig).replace(/\+\(0\)/g, "").replace(/\(1\)\*/g, "") + ")"); }
+      var n = strip(P(f)), num = "1", den = null, sq = false;
+      var isSqrt = function (q) { q = strip(q); if (q.isFunctionNode && q.fn.name === "sqrt") return str(q.args[0]); if (q.isOperatorNode && q.op === "^" && strip(q.args[1]).isConstantNode && Number(strip(q.args[1]).value) === 0.5) return str(q.args[0]);
+        if (q.isOperatorNode && q.op === "^") { var ex = strip(q.args[1]); if (ex.isOperatorNode && ex.op === "/" && str(ex) .replace(/\s/g, "") === "1/2") return str(q.args[0]); } return null; };
+      if (n.isOperatorNode && n.op === "/") { num = str(n.args[0]); var sd = isSqrt(n.args[1]); if (sd !== null) { sq = true; den = sd; } else den = str(n.args[1]); }
+      else if (n.isOperatorNode && n.op === "^" && strip(n.args[1]).isConstantNode && Number(strip(n.args[1]).value) === -1) den = str(n.args[0]);
+      else return null;
+      var N1 = deriv(num, v), N2 = N1 && deriv(N1, v); if (!N2 || !same(N2, "0")) return null;
+      var m = simp(N1), nn = simp(sub(num, mk(v, "0"))); if (has(m, v)) return null;
+      var D1 = deriv(den, v), D2 = D1 && deriv(D1, v), D3 = D2 && deriv(D2, v); if (!D3 || !same(D3, "0")) return null;
+      var a = simp("(" + D2 + ")/2"), b = simp(sub(D1, mk(v, "0"))), c = simp(sub(den, mk(v, "0"))); if (same(a, "0") || has(a, v)) return null;
+      // the sign of an expression in the parameters, from samples with random positive and negative parameter values: +1, −1, or 0 (mixed / unknown)
+      var numv0 = function (e) { var sg = 0, mixed = false; for (var t0 = 0; t0 < 24; t0++) { var e0 = {}; others.forEach(function (o) { var mg = 0.2 + 2 * rnd(); e0[o] = rnd() < 0.5 ? -mg : mg; }); var w0 = ev(e, e0);
+          if (!isFinite(w0) || Math.abs(w0) < 1e-12) continue; var s0 = w0 > 0 ? 1 : -1; if (!sg) sg = s0; else if (s0 !== sg) mixed = true; } return mixed || !sg ? NaN : sg; }, av = numv0(a), out;
+      var k = simp("(" + nn + ")-(" + m + ")*(" + b + ")/(2*(" + a + "))"), u = "(2*(" + a + ")*" + v + "+(" + b + "))";
+      if (!sq) {
+        var Dl = simp("4*(" + a + ")*(" + c + ")-(" + b + ")^2"), dv = numv0(Dl), T;
+        if (same(c, "0")) {   // v·(av + b): partial fractions, (m·v + n)/(v(av + b)) = (n/b)/v + (m − na/b)/(av + b)
+          out = "(" + nn + ")/(" + b + ")*log(abs(" + v + "))+((" + m + ")-(" + nn + ")*(" + a + ")/(" + b + "))/(" + a + ")*log(abs((" + a + ")*" + v + "+(" + b + ")))";
+          if (same(b, "0")) out = "-(" + nn + ")/((" + a + ")*" + v + ")+(" + m + ")/(" + a + ")*log(abs(" + v + "))";
+        }
+        else if (isFinite(dv) && dv < 0) T = "1/sqrt(" + simp("-(" + Dl + ")") + ")*log(abs((" + u + "-sqrt(" + simp("-(" + Dl + ")") + "))/(" + u + "+sqrt(" + simp("-(" + Dl + ")") + "))))";
+        else T = "2/sqrt(" + Dl + ")*atan(" + u + "/sqrt(" + Dl + "))";
+        if (!same(c, "0")) out = (same(m, "0") ? "0" : "(" + m + ")/(2*(" + a + "))*log(abs(" + den + "))") + (same(k, "0") ? "" : "+(" + k + ")*(" + T + ")");
+      } else {
+        if (!isFinite(av)) return null;
+        var J = av < 0 ? "-1/sqrt(" + simp("-(" + a + ")") + ")*asin(" + u + "/sqrt(" + simp("(" + b + ")^2-4*(" + a + ")*(" + c + ")") + "))"
+                                       : "1/sqrt(" + a + ")*log(abs(2*sqrt(" + a + ")*sqrt(" + den + ")+" + u + "))";
+        out = (same(m, "0") ? "0" : "(" + m + ")/(" + a + ")*sqrt(" + den + ")") + (same(k, "0") ? "" : "+(" + k + ")*(" + J + ")");
+      }
+      var ok = 0, bad = 0;
+      for (var t = 0; t < 30 && ok < 4; t++) { var e = {}; others.forEach(function (o) { e[o] = 0.3 + 2 * rnd(); }); var x0 = 0.2 + 1.5 * rnd(); e[v] = x0;
+        var fn = function (xx) { var e2 = Object.assign({}, e); e2[v] = xx; return ev(out, e2); }, d = nd(fn, x0, 1), fv = ev(f, e); if (!isFinite(d) || !isFinite(fv)) continue;
+        if (Math.abs(d - fv) <= 1e-6 * (1 + Math.abs(fv))) ok++; else bad++; }
+      return ok >= 3 && !bad ? simp(out) : null;
+    }
     function anti0(f, v, depth) {
       depth = depth || 0;
       if (!depth && /\b(cbrt|nthRoot)\(/.test(f)) {   // odd real roots: integrate u^(1/k), then write u^(p/k) back as (ᵏ√u)^p (real for u < 0 too)
@@ -28421,6 +28468,7 @@ function texCompact(tex) {
       }
       return fracCoefFront(lnPowFix(t).replace(/([A-Za-z])\\_\{?(\d+)\}?/g, "$1_{$2}")
         .replace(/\\operatorname\{besselj\}\\left\(\s*([^,]+?),\s*/g, "J_{$1}\\left(").replace(/\\operatorname\{bessely\}\\left\(\s*([^,]+?),\s*/g, "Y_{$1}\\left(").replace(/\\operatorname\{besseli\}\\left\(\s*([^,]+?),\s*/g, "I_{$1}\\left(").replace(/\\operatorname\{besselk\}\\left\(\s*([^,]+?),\s*/g, "K_{$1}\\left(")
+        .replace(/([JYIK])_\{\\frac\{-(\d+)\}\{(\d+)\}\}/g, "$1_{-\\frac{$2}{$3}}")
         .replace(/\\operatorname\{msi\}/g, "\\operatorname{Si}").replace(/\\operatorname\{mci\}/g, "\\operatorname{Ci}").replace(/\\operatorname\{mei\}/g, "\\operatorname{Ei}").replace(/\\(?:operatorname|mathrm)\{mhyp1f1\}/g, "{}_{1}F_{1}").replace(/\\(?:operatorname|mathrm)\{mcli2\}/g, "\\operatorname{Li}_{2}").replace(/\\sqrt\{-1\}/g, "i").replace(/\\sqrt\{-(\d+)\}/g, "i\\sqrt{$1}").replace(/\{\}_\{1\}F_\{1\}\\left\(([^,()]+),([^,()]+),/g, "{}_{1}F_{1}\\left($1;$2;").replace(/\\operatorname\{mli\}/g, "\\operatorname{li}")
         .replace(/\\operatorname\{mpolylog\}\\left\(\s*([^,]+?),\s*/g, "\\operatorname{Li}_{$1}\\left(").replace(/\\operatorname\{mpolygamma\}\\left\(\s*([^,]+?),\s*/g, "\\psi^{($1)}\\left(")
         .replace(/\\operatorname\{mairyaip\}/g, "\\operatorname{Ai}'").replace(/\\operatorname\{mairybip\}/g, "\\operatorname{Bi}'").replace(/\\operatorname\{mairyai\}/g, "\\operatorname{Ai}").replace(/\\operatorname\{mairybi\}/g, "\\operatorname{Bi}")
@@ -28551,6 +28599,7 @@ function texCompact(tex) {
     function derivSp(s, x) {   // d/dx, also through Ai, Bi, J_ν, Y_ν (checked numerically)
       var d = deriv(s, x); if (d) return d;
       if (!/mairy|bessel/.test(s)) return null;
+      var cg = derivSpChain(s, x); if (cg) return cg;
       var c = s.replace(/mairyai\(x\)/g, "mairyaip(x)").replace(/mairybi\(x\)/g, "mairybip(x)")
         .replace(/bessel([jy])\(([^,()]+),\s*x\)/g, function (m, k, nu) { return "((bessel" + k + "((" + nu + ")-1,x)-bessel" + k + "((" + nu + ")+1,x))/2)"; });
       if (c === s) return null;
@@ -28564,6 +28613,25 @@ function texCompact(tex) {
         okN++;
       }
       return okN >= 3 ? c : null;
+    }
+    // chain rule through Bessel and Airy calls of any argument: E(x, B₁, …) with Bₖ = Z(ν, g(x)): dE/dx = ∂E/∂x + Σ ∂E/∂Bₖ·Z′(ν, g)·g′
+    // (J, Y: Z′ = (Z_{ν−1} − Z_{ν+1})/2; I: (I_{ν−1} + I_{ν+1})/2; K: −(K_{ν−1} + K_{ν+1})/2; Ai′(g)·g′, Bi′(g)·g′, Ai″(g) = g·Ai(g)); checked numerically
+    function derivSpChain(s, x) {
+      var calls = [], root = math.parse(s), F2 = { besselj: 1, bessely: 1, besseli: 1, besselk: 1, mairyai: 1, mairybi: 1, mairyaip: 1, mairybip: 1 };
+      var E = root.transform(function (q) { if (q.type === "FunctionNode" && q.fn && F2[q.fn.name]) { var key = q.toString(), k = calls.map(function (c) { return c.key; }).indexOf(key);
+          if (k < 0) { k = calls.length; calls.push({ key: key, f: q.fn.name, args: q.args.map(function (a) { return a.toString(); }) }); } return new math.SymbolNode("QbZ" + k); } return q; }).toString();
+      if (!calls.length) return null;
+      var dE = deriv(E, x); if (!dE) return null; var out = "(" + dE + ")";
+      for (var k = 0; k < calls.length; k++) { var c = calls[k], pk = deriv(E, "QbZ" + k); if (!pk) return null; var g = c.args[c.args.length - 1], gp = derivSp(g, x); if (!gp) return null; var zp;
+        if (/^bessel/.test(c.f)) { var nu = c.args[0], m1 = c.f + "((" + nu + ")-1," + g + ")", p1 = c.f + "((" + nu + ")+1," + g + ")";
+          zp = c.f === "besseli" ? "((" + m1 + ")+(" + p1 + "))/2" : c.f === "besselk" ? "-((" + m1 + ")+(" + p1 + "))/2" : "((" + m1 + ")-(" + p1 + "))/2"; }
+        else zp = c.f === "mairyai" ? "mairyaip(" + g + ")" : c.f === "mairybi" ? "mairybip(" + g + ")" : c.f === "mairyaip" ? "(" + g + ")*mairyai(" + g + ")" : "(" + g + ")*mairybi(" + g + ")";
+        out += "+(" + pk + ")*(" + zp + ")*(" + gp + ")"; }
+      calls.forEach(function (c, k) { out = out.replace(new RegExp("QbZ" + k + "(?![0-9])", "g"), "(" + c.key + ")"); });
+      var okN = 0;
+      for (var t = 0; t < 8; t++) { var e = envFor(s), x0 = 0.4 + 2.5 * rnd(); e[x] = x0; var fn = function (xx) { var e2 = Object.assign({}, e); e2[x] = xx; return ev(s, e2); };
+        var a = nd(fn, x0, 1), b = ev(out, e); if (!isFinite(a) || !isFinite(b)) continue; if (Math.abs(a - b) > 1e-5 * (1 + Math.abs(a))) return null; okN++; }
+      return okN >= 3 ? out : null;
     }
     // ---------- isolate y from lhs(y, …) = rhs ----------
     function isolate(lhs, rhs, y, C) {
@@ -29033,7 +29101,13 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       function explicitOrImplicit(G, how, eqLatex) {   // G(x, y) = C: explicit if y can be isolated
         var ys = null;
         try { ys = isolate(G, C, y, C); } catch (e) { ys = null; }
-        if (ys) { ys = tidy(ys); if (certExplicit1(F, ys, x, y)) return { y: ys, how: how }; }
+        if (ys) { ys = tidy(ys);
+          // C more than once (Ce^{st}/(Ce^{st}/L + 1)): C → 1/C often leaves it once (e^{st}/(e^{st}/L + C)), which initial conditions can then fix
+          var cntC = function (z) { return (String(z).match(new RegExp("(^|[^A-Za-z0-9_])" + C + "(?![A-Za-z0-9_])", "g")) || []).length; };
+          if (cntC(ys) > 1) { try { var mC = {}; mC[C] = "(1/" + C + ")"; var nY = strip(P(ys)), ysI = null;
+              if (nY.isOperatorNode && nY.op === "/") ysI = tidy("(" + simp(C + "*(" + sub(str(nY.args[0]), mC) + ")") + ")/(" + simp(C + "*(" + sub(str(nY.args[1]), mC) + ")") + ")"); else ysI = tidy(simp(sub(ys, mC)));
+              if (ysI && cntC(ysI) === 1 && certExplicit1(F, ysI, x, y)) ys = ysI; } catch (eCI) { } }
+          if (certExplicit1(F, ys, x, y)) return { y: ys, how: how }; }
         if (certImplicit1(F, G, x, y)) return { G: simp(G), how: how };
         return null;
       }
@@ -29149,16 +29223,28 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
           var cpr = deriv(c2, x);
           if (cpr !== null) {
             var pR = simp("-((" + b1s + ")+(" + cpr + ")/(" + c2 + "))"), qR = simp("(" + a0 + ")*(" + c2 + ")"), s2R = null;
-            try { s2R = solve2("yd2+(" + pR + ")*yd1+(" + qR + ")*y", x, [C, "1"]); } catch (eR2) { s2R = null; }
+            lommelBasis.last = null; try { s2R = solve2("yd2+(" + pR + ")*yd1+(" + qR + ")*y", x, [C, "1"]); } catch (eR2) { s2R = null; }
             if (s2R && s2R.y && !s2R.series) {
-              var uR = s2R.y, duR = derivSp(uR, x);
+              var uR = s2R.y, duR = null, LmB = lommelBasis.last;
+              // u = x^α·(C·Z(ν, z) + W(ν, z)), z = βx^γ, α = ±νγ: d/dz[z^{±ν}Z_ν] = ±z^{±ν}Z_{ν∓1} (K: the sign flips), so −u′/u = ∓βγx^{γ−1}·(C·Z_{ν∓1} + W_{ν∓1})/(C·Z_ν + W_ν)
+              if (LmB && /Lommel/.test(s2R.how)) { var sgL = Math.abs(LmB.al - LmB.nu * LmB.ga) < 1e-12 ? 1 : Math.abs(LmB.al + LmB.nu * LmB.ga) < 1e-12 ? -1 : 0;
+                if (sgL) { var nS2 = ratStr(LmB.nu - sgL), zA = LmB.arg, kz = LmB.J === "besselj(" ? [1, 1] : [1, -1], f1 = LmB.J, f2 = LmB.Y;
+                  // J, Y: Z_{ν−1} (α = νγ) or −Z_{ν+1} (α = −νγ); I: I_{ν−1}, I_{ν+1}; K: −K_{ν−1}, −K_{ν+1}
+                  var c1 = sgL > 0 ? 1 : (f1 === "besseli(" ? 1 : -1), cK = f2 === "besselk(" ? -1 : (sgL > 0 ? 1 : -1);
+                  var num = "(" + c1 + ")*" + C + "*" + f1 + nS2 + "," + zA + ")+(" + cK + ")*" + f2 + nS2 + "," + zA + ")", den = C + "*" + f1 + LmB.nuS + "," + zA + ")+" + f2 + LmB.nuS + "," + zA + ")";
+                  var ysL = "-(" + LmB.btS + ")*(" + LmB.gaS + ")*" + x + "^((" + LmB.gaS + ")-1)*(" + num + ")/((" + c2 + ")*(" + den + "))";
+                  if (certExplicit1(F, ysL, x, y)) return { y: ysL, how: "Riccati: y = −u′/(c·u) turns it into the linear equation u″ − (b + c′/c)u′ + a·c·u = 0; " + s2R.how + "; u′ from d/dz[z^ν Z_ν(z)] = z^ν Z_{ν−1}(z)" }; } }
+              duR = derivSp(uR, x);
               if (duR) { var ysR2 = "-(" + duR + ")/((" + c2 + ")*(" + uR + "))"; if (certExplicit1(F, ysR2, x, y)) return { y: ysR2, how: "Riccati: y = −u′/(c·u) turns it into the linear equation u″ − (b + c′/c)u′ + a·c·u = 0; " + s2R.how.replace(/y = A·/, "u = C·").replace(/ \+ B·/, " + ") }; }
             }
           }
         }
       }
       // Lie point symmetries X = ξ∂x + η∂y: μ = 1/(η − ξF) makes dy − F dx = 0 exact
-      if (depth === 0) { var lieR = null; try { lieR = lieSym(F, x, y, C); } catch (eLie) { lieR = null; } if (lieR) { out = explicitOrImplicit(lieR.G, lieR.how); if (out) { out.lie = { xi: lieR.xi, eta: lieR.eta, red: lieR.red, F: F }; return out; } } }
+      if (depth === 0) { var lieR = null; try { lieR = lieSym(F, x, y, C); } catch (eLie) { lieR = null; } if (lieR && lieR.red) {   // explicit: s(x) − I(r) = C solved for r, then r(x, y) = R solved for y
+          var Rd = lieR.red, Rsol = null; [Rd.I, logCombine(Rd.I), expMerge(Rd.I)].some(function (Ic) { if (!Ic) return false; try { Rsol = isolate(Ic, "(" + Rd.s + ")-(" + C + ")", Rd.RV, C); } catch (eI) { Rsol = null; } return !!Rsol; });
+          if (Rsol && !has(Rd.s, y)) { var yE = null; try { yE = isolate(Rd.r, "(" + Rsol + ")", y, C); } catch (eY2) { yE = null; } if (yE) { yE = tidy(yE); if (certExplicit1(F, yE, x, y)) return { y: yE, how: lieR.how, lie: { xi: lieR.xi, eta: lieR.eta, red: lieR.red, F: F } }; } } }
+        if (lieR) { out = explicitOrImplicit(lieR.G, lieR.how); if (out) { out.lie = { xi: lieR.xi, eta: lieR.eta, red: lieR.red, F: F }; return out; } } }
       return null;
     }
     // ξ, η polynomials of total degree ≤ d (d = 1, 2, 3, the simplest first) solving the linear determining equation
@@ -29203,7 +29289,7 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
     function lieReduce(F, x, y, xi, eta) {
       var rr = null, ss = null, K = "Kq";
       if (same(xi, "0")) { if (has(eta, x)) return null; rr = x; ss = anti("1/(" + eta + ")", y); }
-      else { if (has(xi, y)) return null; ss = anti("1/(" + xi + ")", x); var ch = solve1("(" + eta + ")/(" + xi + ")", x, y, K, 1); if (!ch) return null;
+      else { if (!has(xi, y)) ss = anti("1/(" + xi + ")", x); else if (!same(eta, "0") && !has(eta, x)) ss = anti("1/(" + eta + ")", y); else return null; var ch = solve1("(" + eta + ")/(" + xi + ")", x, y, K, 1); if (!ch) return null;
         if (ch.G) rr = ch.G; else if (ch.y) { try { rr = isolate(ch.y, y, K, K); } catch (eI) { rr = null; } } }
       if (!rr || ss === null || has(rr, K)) return null; rr = simp(rr);
       var rx = deriv(rr, x), ry = deriv(rr, y), sx = deriv(ss, x), sy = deriv(ss, y); if (!rx || !ry || !sx || !sy) return null;
@@ -29218,6 +29304,16 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       if (!Hr) return null; var IH = anti(Hr, RV); if (IH === null) { try { var Hc = simp(ratCollect(Hr)); IH = anti(Hc, RV); if (IH !== null) Hr = Hc; } catch (eRc) { IH = null; } } if (IH === null) return null;
       var m2 = {}; m2[RV] = "(" + rr + ")"; lieReduce.last = { r: rr, s: ss, H: Hr, I: IH, RV: RV }; return "(" + ss + ")-(" + sub(IH, m2) + ")";
     }
+    // ±ln(u₁ + u₂ + …) + E → ±ln(u₁e^{±E} + …), with e^a·e^E merged: −ln(e^{2−r} − 2) − r → −ln(e² − 2e^r), so r occurs once
+    function expMerge(I) { try {
+      var n = math.parse(I), terms = [], fl = function (m, sg, out, deep) { while (m.type === "ParenthesisNode") m = m.content; if (m.type === "OperatorNode" && m.fn === "add") { fl(m.args[0], sg, out, deep); fl(m.args[1], sg, out, deep); }
+          else if (m.type === "OperatorNode" && m.fn === "subtract") { fl(m.args[0], sg, out, deep); fl(m.args[1], -sg, out, deep); } else if (deep && m.type === "OperatorNode" && m.fn === "unaryMinus") fl(m.args[0], -sg, out, deep); else out.push({ n: m, s: sg }); };
+      fl(n, 1, terms, true);
+      var isLog = function (t) { return t.n.type === "FunctionNode" && t.n.fn.name === "log"; }, logs = terms.filter(isLog), oth = terms.filter(function (t) { return !isLog(t); }); if (logs.length !== 1 || !oth.length) return null;
+      var L = logs[0], a = L.n.args[0], abs = false; while (a.type === "ParenthesisNode") a = a.content; if (a.type === "FunctionNode" && a.fn.name === "abs") { abs = true; a = a.args[0]; while (a.type === "ParenthesisNode") a = a.content; }
+      var E = oth.map(function (t) { return (t.s * L.s < 0 ? "-" : "+") + "(" + t.n.toString() + ")"; }).join(""), us = []; fl(a, 1, us, false);
+      var inner = us.map(function (u) { var m = u.n; return (u.s < 0 ? "-" : "+") + (m.type === "FunctionNode" && m.fn.name === "exp" ? "exp(" + simp("(" + m.args[0].toString() + ")+(" + E + ")") + ")" : "(" + m.toString() + ")*exp(" + simp(E) + ")"); }).join("").replace(/^\+/, "");
+      return (L.s < 0 ? "-" : "") + "log(" + (abs ? "abs(" + inner + ")" : inner) + ")"; } catch (e) { return null; } }
     // the rational terms of every sum collected into one (single-variable rationalize): 2(r − 2) + e^{2−r} − 2(r − 1) → e^{2−r} − 2
     function ratCollect(H) {
       var isRat = function (n) { var ok = true; n.traverse(function (q) { if (q.type === "FunctionNode") ok = false; if (q.type === "OperatorNode" && q.op === "^") { var ex = q.args[1]; if (!(ex.type === "ConstantNode" && Number.isInteger(Number(ex.value)))) ok = false; } if (q.type === "SymbolNode" && (q.name === "e" || q.name === "pi")) ok = false; }); return ok; };
@@ -29243,6 +29339,20 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       var tryOrd = function (P1, P2, v1, v2) { var G1 = anti(P1, v1); if (G1 === null) return null; var d1 = deriv(G1, v2); if (!d1) return null; var hp = "(" + P2 + ")-(" + d1 + ")"; if (!yFree(hp, v1)) return null;
         var m0 = {}; m0[v1] = "1.3"; var hq = simp(sub(hp, m0)), h = same(hq, "0") ? "0" : anti(hq, v2); if (h === null) return null; return "(" + G1 + ")+(" + h + ")"; };
       var G = null; try { G = tryOrd(N, Mx, y, x); } catch (e) { G = null; } if (!G) { try { G = tryOrd(Mx, N, x, y); } catch (e2) { G = null; } } return G;
+    }
+    function lommelBasis(p, q, x) {
+      var p0 = ev("(" + p + ")*" + x, mk(x, 1.3)), p1 = ev("(" + p + ")*" + x, mk(x, 2.7)); if (!isFinite(p0) || Math.abs(p0 - p1) > 1e-9 * (1 + Math.abs(p0))) return null;
+      var pS = ratStr(p0); if (!pS || !same(p, Math.abs(p0) < 1e-12 ? "0" : "(" + pS + ")/" + x)) return null;
+      var g = function (v) { return ev("(" + x + ")^2*(" + q + ")", mk(x, v)); }, g1 = g(1), g2 = g(2), g4 = g(4); if (![g1, g2, g4].every(isFinite)) return null;
+      var d1 = g2 - g1, d2 = g4 - g2; if (Math.abs(d1) < 1e-12) return null; var t = d2 / d1; if (!(t > 0) || Math.abs(t - 1) < 1e-9) return null;
+      var A = d1 / (t - 1), B = g1 - A, k = Math.log2(t) - 2, kS = ratStr(k), AS = ratStr(A), BS = Math.abs(B) < 1e-12 ? "0" : ratStr(B); if (!kS || !AS || !BS) return null;
+      if (!same(q, "(" + AS + ")*" + x + "^(" + kS + ")+(" + BS + ")/" + x + "^2")) return null;
+      var al = (1 - p0) / 2, ga = (k + 2) / 2, nu2 = (al * al - B) / (ga * ga); if (nu2 < -1e-12 || Math.abs(ga) < 1e-12) return null;
+      var alS = ratStr(al), gaS = ratStr(ga), nuS = ratStr(Math.sqrt(Math.max(0, nu2))) || "sqrt(" + (ratStr(nu2) || nu2) + ")", bt2 = Math.abs(A) / (ga * ga), btS = ratStr(Math.sqrt(bt2)) || "sqrt(" + (ratStr(bt2) || bt2) + ")";
+      if (!alS || !gaS) return null;
+      var ag = "(" + btS + ")*" + x + "^(" + gaS + ")", pre = Math.abs(al) < 1e-12 ? "" : x + "^(" + alS + ")*", J1 = A > 0 ? "besselj(" : "besseli(", Y1 = A > 0 ? "bessely(" : "besselk(";
+      lommelBasis.last = { al: al, ga: ga, nu: Math.sqrt(Math.max(0, nu2)), nuS: nuS, gaS: gaS, btS: btS, arg: ag, J: J1, Y: Y1 };
+      return { basis: [pre + J1 + nuS + "," + ag + ")", pre + Y1 + nuS + "," + ag + ")"], how: (A > 0 ? "Bessel" : "modified Bessel") + " functions (Lommel's form): y = x^α·Z_ν(βx^γ) with α = " + alS + ", γ = " + gaS + ", ν = " + nuS };
     }
     function mk(k, v) { var m = {}; m[k] = v; return m; }
     function ratStr(v) { try { var fr = M.fraction(v); if (Math.abs(Number(fr.n) / Number(fr.d) * fr.s - v) < 1e-9 * (1 + Math.abs(v)) && Number(fr.d) <= 60) return (fr.s < 0 ? "-" : "") + (Number(fr.d) === 1 ? String(fr.n) : "(" + fr.n + "/" + fr.d + ")"); } catch (e) { } return null; }
@@ -29367,6 +29477,9 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
             how = (kB > 0 ? "Bessel's equation" : "the modified Bessel equation") + " of order ν = " + nB2 + (rt === "1" ? "" : " in s·x, s = " + rt.replace(/^sqrt\((.*)\)$/, "√$1")) + ": y = " + (kB > 0 ? "A·J_ν" : "A·I_ν") + (rt === "1" ? "(x)" : "(sx)") + (kB > 0 ? " + B·Y_ν" : " + B·K_ν") + (rt === "1" ? "(x)" : "(sx)");
           }
         }
+        if (!basis) {   // Lommel's form y″ + (1 − 2α)/x·y′ + (Ax^k + B/x²)y = 0: y = x^α·Z_ν(βx^γ), γ = (k + 2)/2, β = √|A|/γ, ν = √(α² − B)/γ (Z = J, Y for A > 0; I, K for A < 0)
+          try { var lb = lommelBasis(p, q, x); if (lb) { basis = lb.basis; how = lb.how; } } catch (eLm) { }
+        }
         if (basis) {
           basis = basis.map(function (bz) { var tz = tidy(bz); return /^Kovacic/.test(how) && tz.length > bz.length ? bz : tz; });
           var par = function (z) { return /^[A-Za-z0-9_.]+$|^[a-z]+\([^()]*\)$/.test(z) ? z : "(" + z + ")"; };
@@ -29388,6 +29501,16 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
         var ser = seriesBasis(LP, x);
         if (ser) return { y: "(" + A + ")*(" + ser.y1 + ")+(" + B + ")*(" + ser.y2 + ")", series: true, b1: ser.y1, b2: ser.y2, how: "power series about x = 0: " + ser.rec, ord: ser.N };
         return null;
+      }
+      // homogeneous in y, y′, y″ (the symmetry y → λy): y′ = y·v, y″ = y·(v′ + v²) gives a first-order equation for v, then y = B·e^{∫v dx}
+      if (has(E, "yd2") && has(E, "y")) {
+        var homY = true, gotH = 0, rH = null;
+        for (var tH = 0; tH < 8 && homY; tH++) { var e1 = { y: 0.3 + 1.5 * rnd(), yd1: rnd() * 2 - 1, yd2: rnd() * 2 - 1 }; e1[x] = 0.5 + 1.5 * rnd(); var e2 = Object.assign({}, e1); e2.y *= 1.7; e2.yd1 *= 1.7; e2.yd2 *= 1.7;
+          var h1 = ev(E, e1), h2 = ev(E, e2); if (!isFinite(h1) || !isFinite(h2) || Math.abs(h1) < 1e-9) continue; gotH++; var rq = h2 / h1; if (rH === null) rH = rq; else if (Math.abs(rq - rH) > 1e-8 * (1 + Math.abs(rH))) homY = false; }
+        if (homY && gotH >= 4) {
+          var Ev = simp(sub(E, { y: "1", yd1: "vQ", yd2: "(vQd1+vQ^2)" })), Fv = explicitTop(Ev, "vQd1", {});
+          if (Fv) { var svH = solve1(Fv, x, "vQ", A, 0);
+            if (svH && svH.y) { var Iv2 = anti(svH.y, x); if (Iv2 !== null) { var ysH = B + "*" + expOf(Iv2); if (certExplicitN(E, ysH, x, 2)) return { y: ysH, how: "homogeneous in y, y′, y″ (symmetry y → λy): y′ = y·v gives v′ = F(x, v), " + svH.how + "; then y = B·e^{∫v dx}" }; } } } }
       }
       // nonlinear, y missing: v = y′
       if (!has(E, "y") && has(E, "yd2")) {
@@ -29416,6 +29539,20 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
           }
           if (spr && spr.G) return { firstIntegral: spr.G, fiLatex: lat(sub(spr.G, { pp: "yp" })).replace(/y_\{?p\}?|yp/g, "y′") + " = " + A, how: "x is missing: p = y′, y″ = p·dp/dy gives this first integral (a conserved quantity); the rest has no elementary form" };
         }
+      }
+      // scaling symmetry x → λx, y → λᵏy (a Lie symmetry of the equation): y = xᵏ·u(t), t = ln x turns it autonomous
+      if (has(E, "yd2") && has(E, x) && !solve2.inScale) {
+        var kSc = null, kTry = [];
+        ["1", "2", "-1", "1/2", "0", "3", "-2", "-1/2", "3/2"].forEach(function (kS) { var kk = ev(kS, {}), ratio = null, ok = true, got = 0;
+          for (var tS = 0; tS < 8; tS++) { var X0 = 0.5 + 1.5 * rnd(), Y0 = 0.3 + 1.5 * rnd(), P0 = rnd() * 2 - 1, Q0 = rnd() * 2 - 1, lam = 1.7, e1 = { y: Y0, yd1: P0, yd2: Q0 }, e2 = { y: Y0 * Math.pow(lam, kk), yd1: P0 * Math.pow(lam, kk - 1), yd2: Q0 * Math.pow(lam, kk - 2) };
+            e1[x] = X0; e2[x] = X0 * lam; var a1 = ev(E, e1), a2 = ev(E, e2); if (!isFinite(a1) || !isFinite(a2) || Math.abs(a1) < 1e-9) continue; got++; var rt0 = a2 / a1; if (ratio === null) ratio = rt0; else if (Math.abs(rt0 - ratio) > 1e-8 * (1 + Math.abs(ratio))) { ok = false; break; } }
+          if (ok && got >= 4) kTry.push(kS); });
+        for (var kI = 0; kI < kTry.length; kI++) { kSc = kTry[kI];
+          var Esub = sub(E, { y: "(" + x + "^(" + kSc + ")*uQ)", yd1: "(" + x + "^((" + kSc + ")-1)*((" + kSc + ")*uQ+uQd1))", yd2: "(" + x + "^((" + kSc + ")-2)*(uQd2+(2*(" + kSc + ")-1)*uQd1+(" + kSc + ")*((" + kSc + ")-1)*uQ))" });
+          var m1 = {}; m1[x] = "1"; var Et = simp(sub(sub(Esub, m1), { uQ: "y", uQd1: "yd1", uQd2: "yd2" }));
+          if (!has(Et, x)) { var st = null; solve2.inScale = true; try { st = solve2(Et, x, Cs); } catch (eSt) { st = null; } solve2.inScale = false;
+            if (st && st.y && !st.series) { var mL = {}; mL[x] = "log(" + x + ")"; var ysS = simp((kSc === "0" ? "" : x + "^(" + kSc + ")*") + "(" + sub(st.y, mL) + ")");
+              if (certExplicitN(E, ysS, x, 2)) return { y: ysS, how: "scaling symmetry x → λx, y → λ^" + kSc + "·y: y = x^" + kSc + "·u(t), t = ln x makes it autonomous; " + st.how }; } } }
       }
       return null;
     }
@@ -30225,6 +30362,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   }
   function deApply(row, mode, q, sol, cN) {
     row._lie = sol && sol.lie ? sol.lie : null;
+    // C more than once in y (Ce^{st}/(Ce^{st}/L + 1)): relabel C → 1/C, numerator and denominator times C (an exact identity), when that leaves C once
+    if (sol && sol.y && cN && cN[0] && q.order === 1) { try { var cRe = new RegExp("(^|[^A-Za-z0-9_])" + cN[0] + "(?![A-Za-z0-9_])", "g"), cnt = function (z) { return (String(z).match(cRe) || []).length; };
+        if (cnt(sol.y) > 1) { var nY = math.parse(sol.y); while (nY.type === "ParenthesisNode") nY = nY.content;
+          if (nY.type === "OperatorNode" && nY.op === "/") { var mC = {}; mC[cN[0]] = "(1/" + cN[0] + ")"; var yI = "(" + DE.simp(cN[0] + "*(" + DE.sub(nY.args[0].toString(), mC) + ")") + ")/(" + DE.simp(cN[0] + "*(" + DE.sub(nY.args[1].toString(), mC) + ")") + ")";
+            yI = DE.simp(yI); if (cnt(yI) === 1) sol = Object.assign({}, sol, { y: yI }); } } } catch (eRp) { } }
     var scope = makeScope(mode);
     row.odeDep = q.dep; row.odeIndep = q.ind;
     if (sol.y) {
@@ -57912,7 +58054,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["j\\left(t\\right)=t^{2}",""],
 ["\\frac{dB}{dt}=jB\\left(1-\\frac{B}{L}\\right)","t^{3}"],
 ["\\frac{dN}{ds}=N\\left(1-N\\right),N\\left(0\\right)=0.5","e^{-s}"],
-["y'=xy\\left(2-y\\right)","\\frac{2e^{x^{2}}C"],
+["y'=xy\\left(2-y\\right)","\\frac{2e^{x^{2}}}{e^{x^{2}}"],
 ["\\frac{dR}{dt}=R\\left(R-1\\right)\\left(R-3\\right),R\\left(0\\right)=2","\\left(4e^{6t} + 1\\right)^{3}"],
 ["\\frac{dV}{dt}=V\\left(1-V\\right)\\left(V-2\\right)","\\pm\\sqrt"],
 ["y'=y\\left(y-1\\right)\\left(y-2\\right)\\left(y-3\\right)\\left(y-5\\right),y\\left(0\\right)=1.5","numerical"],
@@ -58022,8 +58164,11 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["A_{25}\\left(x\\right)=\\int\\frac{\\ln x}{\\left(x^{2}+x+3\\right)\\sqrt{2x^{2}+1}}dx","\\operatorname{Li}_{2}"],
 ["A_{26}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{3}+2\\right)}{\\sqrt{x^{2}+1}}dx","\\sum_{"],
   ["A_{27}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{4}+x+1\\right)}{\\sqrt{x^{2}+1}}dx","\\sum_{"],
-  ["y'=\\frac{2y}{x}+x^{3}e^{-\\frac{y}{x^{2}}}","\\frac{y}{x^{2}}"],
+  ["y'=\\frac{2y}{x}+x^{3}e^{-\\frac{y}{x^{2}}}","\\ln\\left("],
   ["y'=\\frac{y\\left(1+xy\\right)}{x\\left(1-xy\\right)}","\\ln\\left|yx\\right|"],
+  ["y'=x^{2}+y^{2}","J_{-\\frac{3}{4}}"],
+  ["y''=\\frac{y'^{2}}{y}+\\frac{y'}{x}","e^{"],
+  ["yy''-y'^{2}=y^{2}","\\frac{x^{2}}{2}"],
   ["A_{28}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{7}+x+1\\right)}{\\sqrt{x^{2}+1}}dx","\\sum_{"],
 ["y'=e^{-2x}x^{\\frac{2}{3}}","{}_{1}F_{1}"],
 ["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
