@@ -158,7 +158,7 @@ function showGhost(g){
 function drop(id,g,rot){
   if(g.w==='none'){sfx.no();return false}
   if(g.w==='me'&&!usable(id,S.level)){say(id==='globe'?t().noglobe:S.level<5&&(ITEMS[id].wear||ITEMS[id].liquid)?t().early:t().nowear(nameOf(id)));sfx.no();return false}
-  remember();(g.out||[]).forEach(toBed);
+  tally('rule',1);remember();(g.out||[]).forEach(toBed);
   if(g.w==='bed'){S.at[id]={w:'bed',rot};S.order.includes(id)||S.order.push(id);sfx.bed()}
   else if(g.w==='me'){S.at[id]={w:'me',rot:0};sfx.wear(id);meEl.classList.remove('hop');void meEl.offsetWidth;meEl.classList.add('hop')}
   else{S.at[id]={w:g.w,r:g.r,c:g.c,rot:g.rot};sfx.drop(id);const e=els[id],c=ITEMS[id].soft?'plop':'clunk';e.classList.remove('plop','clunk');void e.offsetWidth;e.classList.add(c)}
@@ -265,7 +265,7 @@ function hint(){
     for(const w of rest){const m=[...free][0];sol[m]=w;free.delete(m)}for(const i of free)sol[i]={w:'bed',rot:0}}
   const diff=Object.keys(S.at).filter(id=>sol[id]&&!same(id,S.at[id],sol[id])),rank=id=>sol[id].w==='me'?0:id==='pouch'?1:sol[id].w==='pouch'?2:ITEMS[id].opt?9:5-area(id)/9;
   diff.sort((a,b)=>rank(a)-rank(b));const id=diff[0];if(!id){say(t().noidea);return}
-  S.hints++;save();const g=sol[id];hintFor=id;els[id].classList.add('hinted');sfx.pick();
+  S.hints++;tally('hint',S.level);save();const g=sol[id];hintFor=id;els[id].classList.add('hinted');sfx.pick();
   if(g.w==='me'){meEl.classList.add('want');say((ITEMS[id].wear?t().wear:t().use)(nameOf(id)),1);return}
   if(g.w==='bed'){say(t().out(nameOf(id)),1);return}
   const b=turn(id,g.rot),o=g.w==='pouch'?els.pouch._:{x:geo.bag.x,y:geo.bag.y,s:1},tip=$('#tip');say(t().place(nameOf(id)),1);
@@ -319,7 +319,7 @@ function catSpot(){ // straight onto the softest thing you own
   best.sort((a,b)=>b[0]-a[0]);return{r:best[0][1],c:best[0][2]};
 }
 async function zip(){
-  if(busy||S.end)return;busy=true;clearHint();const j=judge(S),bad=[];for(let i=S.level;i>=1;i--)if(j[i]?.length)bad.push(i);
+  if(busy||S.end)return;busy=true;clearHint();tally('rule',1);const j=judge(S),bad=[];for(let i=S.level;i>=1;i--)if(j[i]?.length)bad.push(i);
   if(bad.length){S.fails++;save();bagEl.classList.add('burst');sfx.no();const i=bad[0];focusRule=i;drawRules(j);say(t().fail[i]);
     const c=$(`#cards [data-rule="${i}"]`);shake(c);c.scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'});$('#meSvg').classList.add('sad');
     for(const id of j[i])if(els[id])shake(els[id]);
@@ -336,15 +336,46 @@ async function zip(){
   bagEl.classList.remove('shut','stamped');stage.classList.remove('closing');shown.done=false;
   for(const id of IDS)if(ITEMS[id].from===S.level){const e=els[id]||make(id);e.style.transition='none';render();e.style.setProperty('--dl',Math.random()*.25+'s');e.classList.add('arrive')}
   if(S.level===7){const p=catSpot();S.cat=p;for(const id in S.at)if(S.at[id].w==='bag'&&cellsOf(id,S.at[id]).some(([r,c])=>r>=p.r&&r<p.r+2&&c>=p.c&&c<p.c+2))toBed(id);setTimeout(sfx.meow,350)}
-  save();render();sfx.ding();if(scrollY>0)scrollTo({top:0,behavior:calm?'auto':'smooth'});$('#cards').scrollTop=0;clearTimeout(msgT);plate.className='';plate.textContent=t().how;
+  tally('rule',S.level);save();render();sfx.ding();if(scrollY>0)scrollTo({top:0,behavior:calm?'auto':'smooth'});$('#cards').scrollTop=0;clearTimeout(msgT);plate.className='';plate.textContent=t().how;
   await wait(30);for(const id in els)els[id].style.transition='';busy=false;askMe();
 }
 const clock=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+/* ---------- the result, as a picture to share ---------- */
+let shot=null;
+async function picture(won){
+  const T=t().pic,n=1080,worn=Object.keys(S.at).filter(i=>S.at[i].w==='me'),k=still;
+  const show=worn.map(i=>`.g.${i}`).join(','),css=`.t1,.t2{visibility:hidden}.g,.lids,.m0,.m1,.m2,.open{display:none}${show?show+'{display:inline}':''}.${won?'m2':'m1'}{display:inline}`;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}" viewBox="0 0 ${n} ${n}"><style>${css}</style><defs>${$('#grain').outerHTML}</defs><rect width="${n}" height="${n}" fill="#f8c74f"/>${k(draw([pencil('#ffffff30',30,30,520,220,8,34,.1),pencil('#ffffff28',560,240,490,300,9,34,.1),pencil('#8a4a0014',40,640,560,260,8,34,.1)],74))}
+<g transform="translate(46 40) scale(1.3)">${k(draw(TITLEPLAN,62))}</g>
+<g transform="translate(738 196) scale(1.46)">${k(draw(MEPLAN,50))}</g>
+${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 42,750! z',9)],120))}<rect x="64" y="318" width="634" height="414" fill="#eaf6ef"/><g transform="translate(64 318) scale(${634/224} ${414/154}) translate(-388 -254)">${xray()}</g>
+<rect y="968" width="${n}" height="112" fill="${INK}"/>${k(draw([L('0,966 300,970 600,964 1080,968',9)],121))}</svg>`;
+  const img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  await new Promise((r,x)=>{img.onload=r;img.onerror=x;img.src=url});
+  const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,n,n);URL.revokeObjectURL(url);
+  await Promise.all(['700 60px "Barlow Condensed"','500 30px "Shantell Sans"','700 30px "Shantell Sans"'].map(f=>document.fonts.load(f,'aşğİ')));
+  const pen='"Shantell Sans","Comic Sans MS",cursive',sign='"Barlow Condensed","Arial Narrow",sans-serif';
+  const put=(s,x,y,size,font,color,max,w=700,al='left')=>{let z=size;do{g.font=`${w} ${z}px ${font}`;z-=2}while(g.measureText(s).width>max&&z>14);g.fillStyle=color;g.textAlign=al;g.fillText(s,x,y)};
+  put(T.saw,58,272,38,pen,INK,560);put(T.got(S.level,won),54,850,104,sign,INK,650);
+  put(T.line(clock(S.ms),S.fails,worn.length).slice(0,2).join(' · '),58,900,29,pen,'#1d4fa3',660);put(T.line(clock(S.ms),S.fails,worn.length)[2],58,941,29,pen,'#1d4fa3',660);
+  g.save();g.translate(470,684);g.rotate(-.1);g.font=`700 80px ${sign}`;const m=g.measureText(T.stamp(won)).width;g.globalAlpha=.9;g.strokeStyle=g.fillStyle='#c93420';g.lineWidth=9;g.strokeRect(-m/2-26,-50,m+52,97);g.textAlign='center';g.fillText(T.stamp(won),0,27);g.restore();
+  put(T.dare,54,1040,42,pen,'#f9bd3a',430);put('playonebag.pages.dev'+(lang==='tr'?'/tr':''),n-54,1040,42,pen,'#fff',520,700,'right');
+  return new Promise(r=>c.toBlob(r,'image/png'));
+}
+async function drawPicture(won){
+  const T=t().pic,b=$('#save'),i=$('#picI'),w=$('#picW'),mine=shot={};b.disabled=true;i.hidden=true;w.hidden=false;w.textContent=T.busy;b.querySelector('span').textContent=T.save;i.alt=T.alt+': '+[T.got(S.level,won),...T.line(clock(S.ms),S.fails,Object.keys(S.at).filter(q=>S.at[q].w==='me').length)].join(', ');
+  try{const blob=await picture(won);if(shot!==mine)return;if(!blob)throw 0;mine.file=new File([blob],'one-bag.png',{type:'image/png'});i.src=mine.url=URL.createObjectURL(blob);i.hidden=false;w.hidden=true;b.disabled=false}catch{if(shot===mine){$('#pic').hidden=true;b.hidden=true}}
+}
+$('#save').onclick=async()=>{const f=shot?.file;if(!f)return;const text=$('#share').textContent;
+  try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],text});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=shot.url;a.download='one-bag.png';a.click();$('#save>span').textContent=t().pic.saved};
+/* ---------- which rule people reach: one plain number per rule, nothing about who ---------- */
+function tally(e,n=0){if(!/(^|\.)playonebag\.pages\.dev$/.test(location.hostname)||navigator.webdriver||/(^|; )notrack=1(;|$)/.test(document.cookie))return;S.told=S.told||{};const k=e+n;if(S.told[k])return;S.told[k]=1;save();try{fetch('/hit',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({e,n})}).catch(()=>{})}catch{}}
 function finish(won){
   const T=t(),w=Object.keys(S.at).filter(i=>S.at[i].w==='me').length;$('#end').hidden=false;$('#end').className=won?'won':'lost';
   const word=won?T.win:T.lose;$('#flap').innerHTML=[...word].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join('');$('#flap').setAttribute('aria-label',word);
   $('#endT').textContent=won?T.winT:T.loseT(S.level);$('#endP').textContent=won?T.winP:S.cat?T.loseP:T.losePn;
-  $('#stats').innerHTML=[[T.time,clock(S.ms)],[T.fails,S.fails],[T.hints,S.hints],[T.worn,w]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('#pic').hidden=false;$('#save').hidden=/claude/.test(location.hostname);drawPicture(won);tally(won?'won':'left',S.level);
   for(const k of['copy','retry','back'])$('#'+k+'>span').textContent=T[k];$('#back').hidden=won;$('#share').textContent=T.share(S.level,clock(S.ms),won)+(/\.pages\.dev$/.test(location.hostname)?' playonebag.pages.dev'+(lang==='tr'?'/tr':''):'');$('#maker').textContent=T.maker;$('#maker').href='https://adayasar.pages.dev/'+(lang==='tr'?'tr/':'');
   JAZZ.stop();if(won){P('ding',{at:.5,rate:1});P('no',{at:1.9,g:.7})}else P('plane');frames();
   $('#endT').focus();
