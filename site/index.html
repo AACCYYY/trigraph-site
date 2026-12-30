@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>One Bag: a packing game with too many rules</title>
-<meta name="description" content="Pack one suitcase. Every time you zip it, the airline adds another rule. A free browser game with ten passengers, nine security agents, one cat and a new bag every day."><meta name="author" content="Ada Yasar"><meta name="theme-color" content="#f8c74f">
+<meta name="description" content="Pack one suitcase. Every time you zip it, the airline adds another rule. A free browser game with ten passengers, 21 security agents, one cat and a new bag every day."><meta name="author" content="Ada Yasar"><meta name="theme-color" content="#f8c74f">
 <meta name="google-site-verification" content="3Oa9bcZvwiQKF8jNUfP1TijQqHcgpLE30ixS-CLddD0">
 <link rel="canonical" href="https://playonebag.pages.dev/"><link rel="alternate" hreflang="en" href="https://playonebag.pages.dev/"><link rel="alternate" hreflang="tr" href="https://playonebag.pages.dev/tr/">
-<meta property="og:title" content="One Bag: a packing game with too many rules"><meta property="og:description" content="Pack one suitcase. Every time you zip it, the airline adds another rule. A free browser game with ten passengers, nine security agents, one cat and a new bag every day."><meta property="og:type" content="website"><meta property="og:url" content="https://playonebag.pages.dev/"><meta property="og:image" content="https://playonebag.pages.dev/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="One Bag: a packing game with too many rules"><meta property="og:description" content="Pack one suitcase. Every time you zip it, the airline adds another rule. A free browser game with ten passengers, 21 security agents, one cat and a new bag every day."><meta property="og:type" content="website"><meta property="og:url" content="https://playonebag.pages.dev/"><meta property="og:image" content="https://playonebag.pages.dev/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 <style>
 :root{color-scheme:light;--wall:#f8c74f;--sky:#9fd6e2;--d:0;--ink:#2a1a2e;--teal:#23908f;--hot:#d23a24;--paper:#fffdf4;--ok:#2f7440;--pen:'Shantell Sans','Comic Sans MS',cursive;--sign:'Barlow Condensed','Arial Narrow',sans-serif}
@@ -782,7 +782,7 @@ pilot:{crop:'26 -8 172 172',plan:[shade,both(C.sky,'66,276! 156,274! 164,380 158
   neck3('#b97c4c'),raw('<g class="head">'),ears('#e0a878'),both('#e0a878',HEADD,7),both('#8d8a9c','52,94 48,60 70,38 112,32 158,38 178,62 172,94 164,72 140,60 90,62 62,74 z',7),L('150,36 164,20',6,'#8d8a9c'),blush,eyes3('#e0a878'),L('78,113 90,117 101,112',3.500,'#b97c4c'),L('126,112 138,116 149,110',3.500,'#b97c4c'),nose3(),brow3('74,72 90,64 104,72','122,70 138,62 154,68','#6d6a80',8),mood3(113,148),both('#8d8a9c','113,130 92,126 74,136 78,144 100,142 113,138 128,141 150,140 152,132 134,125 z',5),
   G('pcap',both(C.white,'52,56! 34,30 72,-6 112,-16 154,-8 190,28 174,54! 112,44 z',7),both(C.dblue,'52,54! 112,42 174,52! 176,72! 112,60 50,74! z',6),both(INK,'46,76 112,62 180,74 166,88 112,78 60,90 z',4),both(C.yel,'92,28 112,16 134,28 112,42 z',5),L('54,68 112,56 174,66',5,C.yel)),raw('</g>')]},
 };
-/* Airport security. Nine agents, one per new rule, each a victim of that rule. Drawn in a 240 x 300 box; the scanner hides everything below. */
+/* Airport security. The first nine each fall victim to one rule of the first trip. The rest work the other flights. Drawn in a 240 x 300 box; the scanner hides everything below. */
 const SK=[['#f0c49a','#cf9663'],['#8a5637','#653a22'],['#e0a878','#b97c4c'],['#c98a5b','#9c6239'],['#f3cfae','#d79f77'],['#6d4229','#4a2a18']];
 const shirt=(o={})=>[both(o.c||C.blue,o.d||'30,320! 34,240 60,206 96,190 144,190 180,206 206,240 212,320! z',7),S(o.s||C.dblue,150,214,46,90,8,6),both(C.white,'96,190! 120,214! 144,190! 156,204! 128,236! 120,216! 112,236! 84,204! z',5),both(INK,'113,216! 127,216! 124,236! 132,296! 120,310! 108,296! 116,236! z',4),
   both(C.yel,'168,232! 176,246! 192,248! 180,259! 184,275! 168,266! 153,275! 157,259! 145,248! 161,246! z',4),both(C.white,'54,246! 94,244! 94,260! 55,262! z',4),L('60,253 88,252',3),L('40,232 62,216',6,C.yel),L('200,232 178,216',6,C.yel)];
@@ -803,9 +803,29 @@ const AGENTS=[,,
 [shirt({c:C.white,s:'#c9d3e8'}),neck(3),both('#4a2c50','58,100 34,92 46,74 26,54 54,48 52,20 80,28 96,2 118,22 146,0 158,26 188,18 186,48 214,56 194,76 206,94 182,102 z',6),face(3),both(C.yel,'68,82 84,74 156,74 172,82 172,110 156,118 134,114 120,104 106,114 84,118 68,110 z',6),both('#d8f2f7',oval(96,96,18,15),4),both('#d8f2f7',oval(144,96,18,15),4),peep(96,96,8,4.500),peep(144,96,8,4.500),L('120,116 114,126 126,128',5),both('#7a2036','98,138 120,142 144,136 136,152 118,156 104,150 z',5),
   both(C.white,'196,150! 214,150! 213,184! 236,226 226,240 184,240 174,226 197,184! z',5),F(C.green,'188,206 222,204 234,226 224,237 186,237 176,226 z',[0,0]),L('192,150 218,150',6),F(C.white,oval(198,220,5),[0,0]),F(C.white,oval(212,214,4),[0,0]),both(C.green,oval(206,136,6),3.500),both(C.green,oval(214,120,4),3)],
 [shirt(),neck(0),both('#b9b3d8','66,72 120,56 174,72 188,104 206,126 196,152 160,160 120,166 80,160 44,152 34,126 52,104 z',7),L('60,120 46,132 58,146',5),L('180,120 194,132 182,146',5),S('#7f5cba66',54,120,30,26,6,4),S('#7f5cba66',156,120,30,26,6,4),peep(98,90,16,5),peep(142,90,16,5),L('78,66 96,60 108,68',6),L('162,66 144,60 132,68',6),L('120,104 116,116 126,116',5),both('#8f6fb0',oval(120,136,11,9),5),L('116,136 125,136',4),cap(),L('24,96 12,88',5),L('20,116 6,116',5),L('216,96 228,88',5),L('220,116 234,116',5)],
+[shirt({d:'10,320! 16,250 44,210 84,192 156,192 196,210 224,250 230,320! z'}), // 11: twins who share a uniform
+  raw('<g transform="translate(-34 26) scale(.8)">'),neck(2),face(2),peep(98,94,13,5,4,0),peep(142,94,13,5,4,0),L('84,74 98,70 110,76',6),L('130,76 142,70 156,74',6),L('120,98 112,118 124,122',5),L('98,136 118,144 142,134',6),cap(),raw('</g>'),
+  raw('<g transform="translate(82 26) scale(.8)">'),neck(2),face(2),peep(98,94,13,5,-4,0),peep(142,94,13,5,-4,0),L('84,74 98,70 110,76',6),L('130,76 142,70 156,74',6),L('120,98 112,118 124,122',5),L('100,142 118,136 142,144',6),both(INK,oval(150,122,3),0),cap(),raw('</g>')],
+[raw('<g transform="translate(0 30)">'),both(C.dorg,'50,320! 60,220 90,180 150,180 180,220 190,320! z',7),both(C.dblue,'74,178! 166,178! 172,206! 120,222 68,206! z',6),both(C.yel,oval(120,222,14),5), // 12: the only one here with a real nose for this
+  both('#7d4522','66,66 40,74 26,110 30,150 50,160 66,136 78,90 z',7),both('#7d4522','174,66 200,74 214,110 210,150 190,160 174,136 162,90 z',7),both('#c98242','70,76 96,56 144,56 170,76 174,120 158,154 120,168 82,154 66,120 z',7),F(C.cream,'108,60 132,60 136,110 152,136 134,160 106,160 88,136 104,110 z',[0,0]),
+  peep(96,98,12,6),peep(144,98,12,6),L('84,78 96,74 106,80',6),L('134,80 144,74 156,78',6),both(INK,'104,116 120,110 136,116 130,130 120,134 110,130 z',4),L('120,134 120,144',5),L('98,144 110,152 120,144 130,152 142,144',5.5),both(C.pink,'114,150! 130,149! 130,168 122,174 114,168 z',4.5),bits([[88,132],[94,138],[152,132],[146,138]],INK,2.5),cap(4,0,.9),raw('</g>')],
+[shirt(),neck(4),face(4),both(C.white,'66,112 88,122 120,118 152,122 174,112 176,170 158,214 134,250 118,262 104,246 80,212 64,168 z',7),S('#c9d3e8',118,140,46,90,8,7),L('92,170 100,210 112,232',4,'#b9b5c6'),both(C.white,'92,132 120,122 150,132 144,146 120,138 98,146 z',5),L('110,152 120,155 132,151',5), // 13: here since the airport was a field
+  L('84,98 98,104 112,98',6),L('128,98 142,104 156,98',6),both(C.white,'76,84 96,76 114,84 112,92 94,88 80,94 z',4.5),both(C.white,'164,84 144,76 126,84 128,92 146,88 160,94 z',4.5),both('#e8a583',oval(120,116,13,12),5),both(C.grey,'48,92 60,86 66,100 60,124 48,126 42,110 z',5),both(C.red,oval(54,108,4),3),cap()],
+[shirt(),neck(3),face(3,'74,74 120,62 166,74 170,112 154,148 120,162 86,148 70,112 z'),L('120,112 114,126 126,128',5),L('98,142 108,150 120,146 132,150 142,142',5.5),raw('<g transform="translate(-30 22) scale(1.25 1.1)">'),cap(),raw('</g>'),both(C.green,'56,276! 92,274! 92,294! 57,296! z',5),L('64,285 84,284',4,C.white),both(SK[3][0],oval(206,250,17,19),6),L('198,234 196,214',9,SK[3][0]),L('190,232 189,212 200,212 204,232',5)], // 14: first day, one size of hat
+[shirt(),neck(0),face(0),both(C.pink,'104,24! 92,-24! 108,-8! 114,-46! 126,-12! 138,-50! 142,-8! 160,-26! 146,24! z',6),peep(98,96),peep(142,96),F(INK,'82,84! 114,90! 112,98! 82,96! z',[0,0]),F(INK,'158,84! 126,90! 128,98! 158,96! z',[0,0]),L('78,74 96,72 110,80',7),L('162,74 144,72 130,80',7),L('120,100 112,118 124,122',5.5),L(oval(120,126,7),4,C.dgrey),both(C.dpur,'98,140 120,136 142,140 136,152 120,154 104,152 z',5),L('98,145 142,144',4),bits([[170,120],[168,130],[72,122]],C.yel,4),L('64,100 58,106 64,112',4,C.dgrey),cap()], // 15: off duty at six, on stage at eight
+[shirt(),both(C.dpur,'58,92 66,56 92,36 120,30 150,36 176,58 184,96 180,140 196,190 176,222 120,236 64,222 44,190 60,140 z',8),S('#3b2468',152,60,32,150,11,6),face(2,'80,76 120,64 160,76 164,112 150,146 120,160 90,146 76,112 z').slice(2),L('90,166 120,182 152,164',5,'#8a6fb5'),L('78,190 120,206 164,188',5,'#8a6fb5'),peep(100,102,12,5),peep(140,102,12,5),L('86,86 100,80 112,86',6),L('128,86 140,80 154,86',6),L('86,96 80,90',5),L('154,96 160,90',5),L('120,106 114,122 125,125',5),both('#b83a4c','100,134 120,140 142,132 134,146 118,150 106,144 z',4.5),S('#f0553c66',84,118,18,10,4,3),S('#f0553c66',140,118,18,10,4,3),cap(-6,0,.9)], // 16: has heard every excuse, politely
+[shirt({d:'-34,320! -30,238 -4,186 46,168 96,178 144,178 194,168 244,186 270,238 274,320! z'}),L('20,200 34,250 26,300',6),L('220,200 206,250 214,300',6),both(SK[1][0],'92,150! 148,150! 160,190 120,206 80,190 z',6),raw('<g transform="translate(36 48) scale(.7)">'),face(1,'72,72 120,60 168,72 176,124 160,160 120,172 80,160 64,124 z'),peep(98,96,12,5),peep(142,96,12,5),L('78,82 110,82',9),L('130,82 162,82',9),L('120,100 112,118 128,120',6),L('100,144 120,140 142,144',7),cap(),raw('</g>')], // 17: does the heavy ones
+[both(C.grey,'36,320! 40,230! 70,200! 170,200! 200,230! 204,320! z',7),S('#8d90a3',150,220,40,80,8,6),both(C.dgrey,'104,160! 136,160! 136,204! 104,204! z',5),L('104,174 136,174',4),L('104,188 136,188',4),both(C.grey,'60,66! 180,64! 184,158! 58,160! z',8),S('#8d90a3',152,74,24,78,8,5),both('#120a15','74,80! 166,78! 168,120! 73,122! z',5), // 18: installed on Tuesday, already tired
+  raw('<g class="look">'),both(C.red,oval(98,100,11),4),both(C.red,oval(142,100,11),4),raw('</g>'),F('#ffd9c9',oval(94,96,3),[0,0]),F('#ffd9c9',oval(138,96,3),[0,0]),...[0,1,2,3,4].map(i=>L(`${84+i*18},136 ${84+i*18},150`,5)),L('78,136 164,135',4),L('78,150 164,149',4),both(C.yel,oval(52,112,9,14),5),both(C.yel,oval(190,110,9,14),5),L('164,64 178,30',5),both(C.green,oval(180,26,8),4),cap(8),bits([[66,220],[174,220]],C.dgrey,4),both(C.green,'60,246! 104,245! 104,264! 60,265! z',4),L('66,256 74,256 78,249 84,262 90,256 98,256',3)],
+[shirt(),neck(5),both(INK,'60,100 44,70 60,44 86,50 80,20 112,28 128,6 146,28 172,22 168,50 196,52 190,84 180,104 z',7),L('76,56 66,40',4,'#7b6a80'),L('160,50 176,38',4,'#7b6a80'),face(5),peep(98,98,15,4,0,1),peep(142,98,15,4,0,1),L('84,116 98,120 111,115',4,SK[5][1]),L('129,115 142,120 156,116',4,SK[5][1]),F(SK[5][0],'80,80! 116,80! 114,95! 82,96! z',[0,0]),F(SK[5][0],'124,80! 160,80! 158,96! 126,95! z',[0,0]),L('83,96 98,93 113,95',5.5),L('127,95 142,93 157,96',5.5),L('120,104 114,120 126,122',5),L('106,142 120,138 134,142',6),cap(-2,8,.9),both(C.white,'150,176! 214,172! 210,248! 158,252! z',7),L('212,190 234,196 232,226 210,230',8),both('#5b3a24','156,178! 208,175! 208,186! 157,189! z',3),both(C.red,'182,214 172,204 176,196 183,202 191,195 195,204 z',3),L('170,162 164,148 172,138',5,C.dgrey),L('190,160 184,146 192,134',5,C.dgrey),both(SK[5][0],oval(160,216,13,18),5)], // 19: on since four this morning
+[shirt(),neck(2),both('#d8d6df','62,96 54,70 78,54 162,54 186,70 178,96 z',6),face(2),peep(96,96,10,4),L('80,80 96,76 108,82',6),both(SK[2][0],oval(206,226,17,19),6),L('196,214 172,140',13,'#b8772c'),L('196,214 172,140',5,'#7d4a12'),both('#d8f2f7',oval(148,100,38),9),both(C.white,oval(148,100,30,31),5),raw('<g class="look">'),F(INK,oval(150,102,14,15),[0,0]),raw('</g>'),F(C.white,oval(144,94,5),[0,0]),L('128,58 150,50 174,60',8),L('112,102 104,118 114,123',5),L('92,142 112,146 128,140',6),cap()], // 20: reads the small print
+[shirt(),both(C.yel,'60,60 92,36 150,36 180,62 206,90 226,84 216,116 232,140 212,152 220,186 194,196 190,226 162,214 160,150 80,150 78,214 50,226 46,196 24,186 32,150 40,96 z',8),S(C.dyel,176,80,30,110,9,7),S(C.dyel,40,110,28,90,8,5),neck(4),face(4).slice(2),peep(98,98,12,5),peep(142,98,12,5),F(SK[4][0],'82,84! 114,84! 113,94! 83,94! z',[0,0]),F(SK[4][0],'126,84! 158,84! 157,94! 127,94! z',[0,0]),L('84,95 98,92 112,95',5.5),L('128,95 142,92 156,95',5.5),L('82,78 98,70 112,76',6,'#a5731c'),L('128,76 142,70 158,78',6,'#a5731c'),L('120,100 112,118 124,121',5),L('102,136 116,142 136,138 146,128',6),both(C.yel,'78,66 112,56 162,62 150,78 120,72 92,86 z',5),cap(-10,0,.95),L('206,60 212,48',4,C.white),L('216,68 228,62',4,C.white)], // 21: waiting for that fan
+[shirt(),neck(1),both('#3b2014','56,140 34,116 40,86 24,60 48,40 52,8 84,4 100,-24 130,-16 156,-26 172,2 198,10 196,42 218,62 202,90 208,120 184,142 z',8),bits([[56,60],[80,28],[186,60],[160,20],[52,104],[190,104]],'#6b3a1c',9),face(1).slice(2),peep(98,98,13,5.5),peep(142,98,13,5.5),L('82,80 98,74 110,80',6),L('130,80 142,74 158,80',6),L('82,92 76,86',5),L('158,92 164,86',5),L('120,100 113,118 125,121',5),both(C.red,'98,136 120,142 142,134 134,150 118,154 104,148 z',5),both(C.yel,oval(60,142,11,14),5),F(SK[1][0],oval(60,142,4,6),[0,0]),both(C.yel,oval(180,142,11,14),5),F(SK[1][0],oval(180,142,4,6),[0,0]),raw('<g transform="translate(24 -62) scale(.8)">'),cap(),raw('</g>')], // 22: the hat was issued before the hair
 ];
-const AGENTVOICE=[,,[120,5],[165,4],[92,5],[260,5],[135,5],[150,6],[215,5],[185,6],[175,2]]; // pitch in hertz, syllables
+const AGENTVOICE=[,,[120,5],[165,4],[92,5],[260,5],[135,5],[150,6],[215,5],[185,6],[175,2],[142,6],[0,2],[98,4],[230,5],[205,5],[196,5],[78,3],[110,6],[170,3],[128,6],[155,5],[188,6]]; // pitch in hertz, syllables
 
+// Who works which flight: rules 2 to 6, picked to suit what they have to say.
+const CREW={nana:[12,11,13,17,14],kid:[4,18,20,8,15],snow:[22,21,6,3,14],chef:[12,9,5,2,16],vamp:[16,19,20,15,10],astro:[13,18,17,22,4],magic:[11,3,9,5,21],cats:[8,14,13,12,7],pilot:[22,19,15,2,11]};
 /* The checkpoint: belt level at y 470, scanner from x 330 to 670. */
 const HALLPLAN=[...Array.from({length:12},(_,i)=>L(`${-900+i*250},-900 ${-896+i*250},440`,3,'#23908f33')),...[-520,-270,-20,230].map(y=>L(`-1000,${y} 500,${y+3} 2000,${y}`,3,'#23908f33')),
   both(C.white,'-60,40! 190,34! 192,150! -58,154! z',6),L('-30,70 40,66 150,70',5,C.dgrey),L('-30,94 90,92',5,C.dgrey),L('-30,120 60,118 130,122',5,C.dgrey),both(C.red,'812,40! 1030,44! 1030,140! 812,138! z',6),L('842,90 960,90',9,C.white),L('930,64! 966,90! 932,116!',9,C.white),
@@ -882,20 +902,122 @@ function babble(f0,n,seed){const r=dice(seed),dur=.13,a=buf(n*dur+.12);for(let k
 RECIPES.belt=s=>{const a=buf(1.9),n=hiss(s);for(let i=0;i<a.length;i++){const t=i/SR;a[i]=(n()*.6+Math.sin(TAU*58*t)*.8+Math.sin(TAU*116.500*t)*.4)*Math.min(1,t*6,(1.9-t)*5)}const m=biquad(a,'low',420,.8),c=puff(.05,.008,s,'band',1500,1);for(let t=.1;t<1.7;t+=.155)add(m,c,t,.55);return m};
 RECIPES.scan=s=>mix(.75,[strike(1318.500,[1,2],.12,.3,s),0,.8],[strike(1318.500,[1,2],.12,.3,s),.16,.8],[puff(.6,.3,s,'band',t=>300+900*t,3),.1,.5]);
 AGENTVOICE.forEach(([f,n],i)=>RECIPES['agent'+i]=s=>babble(f,n,s*5+i));
+const woof=(f,s)=>{const a=buf(.17),n=hiss(s);let p=0;for(let i=0;i<a.length;i++){const t=i/SR;p=(p+f*(1.5-3.2*t)/SR)%1;a[i]=((p<.5?1:-.6)*.6+n()*.5)*Math.min(1,t*90)*Math.exp(-t/.05)}return mix(.17,[biquad(a,'band',700,1.6),0,1],[biquad(a,'band',1500,2.5),0,.6])};
+RECIPES.agent12=s=>mix(.62,[woof(210,s),0,1],[woof(225,s+1),.24,.95]); // the dog
+RECIPES.agent18=s=>{const a=babble(120,6,s);for(let i=0;i<a.length;i++)a[i]*=Math.sign(Math.sin(TAU*62*i/SR))*.5+.5;return a}; // the machine
 const PEAK={belt:.26,scan:.26,ding:.42,purr:.3,plane:.4,pick:.3,turn:.28,no:.42,meow:.4,mrrp:.35,zip:.5,zipq:.5,foam:.4,brush:.3,squirt:.4};
 const render=(n,seed=1)=>level(RECIPES[n](seed*11),PEAK[n]||(n.startsWith('agent')?.4:.62));
 const VOICE={tees:'soft',jeans:'soft',jacket:'soft',sun:'tooth'};
 for(const[k,v]of Object.entries({globe:'pickles mirror frame helmet cubes',shoes:'boots mboots rocks rock coal',umbrella:'broom wand flag candle whisk saw thermos pan keys fork',laptop:'robot fan jet laser headset',shampoo:'oil sauce juice coffee pops ball',pouch:'hanky carton fakeid cards plane',book:'manual half1 half2 borek crayons cheese dino garlic plant carrots fish tophat pcap'}))for(const i of v.split(' '))VOICE[i]=k;
 const voiceOf=id=>VOICE[id]||(RECIPES[id]?id:ITEMS[id]?.soft?'soft':'book');
 
-/* Hold music. Eight bars in F, plucked strings, and one more instrument every rule or two. */
-const SONG={ // chord tones (guitar), bass root + fifth, and the tune in eighth notes (0 = rest)
-  chords:[[57,60,64,67],[54,60,63,69],[53,58,62,65],[52,58,62,67],[55,60,64,67],[54,60,63,66],[53,58,62,65],[57,60,62,65]],
-  bass:[[41,48],[38,45],[43,38],[36,43],[45,40],[38,45],[43,36],[41,36]],
-  tune:[[69,0,72,0,76,0,0,72],[75,0,74,72,0,69,66,0],[67,0,70,0,74,0,0,70],[72,0,0,70,0,67,64,0],[69,0,67,0,64,0,0,67],[66,0,69,0,72,0,75,0],[74,0,70,0,76,0,74,70],[69,0,0,0,0,72,0,0]],
-  comp:[1,0,0,1,0,0,1,0]};
+/* Hold music, one song per passenger. All written for this game.
+   Time runs in eighths. chords: one voicing per bar. bass: notes for each hit in bassOn. tune: one row per bar, 0 = keep holding.
+   comp/bassOn/beat: which eighths are played. Every row of a song has the same length, which is its metre. */
+const x_=s=>[...s].map(c=>c==='.'?0:c==='x'?1:.55);
+const SONGS={
+  // a bossa for somewhere warm
+  you:{bpm:92,up:3.5,swing:.1,late:4,late2:6,comp:'guitar',bassI:'bass',lead:'vibes',harm:'guitar2',cOn:'x..o..o.',bOn:'x..ox...',
+    chords:[[57,60,64,67],[54,60,63,69],[53,58,62,65],[52,58,62,67],[55,60,64,67],[54,60,63,66],[53,58,62,65],[57,60,62,65]],
+    bass:[[41,48,48],[38,45,45],[43,38,38],[36,43,43],[45,40,40],[38,45,45],[43,36,36],[41,36,36]],
+    tune:[[69,0,72,0,76,0,0,72],[75,0,74,72,0,69,66,0],[67,0,70,0,74,0,0,70],[72,0,0,70,0,67,64,0],[69,0,67,0,64,0,0,67],[66,0,69,0,72,0,75,0],[74,0,70,0,76,0,74,70],[69,0,0,0,0,72,0,0]],
+    beat:[['shaker','xoxoxoxo',.15,2],['clave','x..x..x...x.x...',.13,7]]},
+  // nine beats, the way they dance at her nephew's wedding
+  nana:{bpm:122,up:2,swing:0,comp:'saz',bassI:'bass',lead:'clarinet',harm:'saz2',cOn:'x.o.x.oo.',bOn:'x...x.x..',
+    chords:[[62,66,69],[62,66,69],[60,63,67],[62,66,69],[62,67,70],[62,67,70],[60,63,67],[62,66,69]],
+    bass:[[38,45,38],[38,45,42],[36,43,39],[38,45,38],[43,38,43],[43,46,43],[36,39,43],[38,42,38]],
+    tune:[[69,0,74,0,75,74,72,74,0],[78,0,75,0,74,0,72,70,69],[72,0,74,0,75,0,74,72,70],[69,0,70,0,69,67,66,0,0],[67,0,70,0,74,0,72,70,0],[70,0,72,0,74,0,75,74,72],[75,0,74,72,70,0,72,70,67],[69,0,67,0,66,0,62,0,0]],
+    beat:[['dum','x...x....',.36,2],['tek','..x...x.o',.24,2],['shaker','oooooooox',.09,7]]},
+  // a toy piano and a recorder that is trying its best
+  kid:{bpm:128,up:3,swing:0,comp:'uke',bassI:'tuba',lead:'toy',harm:'recorder',cOn:'..x...x.',bOn:'x...x...',
+    chords:[[60,64,67],[60,64,69],[60,65,69],[59,62,67],[60,64,67],[60,64,69],[59,65,67],[60,64,67]],
+    bass:[[36,43],[45,40],[41,36],[43,38],[36,43],[45,40],[43,38],[36,43]],
+    tune:[[72,0,76,0,79,0,76,0],[81,0,79,76,72,0,0,0],[77,0,81,0,84,0,81,0],[83,81,79,0,74,0,0,0],[72,76,79,76,84,0,79,0],[81,0,84,0,76,0,0,0],[77,76,74,0,79,0,77,74],[72,0,0,79,72,0,0,0]],
+    beat:[['woodhi','x.x.x.x.',.2,2],['woodlo','..x...xx',.2,7]]},
+  // steel drums and sleigh bells: he couldn't choose
+  snow:{bpm:104,up:2.5,swing:.06,comp:'uke',bassI:'bass',lead:'steel',harm:'vibes',cOn:'x..x.xo.',bOn:'x..x..x.',
+    chords:[[62,67,71],[60,64,67],[62,66,69],[62,67,71],[59,64,67],[60,64,67],[60,66,69],[62,67,71]],
+    bass:[[43,38,43],[36,43,40],[38,45,42],[43,47,43],[40,47,43],[36,43,40],[38,45,42],[43,38,43]],
+    tune:[[74,0,71,74,0,71,67,0],[76,0,72,76,0,72,67,0],[78,0,74,78,0,76,74,0],[79,0,0,74,0,71,0,0],[76,0,79,76,0,74,71,0],[72,0,76,72,0,71,67,0],[69,0,74,69,0,72,71,69],[67,0,0,71,67,0,0,0]],
+    beat:[['sleigh','x.o.x.o.',.16,2],['shaker','.o.o.oxo',.12,6],['clave','x..x..x.',.09,8]]},
+  // a waltz for accordion
+  chef:{bpm:156,up:3,swing:0,comp:'guitar',bassI:'bass',lead:'accordion',harm:'accordion2',cOn:'..x.x.',bOn:'x.....',
+    chords:[[60,64,69],[60,64,69],[62,65,69],[60,64,69],[59,64,68],[62,64,68],[60,64,69],[60,64,69],[62,65,69],[62,65,69],[60,64,69],[60,64,69],[59,64,68],[62,64,68],[60,64,69],[60,64,69]],
+    bass:[[45],[40],[38],[45],[40],[47],[45],[40],[38],[41],[45],[40],[40],[47],[45],[45]],
+    tune:[[76,0,81,0,84,0],[83,0,81,0,76,0],[77,0,81,0,86,0],[84,0,81,0,76,0],[80,0,83,0,86,0],[88,86,84,83,80,0],[81,0,84,0,83,81],[76,0,0,0,0,0],[86,0,84,0,81,0],[77,0,81,0,84,0],[84,0,83,0,81,0],[76,0,72,0,76,0],[80,0,76,0,80,0],[83,0,86,0,83,80],[81,0,0,0,76,0],[69,0,0,0,0,0]],
+    beat:[['brush','x.o.o.',.16,2],['triangle','x.....',.12,7]]},
+  // a tango for organ, played alone, at night
+  vamp:{bpm:100,up:2,swing:0,comp:'harpsi',bassI:'bass',lead:'organ',harm:'theremin',cOn:'x.o.x.o.',bOn:'x..xx.x.',
+    chords:[[57,62,65],[58,62,67],[57,61,64,67],[57,62,65],[58,62,65],[58,62,67],[57,61,64,67],[57,62,65]],
+    bass:[[38,38,45,41],[43,43,38,46],[45,45,40,37],[38,38,45,41],[46,46,41,38],[43,43,38,46],[45,45,40,43],[38,38,45,38]],
+    tune:[[74,0,0,73,74,0,77,0],[79,0,77,0,74,0,70,0],[73,0,0,76,79,0,76,0],[77,0,74,0,69,0,0,0],[77,0,0,74,70,0,74,0],[74,0,70,0,67,0,70,0],[69,0,73,0,76,0,79,0],[74,0,0,0,62,0,0,0]],
+    beat:[['snare','x..xx.x.',.13,2],['woodlo','x...x...',.14,7]]},
+  // slow, wide and slightly weightless
+  astro:{bpm:80,up:2,swing:0,arp:1,comp:'synth',bassI:'synthbass',lead:'theremin',harm:'vibes',cOn:'xoxoxoxo',bOn:'x.....o.',
+    chords:[[64,67,71,78],[64,67,72,79],[62,67,71,79],[62,66,69,78],[64,67,71,78],[64,67,72,79],[62,67,71,79],[62,66,69,78]],
+    bass:[[40,40],[36,43],[43,38],[38,45],[40,40],[36,43],[43,38],[38,42]],
+    tune:[[71,0,0,0,74,0,0,0],[76,0,0,0,0,0,74,0],[71,0,0,0,67,0,0,0],[69,0,0,0,0,0,0,0],[71,0,0,0,76,0,0,0],[79,0,0,0,78,0,76,0],[74,0,0,0,71,0,0,0],[66,0,0,0,69,0,0,0]],
+    beat:[['blip','..x...x.',.1,2],['kick','x...x...',.4,5],['shaker','oooooooo',.08,8]]},
+  // on tiptoe, behind a curtain
+  magic:{bpm:104,up:2.5,swing:.3,comp:'pizz',bassI:'pizzbass',lead:'clarinet',harm:'vibes',cOn:'..x...x.',bOn:'x...x...',
+    chords:[[62,67,70],[62,67,70],[60,66,69],[60,66,69],[62,67,70],[63,67,72],[60,66,69],[62,67,70]],
+    bass:[[43,38],[43,46],[38,45],[42,38],[43,38],[36,43],[38,42],[43,43]],
+    tune:[[67,0,70,0,74,0,73,0],[74,0,70,0,67,0,0,0],[66,0,69,0,72,0,71,0],[72,0,69,0,66,0,0,0],[67,70,74,79,0,77,74,0],[75,0,72,0,67,0,0,0],[66,0,69,0,74,0,72,69],[67,0,0,62,67,0,0,0]],
+    beat:[['snap','..x...x.',.22,2],['brush','x.xox.xo',.1,6],['triangle','x...............',.12,8]]},
+  // cool jazz. The singer is several cats
+  cats:{bpm:98,up:2,swing:.32,comp:'epiano',bassI:'upright',lead:'cat',harm:'vibes',cOn:'...x..x.',bOn:'x.x.x.x.',
+    chords:[[58,63,67],[58,63,67],[56,60,65],[58,63,67],[56,60,63],[59,62,65],[58,63,67],[59,62,65]],
+    bass:[[36,39,43,46],[48,46,43,39],[41,44,48,44],[36,43,39,37],[44,48,51,48],[43,47,50,47],[36,39,43,42],[43,41,38,35]],
+    tune:[[72,0,0,75,0,0,72,0],[0,0,0,0,70,0,67,0],[68,0,0,72,0,0,68,0],[67,0,0,0,0,0,0,0],[75,0,0,72,0,0,68,0],[74,0,0,71,0,0,67,0],[72,0,70,0,67,0,63,0],[67,0,0,0,71,0,0,0]],
+    beat:[['ride','x.xox.xo',.12,2],['snap','..x...x.',.18,5]]},
+  // the airline's own march, finally played for somebody
+  pilot:{bpm:112,up:2.5,swing:0,comp:'accordion2',bassI:'tuba',lead:'trumpet',harm:'vibes',cOn:'..x...x.',bOn:'x...x...',
+    chords:[[62,65,70],[62,67,70],[63,67,70],[60,65,69],[62,65,70],[60,66,69],[60,63,69],[62,65,70]],
+    bass:[[46,41],[43,38],[39,46],[41,36],[46,41],[38,45],[41,36],[46,46]],
+    tune:[[70,0,70,70,74,0,77,0],[79,0,77,0,74,0,0,0],[75,0,75,75,79,0,82,0],[81,0,79,0,77,0,0,0],[82,0,77,0,74,0,77,0],[78,0,81,0,86,0,0,0],[84,0,82,0,79,0,81,0],[82,0,0,77,82,0,0,0]],
+    beat:[['snare','x.oxx.oo',.13,2],['kick','x...x...',.4,5],['triangle','x.......',.1,8]]},
+};
+/* Instruments. Each takes a note and how long it is held. */
+const hz=m=>440*2**((m-69)/12);
+function tone(m,secs,parts,{a=.02,r=.08,vib=0,rate=5.4,slide=0,drift=0}={}){ // steady sound: a stack of harmonics under one envelope
+  const o=buf(secs+r),f=hz(m);let p=0;for(let i=0;i<o.length;i++){const t=i/SR,k=f*(1+vib*Math.min(1,t*3)*Math.sin(TAU*rate*t)-slide*Math.exp(-t/.05));p+=TAU*k/SR;let v=0;for(const[h,g,d=0]of parts)if(k*h<SR/2.3)v+=g*(d?Math.exp(-t/d):1)*Math.sin(p*h+(drift?drift*t*h:0));o[i]=v*Math.min(1,t/a)*Math.min(1,(secs+r-t)/r)}return o}
+const reeds=(m,s)=>mix(s+.1,[tone(m,s,[[1,1],[2,.7],[3,.5],[4,.35],[5,.25],[6,.12],[8,.08]],{a:.035}),0,1],[tone(m+.13,s,[[1,.9],[2,.6],[3,.4],[5,.2]],{a:.05}),0,.8]);
+function singcat(m,s){const a=buf(Math.min(s,.75)+.1),f0=hz(m),n=hiss(m),L=a.length/SR;let p=0;for(let i=0;i<a.length;i++){const t=i/SR,k=f0*(1-.13*Math.exp(-t/.045)-.05*Math.max(0,(t-L+.16)/.16))*(1+.007*Math.sin(TAU*5.5*t));p=(p+k/SR)%1;a[i]=((p<.6?Math.sin(Math.PI*p/.6)**2:0)-.3+n()*.03)*Math.min(1,t*25,(L-t)*9)}
+  const o=t=>Math.sin(Math.PI*Math.min(1,t/L*1.05)),u=buf(L);add(u,biquad(a,'band',t=>520+560*o(t),4));add(u,biquad(a,'band',t=>2100-500*o(t),7),0,.7);add(u,a,0,.12);return u}
+const BAND={
+  guitar:m=>pluck(m,1.3,m,.42,.993),guitar2:m=>pluck(m-9,1,m,.7,.994),bass:m=>pluck(m,1.1,7,.16,.991),
+  saz:m=>pluck(m+12,.8,m,.95,.991),saz2:m=>pluck(m-12,.9,m,.95,.993),uke:m=>pluck(m+12,.45,m,.55,.985),harpsi:m=>mix(.8,[pluck(m,.8,m,.98,.992),0,1],[pluck(m+12,.6,m+1,.98,.99),0,.4]),pizz:m=>pluck(m,.35,m,.3,.972),pizzbass:m=>pluck(m,.6,m,.2,.98),upright:m=>pluck(m,.9,5,.2,.988),
+  vibes:m=>vibes(m,1.6),toy:m=>strike(hz(m),[1,2.76,5.4],.22,.7,2,.7),steel:m=>mix(.9,[strike(hz(m),[1,2,3.01,4.1],.28,.9,3,.55),0,1],[tone(m+.09,.5,[[1,.6,.16],[2,.8,.12]],{a:.004}),0,.6]),
+  epiano:m=>tone(m,.8,[[1,1,.5],[2,.25,.3],[7,.12,.05]],{a:.004}),synth:m=>biquad(tone(m,.3,[[1,1,.2],[2,.5,.15],[3,.35,.1],[4,.25,.08],[5,.2,.06]],{a:.004}),'low',t=>2600*Math.exp(-t/.12)+500),synthbass:m=>tone(m,.9,[[1,1,.7],[2,.4,.4],[3,.15,.2]],{a:.015}),tuba:m=>tone(m,.32,[[1,1],[2,.6],[3,.35],[4,.15]],{a:.03,r:.1}),
+  clarinet:(m,s)=>tone(m,s,[[1,1],[2,.06],[3,.55],[4,.05],[5,.3],[7,.14]],{a:.03,vib:.005,slide:.03}),recorder:(m,s)=>tone(m,s,[[1,1],[2,.12],[3,.1]],{a:.04,vib:.004,slide:.02}),accordion:reeds,accordion2:(m,s)=>reeds(m-12,Math.min(s,.24)),
+  organ:(m,s)=>tone(m,s,[[.5,.5],[1,1],[2,.7],[3,.35],[4,.4],[6,.15],[8,.18]],{a:.012,vib:.003,rate:6.2}),theremin:(m,s)=>tone(m,s,[[1,1],[2,.16],[3,.05]],{a:.13,r:.22,vib:.014,rate:5.8,slide:.05}),
+  trumpet:(m,s)=>biquad(tone(m,Math.min(s,.7),[[1,.7],[2,1],[3,.9],[4,.6],[5,.45],[6,.3],[7,.2],[8,.12]],{a:.025,vib:.004,slide:.02}),'low',t=>700+3200*Math.min(1,t*18)*Math.exp(-t*.9)),cat:singcat,
+};
+const HELD=['clarinet','recorder','accordion','accordion2','organ','theremin','trumpet','cat']; // these need to know the length
+const KIT={
+  shaker:()=>puff(.07,.017,4,'high',5200),clave:()=>strike(2350,BAR,.018,.1,2),woodhi:()=>strike(1180,BAR,.022,.12,3),woodlo:()=>strike(760,BAR,.03,.15,4),kick:()=>thud(130,48,.09,.3),snare:()=>mix(.2,[puff(.18,.045,3,'band',2400,.5),0,1],[thud(230,170,.03,.1),0,.5]),
+  brush:()=>puff(.16,.05,9,'band',3600,.5),ride:()=>mix(.5,[strike(3100,[1,1.34,1.79,2.3,2.71],.16,.5,6,.2),0,.5],[puff(.12,.02,7,'high',6000),0,.6]),snap:()=>mix(.16,[puff(.16,.018,5,'band',2100,1.6),0,1],[puff(.05,.006,6,'high',3000),0,.5]),triangle:()=>strike(4180,[1,1.51,2.03],.42,1.2,2,.4),
+  sleigh:()=>mix(.3,...[0,.012,.027,.041].map((t,i)=>[strike(3300+i*410,[1,1.72,2.6],.05,.25,i+2,.4),t,.6])),dum:()=>mix(.4,[thud(120,68,.13,.4),0,1],[puff(.05,.008,2,'low',1200),0,.4]),tek:()=>mix(.12,[strike(980,PLATE,.02,.1,3,.3),0,.7],[puff(.06,.01,4,'band',3400,1),0,.8]),blip:()=>tone(91,.05,[[1,1,.03]],{a:.002,r:.03}),
+};
+const LOUD={cat:.62,theremin:.4,clarinet:.4,organ:.36,accordion:.36,accordion2:.3,trumpet:.36,recorder:.4,bass:.8,upright:.85,pizzbass:.85,tuba:.55,synthbass:.6,synth:.4,harpsi:.42,saz:.42};
+const LEAD={vibes:.3,toy:.34,steel:.34};
+/* Everything that should start on step n: [key, maker, delay in eighths, loudness]. Used live and for the mixed-down file. */
+function arrange(song,L,n){
+  const s=SONGS[song],M=s.tune[0].length,B=s.tune.length,bar=(n/M|0)%B,i=n%M,again=(n/(M*B)|0)%2,up=L>=10?2:0,out=[];
+  const put=(ins,m,len,g,d=0)=>{const h=HELD.includes(ins),e=30/(s.bpm+L*s.up),sec=h?Math.round(Math.min(len*e*.94,2.2)*20)/20:0;out.push([ins+m+(h?'_'+sec:''),()=>level(BAND[ins](m,sec),LOUD[ins]||.5),d,g])};
+  const c=x_(s.cOn)[i],b=x_(s.bOn);
+  if(c)(s.arp?[s.chords[bar][[0,1,2,3,2,1,3,2][i]%s.chords[bar].length]]:s.chords[bar]).forEach((m,k)=>put(s.comp,m+up,1,.2*(c===1?1:.75),k*.045));
+  if(b[i]){const k=b.slice(0,i).filter(Boolean).length;put(s.bassI,s.bass[bar][k%s.bass[bar].length]+up,1,b[i]===1?.42:.24)}
+  const m=s.tune[bar][i],late=s.late||3,late2=s.late2||6;
+  if(m){let len=1;for(let k=i+1;k<M+4;k++){if((k<M?s.tune[bar][k]:s.tune[(bar+1)%B][k-M]))break;len++}
+    if(L>=late&&(!again||L>=late2))put(s.lead,m+up,Math.min(len,6),LEAD[s.lead]||.3);
+    if(L>=9&&i%2===0)put(s.harm,m+(s.harm==='guitar2'?0:-12)+up,Math.min(len,4),.13,s.harm==='guitar2'?.5:0)}
+  for(const[k,pat,g,from]of s.beat)if(L>=from){const v=x_(pat)[n%pat.length];if(v)out.push(['k_'+k,()=>level(KIT[k](),k==='kick'||k==='dum'?.8:.4),0,g*v])}
+  return out}
+const songEighth=(song,L)=>30/(SONGS[song].bpm+L*SONGS[song].up),songLen=song=>SONGS[song].tune.length*SONGS[song].tune[0].length*2;
+const lilt=(song,n)=>SONGS[song].tune[0].length%2===0&&n%SONGS[song].tune[0].length%2?SONGS[song].swing:0;
 const JAZZ={
-  ac:null,out:null,mus:null,room:null,cache:{},timer:0,step:0,next:0,level:1,music:true,sfx:true,playing:false,purrer:null,
+  ac:null,out:null,mus:null,room:null,cache:{},timer:0,step:0,next:0,level:1,name:'you',music:true,sfx:true,playing:false,purrer:null,
   wake(){ // Safe to call often. Browsers only let sound start from inside a tap, click or key press.
     try{if(!this.ac){const C=self.AudioContext||self.webkitAudioContext;if(!C)return false;const a=this.ac=new C(),comp=a.createDynamicsCompressor();comp.threshold.value=-14;comp.connect(a.destination);
         this.out=a.createGain();this.out.connect(comp);this.mus=a.createGain();this.mus.gain.value=0;this.mus.connect(comp);
@@ -909,15 +1031,11 @@ const JAZZ={
   note(key,make,when,g){const s=this.ac.createBufferSource(),v=this.ac.createGain();s.buffer=this.get(key,make);v.gain.value=g;s.connect(v).connect(this.mus);s.start(when)},
   start(){if(!this.music||this.playing||!this.wake()||this.ac.state!=='running')return;this.playing=true;this.step=0;this.next=this.ac.currentTime+.15;this.mus.gain.setTargetAtTime(.5,this.ac.currentTime,.6);this.loop()},
   stop(){this.playing=false;clearTimeout(this.timer);if(this.ac)this.mus.gain.setTargetAtTime(0,this.ac.currentTime,.12)},
-  loop(){if(!this.playing)return;const up=this.level>=10?2:0,eighth=30/(92+this.level*3.500);if(this.next<this.ac.currentTime)this.next=this.ac.currentTime+.05;
-    while(this.next<this.ac.currentTime+.35){const n=this.step%64,bar=n>>3,i=n%8,L=this.level,t=this.next+(i%2?eighth*.1:0),hum=()=>Math.random()*.012;
-      if(SONG.comp[i])SONG.chords[bar].forEach((m,k)=>this.note('g'+(m+up),()=>level(pluck(m+up,1.3,m,.42,.993),.5),t+k*.011+hum(),i?.15:.2));
-      if(i===0||i===3||i===4)this.note('b'+(SONG.bass[bar][i===0?0:1]+up),()=>level(pluck(SONG.bass[bar][i===0?0:1]+up,1.1,7,.16,.991),.8),t+hum(),i===3?.24:.42);
-      if(L>=2)this.note('sh'+i%2,()=>level(puff(.07,i%2?.012:.022,4+i,'high',5200),.4),t+hum(),i%2?.09:.15);
-      const m=SONG.tune[bar][i];if(L>=4&&m&&(n+64*(this.step>>6&1)<64||L>=6))this.note('v'+(m+up),()=>level(vibes(m+up,1.6),.5),t+hum(),.3);
-      if(L>=7&&[0,3,6,10,12].includes(n%16))this.note('cl',()=>level(strike(2350,BAR,.018,.1,2),.4),t,.13);
-      if(L>=9&&m&&i%2===0)this.note('h'+(m-9+up),()=>level(pluck(m-9+up,1,m,.7,.994),.5),t+eighth*.5,.14);
-      this.next+=eighth;this.step++}
+  tune(name){if(name===this.name)return;this.name=name;this.step=0;if(this.playing&&this.ac?.currentTime)this.next=Math.max(this.next,this.ac.currentTime+.4)}, // a new passenger starts their own song
+  loop(){if(!this.playing)return;const e=songEighth(this.name,this.level);if(this.next<this.ac.currentTime)this.next=this.ac.currentTime+.05;
+    while(this.next<this.ac.currentTime+.35){const n=this.step%songLen(this.name),t=this.next+lilt(this.name,n)*e;
+      for(const[k,f,d,g]of arrange(this.name,this.level,n))this.note(k,f,t+d*e+Math.random()*.01,g);
+      this.next+=e;this.step++}
     this.timer=setTimeout(()=>this.loop(),90)},
 };
 
@@ -927,22 +1045,17 @@ function wavURL(x){const n=x.length,v=new DataView(new ArrayBuffer(44+n*2)),s=(p
   s(0,'RIFF');v.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,n*2,true);
   for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]))*32767,true);return URL.createObjectURL(new Blob([v],{type:'audio/wav'}))}
 const NOTES={};
-function song(L){ // the same arrangement as JAZZ.loop, mixed down: 16 bars plus the ring of the last notes
-  const e=30/(92+L*3.500),up=L>=10?2:0,len=128*e,out=buf(len+1.6),N=(k,f)=>NOTES[k]??=f(),put=(b,t,g)=>add(out,b,Math.max(0,t),g),r=dice(L+5);
-  for(let n=0;n<128;n++){const bar=(n>>3)%8,i=n%8,t=n*e+(i%2?e*.1:0),hum=()=>r()*.012,m=SONG.tune[bar][i];
-    if(SONG.comp[i])SONG.chords[bar].forEach((c,k)=>put(N('g'+(c+up),()=>level(pluck(c+up,1.3,c,.42,.993),.5)),t+k*.011+hum(),i?.15:.2));
-    if(i===0||i===3||i===4){const b=SONG.bass[bar][i===0?0:1]+up;put(N('b'+b,()=>level(pluck(b,1.1,7,.16,.991),.8)),t+hum(),i===3?.24:.42)}
-    if(L>=2)put(N('sh'+i%2,()=>level(puff(.07,i%2?.012:.022,4+i,'high',5200),.4)),t+hum(),i%2?.09:.15);
-    if(L>=4&&m&&(n<64||L>=6))put(N('v'+(m+up),()=>level(vibes(m+up,1.6),.5)),t+hum(),.3);
-    if(L>=7&&[0,3,6,10,12].includes(n%16))put(N('cl',()=>level(strike(2350,BAR,.018,.1,2),.4)),t,.13);
-    if(L>=9&&m&&i%2===0)put(N('h'+(m-9+up),()=>level(pluck(m-9+up,1,m,.7,.994),.5)),t+e*.5,.14)}
-  return{x:out,len}}
+function songMaker(name,L){ // the same arrangement as JAZZ.loop, mixed down a little at a time so the game never stutters
+  const e=songEighth(name,L),N=songLen(name),len=N*e,out=buf(len+1.6),r=dice(L+5);let n=0;
+  return{name,level:L,len,x:out,work(ms){const t0=Date.now();while(n<N){for(const[k,f,d,g]of arrange(name,L,n))add(out,NOTES[k]??=f(),n*e+(lilt(name,n)+d)*e+r()*.01,g);n++;if(Date.now()-t0>=ms)break}return n>=N}}}
+const song=(name,L)=>{const m=songMaker(name,L);m.work(1e9);return m};
 const MACSAFARI=typeof navigator!=='undefined'&&/Macintosh.*Version\/[\d.]+.*Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Firefox|CriOS|FxiOS/.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1);
 if(MACSAFARI)Object.assign(JAZZ,{
   pool:null,primed:false,urls:{},turn:0,song:null,cur:null,fades:new Map(),
   wake(){if(!this.pool){this.pool=Array.from({length:14},()=>{const a=new Audio();a.preload='auto';a.preservesPitch=a.webkitPreservesPitch=false;return a});this.ac={state:'running'};this.hush=wavURL(buf(.05))}
     if(!this.primed)for(const a of this.pool)if(!a._ok&&a.paused){a.src=this.hush;a.play()?.then(()=>{a._ok=true;this.primed=this.pool.every(b=>b._ok)},()=>{})} // each player has to be allowed once, from a click
     return true},
+  tune(name){this.name=name},
   play(name,{at=0,g=1,rate}={}){if(!this.sfx||!this.wake())return;const k=1+Math.floor(Math.random()*3),url=this.urls[name+k]??=wavURL(render(name,k)),go=()=>{if(!this.sfx)return;const P=this.pool,a=P.slice(4).find(b=>b.paused||b.ended)||P[4+this.turn++%(P.length-4)];a.src=url;a.volume=Math.min(1,g*.95);a.playbackRate=rate||.96+Math.random()*.08;a.play()?.then(()=>{a._ok=true},()=>{})};
     at?setTimeout(go,at*1000):go()},
   fade(a,to,ms){clearInterval(this.fades.get(a));const from=a.volume,t0=Date.now();this.fades.set(a,setInterval(()=>{const k=Math.min(1,(Date.now()-t0)/ms);a.volume=from+(to-from)*k;if(k===1){clearInterval(this.fades.get(a));if(!to)a.pause()}},40))},
@@ -951,7 +1064,10 @@ if(MACSAFARI)Object.assign(JAZZ,{
   begin(first){const a=this.pool.slice(0,4).find(b=>b!==this.cur&&b.paused)||this.pool[0];clearInterval(this.fades.get(a));a.src=this.song.url;a.playbackRate=1;a.volume=first?0:.55;const p=a.play();if(first)this.fade(a,.55,900);this.cur=a;
     p?.then(()=>{a._ok=true},()=>{if(this.cur===a){this.playing=false;this.primed=false;a._ok=false}})}, // not allowed yet: the next click tries again
   loop(){if(!this.playing)return;
-    if(!this.song||this.song.level!==this.level){const old=this.cur;if(this.song)URL.revokeObjectURL(this.song.url);const s=song(this.level);this.song={level:this.level,len:s.len,url:wavURL(s.x)};if(old&&!old.paused)this.fade(old,0,700);this.begin(true)}
+    const right=o=>o&&o.level===this.level&&o.name===this.name;
+    if(!right(this.song)){if(!right(this.job))this.job=songMaker(this.name,this.level);
+      if(!this.job.work(9)){if(this.song&&this.cur&&this.cur.currentTime>=this.song.len-.045)this.begin(false);this.timer=setTimeout(()=>this.loop(),12);return}
+      const old=this.cur,s=this.job;this.job=null;if(this.song)URL.revokeObjectURL(this.song.url);this.song={level:s.level,name:s.name,len:s.len,url:wavURL(s.x)};if(old&&!old.paused)this.fade(old,0,700);this.begin(true)}
     else if(this.cur&&this.cur.currentTime>=this.song.len-.045)this.begin(false); // the next lap starts under the ringing of the last one
     const left=this.cur?this.song.len-this.cur.currentTime:1;this.timer=setTimeout(()=>this.loop(),left<.4?Math.max(4,(left-.03)*1000):200)},
 });
@@ -1181,7 +1297,7 @@ function says(i){
   if(TRIP.daily){const[k,a,b]=TRIP.rules[i-1],one=x=>nameOf([x].flat()[0]),D=more().D,q=k==='all'?D.all():k==='edge'?D.edge(one(a),b):k==='near'||k==='apart'?D[k](one(a),one(b)):k==='block'?D.block(one(b)):D[k](one(a));return{h:q[0],p:q[1],pen:'',fail:q[2]}}
   if(S.trip==='you'){const R=t().rules[i],A=t().agents[i]||[];return{h:R[0],p:R[1],pen:R[2],fail:t().fail[i],line:A[1],reply:A[2]}}
   const R=tale().rules[i-1];return{h:R[0],p:R[1],pen:R[2],fail:R[3]||t().fail[1],line:R[4],reply:R[5]}}
-const agentOf=l=>S.trip==='you'?l:(l-2+Object.keys(TRIPS).indexOf(S.trip)*4)%9+2; // who is on shift
+const agentOf=l=>S.trip==='you'?l:CREW[S.trip]?.[l-2]||2; // who is on shift
 const ruleAt=k=>{for(let i=Math.min(S.level,LAST)-1;i>=0;i--)if(TRIP.rules[i][0]===k)return i+1;return 0};
 const span=()=>{const[a,b]=TRIP.day;return LAST>1?Math.round(a+(b-a)*(S.level-1)/(LAST-1)):a};
 const allDone=()=>Object.keys(TRIPS).filter(k=>k!=='pilot'&&!BOOK.done[k]).length;
@@ -1293,7 +1409,7 @@ function drawRules(j){
 function frames(){document.querySelectorAll('[data-fr]').forEach(frame)}
 /* the day goes by while you pack */
 const DAY=[,['#f8c74f','#9fd6e2'],['#f8c74f','#a6d9e0'],['#f9c556','#b5dcd8'],['#f8bf5a','#d3dcc0'],['#f6b661','#f3d59a'],['#f3aa6b','#f6b782'],['#eda27c','#e8928a'],['#e3a08f','#a77fa6'],['#d6a0a2','#5f5a93'],['#c9a3b3','#2f3566']];
-function mood(){const r=document.documentElement,L=span(),[w,k]=DAY[L];r.style.setProperty('--wall',w);r.style.setProperty('--sky',k);r.style.setProperty('--d',L);r.classList.toggle('night',L>=8);r.classList.toggle('wilt',L>=5);JAZZ.level=S.trip==='you'?S.level:TRIP.daily?1+TRIP.daily%9:Math.min(10,2+Math.round(S.level*1.3))}
+function mood(){const r=document.documentElement,L=span(),[w,k]=DAY[L];r.style.setProperty('--wall',w);r.style.setProperty('--sky',k);r.style.setProperty('--d',L);r.classList.toggle('night',L>=8);r.classList.toggle('wilt',L>=5);JAZZ.level=S.trip==='you'?S.level:TRIP.daily?4+TRIP.daily%7:Math.min(10,2+Math.round(S.level*1.3));JAZZ.tune(TRIP.who||S.trip)}
 const tagsOf=id=>{const i=ITEMS[id],g=t().tags;return[i.liquid&&g.liquid,i.elec&&g.elec,i.soft?g.soft:g.hard,i.kg.toLocaleString(lang)+' kg',i.opt&&g.opt].filter(Boolean).join(', ')};
 function say(m,ok){clearTimeout(msgT);plate.textContent=m;plate.className=ok?'ok':'loud';msgT=setTimeout(()=>{plate.className='';plate.textContent=t().how},4200)}
 function describe(id){clearTimeout(msgT);plate.className='';plate.textContent=nameOf(id)+' · '+tagsOf(id)}
@@ -1476,12 +1592,12 @@ function xray(){ // same drawings, printed the way a scanner sees them: cloth or
 let skip=null;
 async function ride(next){ // next = the rule being delivered, 0 = nobody left to stop you
   const who=next&&agentOf(next),box=$('#scan'),T=t(),narrow=innerWidth/innerHeight<.95;let hurry=calm;const quick=S.trip==='you'?1:.6,w=ms=>hurry?Promise.resolve():new Promise(r=>{const i=setTimeout(done,ms*quick);function done(){clearTimeout(i);skip=null;r()}skip=()=>{hurry=true;box.classList.add('now');done()}});
-  $('#hall').setAttribute('viewBox',(top=>narrow?`240 ${top} 520 ${640-top}`:`0 ${top} 1000 ${640-top}`)(who===4?-78:-36));
+  $('#hall').setAttribute('viewBox',(top=>narrow?`240 ${top} 520 ${640-top}`:`0 ${top} 1000 ${640-top}`)({4:-78,15:-92,22:-96}[who]??-36));
   $('#hall').innerHTML=still(draw(HALLPLAN,101))+still(draw(BELTPLAN,102))+`<g id="rolls">${still(draw(ROLLPLAN,103))}</g><g id="ride" style="transform:translate(-3000px,0);transition:none"><g transform="translate(0 316) scale(.27)">${dye(still(draw(lidPlan,64)))}<g transform="translate(300 170) rotate(-12 125 60) scale(1.3)">${still(draw(STAMPPLAN,66))}</g></g></g><g class="flap">${still(draw(flap(326),105))}</g><g class="flap">${still(draw(flap(640),106))}</g>${next?`<g id="agent" data-who="${who}">${agentArt(who)}</g>`:''}${still(draw(SCANPLAN,104))}<rect x="386" y="252" width="228" height="158" fill="#eaf6ef"/><g id="ray">${xray()}</g><g id="beam"><rect x="386" y="252" width="9" height="158" fill="#d23a24"/></g><circle id="lamp" cx="500" cy="204" r="13" fill="#ff3b1f" stroke="${INK}" stroke-width="5"/>`;
   if(next){const Q=says(next),R=[Q.h,Q.p],A=[0,Q.line,Q.reply];$('#order .no').innerHTML=`<svg viewBox="0 0 42 42">${RING[next%3]}</svg>${next}`;$('#orderT').textContent=R[0];$('#order p').textContent=R[1].replace(/~/g,'');$('#speech span').textContent=A[1];$('#reply span').textContent=A[2]}
   box.className=hurry?'now':'';box.hidden=false;frames();
   const k=$('#hall').getScreenCTM().a,half=innerWidth/2/k,from=500-half-260,out=500+half+30,bag=$('#ride');bag.style.transform=`translate(${from}px,0)`;bag.getBoundingClientRect();bag.style.transition='';
-  $('#speech').style.translate='';if(next){const top={3:-46,4:-68,5:66,8:-32,9:-24}[who]??-16,m=$('#hall').getScreenCTM(),b=$('#speech').getBoundingClientRect();$('#speech').style.translate='0 '+Math.max(0,m.f+top*m.d-b.bottom-12)+'px'} // keep the bubble by the mouth it belongs to
+  $('#speech').style.translate='';if(next){const top={3:-46,4:-68,5:66,8:-32,9:-24,12:12,15:-74,17:8,22:-80}[who]??-16,m=$('#hall').getScreenCTM(),b=$('#speech').getBoundingClientRect();$('#speech').style.translate='0 '+Math.max(0,m.f+top*m.d-b.bottom-12)+'px'} // keep the bubble by the mouth it belongs to
 
   const slide=(x,ms)=>{const r=$('#ride');r.style.transitionDuration=ms*quick+'ms';r.style.transform=`translate(${x}px,0)`};
   await w(380);box.classList.add('rolling');if(!hurry)P('belt');slide(383,Math.min(1700,(383-from)*1.7));await w(Math.min(1700,(383-from)*1.7));box.classList.remove('rolling');box.classList.add('seen');if(!hurry)P('scan',{rate:1});await w(1050);

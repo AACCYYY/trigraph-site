@@ -14,7 +14,7 @@ function says(i){
   if(TRIP.daily){const[k,a,b]=TRIP.rules[i-1],one=x=>nameOf([x].flat()[0]),D=more().D,q=k==='all'?D.all():k==='edge'?D.edge(one(a),b):k==='near'||k==='apart'?D[k](one(a),one(b)):k==='block'?D.block(one(b)):D[k](one(a));return{h:q[0],p:q[1],pen:'',fail:q[2]}}
   if(S.trip==='you'){const R=t().rules[i],A=t().agents[i]||[];return{h:R[0],p:R[1],pen:R[2],fail:t().fail[i],line:A[1],reply:A[2]}}
   const R=tale().rules[i-1];return{h:R[0],p:R[1],pen:R[2],fail:R[3]||t().fail[1],line:R[4],reply:R[5]}}
-const agentOf=l=>S.trip==='you'?l:(l-2+Object.keys(TRIPS).indexOf(S.trip)*4)%9+2; // who is on shift
+const agentOf=l=>S.trip==='you'?l:CREW[S.trip]?.[l-2]||2; // who is on shift
 const ruleAt=k=>{for(let i=Math.min(S.level,LAST)-1;i>=0;i--)if(TRIP.rules[i][0]===k)return i+1;return 0};
 const span=()=>{const[a,b]=TRIP.day;return LAST>1?Math.round(a+(b-a)*(S.level-1)/(LAST-1)):a};
 const allDone=()=>Object.keys(TRIPS).filter(k=>k!=='pilot'&&!BOOK.done[k]).length;
@@ -126,7 +126,7 @@ function drawRules(j){
 function frames(){document.querySelectorAll('[data-fr]').forEach(frame)}
 /* the day goes by while you pack */
 const DAY=[,['#f8c74f','#9fd6e2'],['#f8c74f','#a6d9e0'],['#f9c556','#b5dcd8'],['#f8bf5a','#d3dcc0'],['#f6b661','#f3d59a'],['#f3aa6b','#f6b782'],['#eda27c','#e8928a'],['#e3a08f','#a77fa6'],['#d6a0a2','#5f5a93'],['#c9a3b3','#2f3566']];
-function mood(){const r=document.documentElement,L=span(),[w,k]=DAY[L];r.style.setProperty('--wall',w);r.style.setProperty('--sky',k);r.style.setProperty('--d',L);r.classList.toggle('night',L>=8);r.classList.toggle('wilt',L>=5);JAZZ.level=S.trip==='you'?S.level:TRIP.daily?1+TRIP.daily%9:Math.min(10,2+Math.round(S.level*1.3))}
+function mood(){const r=document.documentElement,L=span(),[w,k]=DAY[L];r.style.setProperty('--wall',w);r.style.setProperty('--sky',k);r.style.setProperty('--d',L);r.classList.toggle('night',L>=8);r.classList.toggle('wilt',L>=5);JAZZ.level=S.trip==='you'?S.level:TRIP.daily?4+TRIP.daily%7:Math.min(10,2+Math.round(S.level*1.3));JAZZ.tune(TRIP.who||S.trip)}
 const tagsOf=id=>{const i=ITEMS[id],g=t().tags;return[i.liquid&&g.liquid,i.elec&&g.elec,i.soft?g.soft:g.hard,i.kg.toLocaleString(lang)+' kg',i.opt&&g.opt].filter(Boolean).join(', ')};
 function say(m,ok){clearTimeout(msgT);plate.textContent=m;plate.className=ok?'ok':'loud';msgT=setTimeout(()=>{plate.className='';plate.textContent=t().how},4200)}
 function describe(id){clearTimeout(msgT);plate.className='';plate.textContent=nameOf(id)+' · '+tagsOf(id)}
@@ -309,12 +309,12 @@ function xray(){ // same drawings, printed the way a scanner sees them: cloth or
 let skip=null;
 async function ride(next){ // next = the rule being delivered, 0 = nobody left to stop you
   const who=next&&agentOf(next),box=$('#scan'),T=t(),narrow=innerWidth/innerHeight<.95;let hurry=calm;const quick=S.trip==='you'?1:.6,w=ms=>hurry?Promise.resolve():new Promise(r=>{const i=setTimeout(done,ms*quick);function done(){clearTimeout(i);skip=null;r()}skip=()=>{hurry=true;box.classList.add('now');done()}});
-  $('#hall').setAttribute('viewBox',(top=>narrow?`240 ${top} 520 ${640-top}`:`0 ${top} 1000 ${640-top}`)(who===4?-78:-36));
+  $('#hall').setAttribute('viewBox',(top=>narrow?`240 ${top} 520 ${640-top}`:`0 ${top} 1000 ${640-top}`)({4:-78,15:-92,22:-96}[who]??-36));
   $('#hall').innerHTML=still(draw(HALLPLAN,101))+still(draw(BELTPLAN,102))+`<g id="rolls">${still(draw(ROLLPLAN,103))}</g><g id="ride" style="transform:translate(-3000px,0);transition:none"><g transform="translate(0 316) scale(.27)">${dye(still(draw(lidPlan,64)))}<g transform="translate(300 170) rotate(-12 125 60) scale(1.3)">${still(draw(STAMPPLAN,66))}</g></g></g><g class="flap">${still(draw(flap(326),105))}</g><g class="flap">${still(draw(flap(640),106))}</g>${next?`<g id="agent" data-who="${who}">${agentArt(who)}</g>`:''}${still(draw(SCANPLAN,104))}<rect x="386" y="252" width="228" height="158" fill="#eaf6ef"/><g id="ray">${xray()}</g><g id="beam"><rect x="386" y="252" width="9" height="158" fill="#d23a24"/></g><circle id="lamp" cx="500" cy="204" r="13" fill="#ff3b1f" stroke="${INK}" stroke-width="5"/>`;
   if(next){const Q=says(next),R=[Q.h,Q.p],A=[0,Q.line,Q.reply];$('#order .no').innerHTML=`<svg viewBox="0 0 42 42">${RING[next%3]}</svg>${next}`;$('#orderT').textContent=R[0];$('#order p').textContent=R[1].replace(/~/g,'');$('#speech span').textContent=A[1];$('#reply span').textContent=A[2]}
   box.className=hurry?'now':'';box.hidden=false;frames();
   const k=$('#hall').getScreenCTM().a,half=innerWidth/2/k,from=500-half-260,out=500+half+30,bag=$('#ride');bag.style.transform=`translate(${from}px,0)`;bag.getBoundingClientRect();bag.style.transition='';
-  $('#speech').style.translate='';if(next){const top={3:-46,4:-68,5:66,8:-32,9:-24}[who]??-16,m=$('#hall').getScreenCTM(),b=$('#speech').getBoundingClientRect();$('#speech').style.translate='0 '+Math.max(0,m.f+top*m.d-b.bottom-12)+'px'} // keep the bubble by the mouth it belongs to
+  $('#speech').style.translate='';if(next){const top={3:-46,4:-68,5:66,8:-32,9:-24,12:12,15:-74,17:8,22:-80}[who]??-16,m=$('#hall').getScreenCTM(),b=$('#speech').getBoundingClientRect();$('#speech').style.translate='0 '+Math.max(0,m.f+top*m.d-b.bottom-12)+'px'} // keep the bubble by the mouth it belongs to
 
   const slide=(x,ms)=>{const r=$('#ride');r.style.transitionDuration=ms*quick+'ms';r.style.transform=`translate(${x}px,0)`};
   await w(380);box.classList.add('rolling');if(!hurry)P('belt');slide(383,Math.min(1700,(383-from)*1.7));await w(Math.min(1700,(383-from)*1.7));box.classList.remove('rolling');box.classList.add('seen');if(!hurry)P('scan',{rate:1});await w(1050);
