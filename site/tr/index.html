@@ -101,6 +101,7 @@ header p{margin:0;flex:1 1 200px;font:500 17px/1.2 var(--pen)}
 .m0,.m1,.m2{display:none}#meSvg:not(.happy):not(.sad) .m0,.sad .m1,.happy:not(.sad) .m2{display:inline}.brows{transition:transform .15s}.sad .brows{transform:translateY(-8px)}.happy .brows{transform:translateY(-3px)}
 .look{transition:transform .12s}.lids{opacity:0;animation:lid 4.6s steps(1) infinite}@keyframes lid{0%,100%{opacity:0}95%{opacity:1}98%{opacity:0}}.doze .lids{opacity:1;animation:none}.head{transform-origin:112px 170px;transition:transform .6s}.doze .head{transform:rotate(9deg) translateY(5px)}.sad .head{transform:rotate(-4deg)}
 .hop{animation:hop .4s}@keyframes hop{40%{translate:0 -14px;scale:1.04 .97}}.overme #meArt{scale:1.05}.want #meArt{animation:nudge .7s infinite alternate}
+#ask{position:absolute;z-index:8;width:max-content;max-width:min(190px,34vw);padding:6px 11px;font:700 16px/1.15 var(--pen);text-align:center;pointer-events:none;--fr:#fff;animation:pop .3s cubic-bezier(.3,1.6,.5,1)}.closing #ask{display:none}.dragging .offer #meArt{animation:nudge .6s infinite alternate}@media(max-width:599px){#ask{font-size:14px;padding:5px 8px}}
 #worn{position:absolute;z-index:7;display:flex;flex-wrap:wrap;gap:5px;justify-content:center}#worn button{position:relative;width:40px;height:40px;padding:6px;display:grid;place-items:center}#worn button>svg:not(.fr){width:100%;height:100%;display:block;overflow:hidden}#worn b{position:absolute;right:-5px;top:-6px;width:18px;height:18px;border-radius:50% 46% 52% 44%;background:var(--ink);color:#fff;font-size:15px;line-height:17px;text-align:center}
 #bed{position:absolute;left:0;right:0;z-index:0}#bed:before{content:"";position:absolute;top:0;bottom:-100vh;left:-100vw;right:-100vw;background:var(--quilt) 0 0/calc(var(--u)*7.6)}
 #bed>svg{position:absolute;top:-9px;left:-100vw;width:calc(200vw + 100%);height:24px;overflow:visible}
@@ -112,7 +113,7 @@ header p{margin:0;flex:1 1 200px;font:500 17px/1.2 var(--pen)}
 <div id="bag"><svg id="case" aria-hidden="true"></svg><div id="cells"></div></div>
 <div id="layer"></div><div id="top"><div class="lid"><div class="in"></div><div class="out"></div></div></div><svg id="ghost" hidden></svg><svg id="tip" hidden></svg><button type="button" id="cat" hidden data-a="cat" aria-label="Cat"></button>
 <div id="bar"><p id="plate" role="status"></p><button type="button" id="zip" data-fr="b"><span data-t="zip">Zip it shut</span></button><button type="button" id="hint" data-fr="b"><span data-t="hint">Ask a stranger</span></button><button type="button" id="undo" data-fr="b" data-a="undo" aria-label="Undo"></button></div>
-<div id="me"><div id="meArt"></div></div><div id="worn"></div><div id="kg" data-fr="b" hidden><span></span></div></section>
+<div id="me"><div id="meArt"></div></div><div id="ask" data-fr="b" hidden><span></span></div><div id="worn"></div><div id="kg" data-fr="b" hidden><span></span></div></section>
 </main>
 <style>
 #scan{position:fixed;inset:0;z-index:40;background:#bfe0dc;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:max(14px,env(safe-area-inset-top)) 16px 0;animation:come .42s cubic-bezier(.3,.9,.4,1);cursor:pointer}#scan.off{translate:-102% 0;transition:translate .42s cubic-bezier(.6,0,.8,.4)}@keyframes come{from{translate:102% 0}}
@@ -623,14 +624,15 @@ rules:[,
 ['Liquids travel in the clear pouch.','~This is our second only rule.~ More liquids turned up in your bathroom.','not the last one either'],
 ['Electronics must touch the top edge.','Security likes to frown at them. A hairdryer is electronic. So is your laptop, which is coming too.','yes, even the hairdryer'],
 ['Your bag is one row too tall.','We swapped the plane for a smaller one. Your bag has been adjusted to match.','it has propellers!'],
-['The bag can weigh 7 kg at most.','Your jacket is coming, too. Clothes you’re wearing don’t count. We’re looking into that.','we saw the jacket trick'],
+['The bag can weigh 7 kg at most.','Your jacket is coming, too. Clothes you wear don’t count, so drag some onto yourself. We’re looking into that.','we saw the jacket trick'],
 ['Shoes go in the bag, along the bottom edge.','Row 14 has seen your feet and would like them to be further away.','row 15 agrees'],
 ['Do not move the cat.','It got in while you were reading this. Cats fly free. Electronics may not touch it.','(so cute though)'],
 ['Nothing hard may touch the snow globe.','A gift from your grandmother. She will ask to see it when you land.','do NOT shake it'],
-['A snow globe is a liquid.','So it goes in the pouch. If the pouch is full, use something up. On yourself.','I checked. Twice.'],
+['A snow globe is a liquid.','So it goes in the pouch. If the pouch is full, use something up: drag it onto yourself.','I checked. Twice.'],
 ['No empty squares.','Air is charged as a second bag. We found your lucky socks, if that helps.','breathe before boarding']],
-fail:[,'Something is still out here.','A liquid is loose.','Security can’t frown at that.','Too tall.','Too heavy.','Row 14 is upset.','Too close to the cat.','She’ll hear it rattle.','That’s a liquid now.','That’s air. Air costs extra.'],
+fail:[,'Something is still out here.','A liquid is loose.','Security can’t frown at that.','Too tall.','Too heavy. Drag some clothes onto the passenger.','Row 14 is upset.','Too close to the cat.','She’ll hear it rattle.','That’s a liquid now.','That’s air. Air costs extra.'],
 agents:[,,['Kemal','Anything wet?','Loads'],['Ingrid','I’m not angry. This is my face.','Understood'],['Osei','The new plane is shorter than me.','Cosy'],['Pip','Down here.','Hello!'],['Marco','I smelled rule six coming.','Rude'],['June','I’m not crying. I’m allergic.','Bless you'],['Edith','If it breaks, I’ll know.','Yes, ma’am'],['Vera','Technically, so are you.','Fair'],['Bo','Mmmf.','Breathe!']],
+rule1b:['Nothing stays on the bed.','Pack it or wear it. Both count.','we gave in on this one'],ask:['Put some clothes on me!','Use some up on me!','Wear it','Use it up'],
 early:'It’s far too warm to put that on.',nowear:x=>`You can’t wear that. ${x}: no.`,noglobe:'You can’t use up a snow globe.',cat:['No.','Still no.','It opened one eye. You stopped.','The cat has more legroom than you.'],
 place:x=>`Try this spot: ${x}.`,wear:x=>`Wear this: ${x}.`,use:x=>`Use this up on yourself: ${x}.`,out:x=>`Back on the bed: ${x}.`,good:'The stranger nods. Everything’s in place, so zip it.',noidea:'The stranger shrugs. Try moving something first.',
 on:'Wearing',all:'Everything fits. Zip it!',
@@ -649,14 +651,15 @@ rules:[,
 ['Sıvılar şeffaf poşette taşınır.','~Bu da ikinci tek kuralımız.~ Banyonuzdan birkaç sıvı daha çıktı.','bu da son değil'],
 ['Elektronikler üst kenara değecek.','Güvenlik onlara kaş çatmayı seviyor. Saç kurutma makinesi elektroniktir. Dizüstü bilgisayarınız da öyle, o da geliyor.','evet, o bile'],
 ['Bavulunuz bir sıra fazla yüksek.','Uçağı daha küçüğüyle değiştirdik. Bavulunuz da ona göre ayarlandı.','pervaneli!'],
-['Bavul en fazla 7 kg olabilir.','Montunuz da geliyor. Üstünüzdeki kıyafetler sayılmıyor. Bu konuyu inceliyoruz.','mont numarasını gördük'],
+['Bavul en fazla 7 kg olabilir.','Montunuz da geliyor. Giydikleriniz sayılmıyor, yani birkaçını üstünüze sürükleyin. Bu konuyu inceliyoruz.','mont numarasını gördük'],
 ['Ayakkabılar bavulda, alt kenarda duracak.','14. sıra ayaklarınızı gördü ve daha uzakta olmalarını rica ediyor.','15. sıra da aynı fikirde'],
 ['Kediyi yerinden oynatmayın.','Siz bunu okurken içeri girdi. Kediler ücretsiz uçar. Elektronikler ona değemez.','(ama çok tatlı)'],
 ['Kar küresine sert hiçbir şey değemez.','Anneannenizin hediyesi. İner inmez görmek isteyecek.','SALLAMAYIN'],
-['Kar küresi sıvıdır.','Yani poşete girecek. Poşet doluysa bir şeyi kullanıp bitirin. Kendi üstünüzde.','iki kere baktım'],
+['Kar küresi sıvıdır.','Yani poşete girecek. Poşet doluysa bir şeyi kullanıp bitirin: üstünüze sürükleyin.','iki kere baktım'],
 ['Boş kare kalmayacak.','Hava, ikinci bavul olarak ücretlendirilir. Uğurlu çoraplarınızı bulduk, belki işe yarar.','binmeden nefes alın']],
-fail:[,'Dışarıda hâlâ bir şey var.','Poşetin dışında sıvı var.','Güvenlik buna kaş çatamıyor.','Fazla yüksek.','Fazla ağır.','14. sıra üzgün.','Kediye fazla yakın.','Tıngırtısını duyar.','O artık bir sıvı.','Bu hava. Hava ücretli.'],
+fail:[,'Dışarıda hâlâ bir şey var.','Poşetin dışında sıvı var.','Güvenlik buna kaş çatamıyor.','Fazla yüksek.','Fazla ağır. Yolcunun üstüne birkaç kıyafet sürükle.','14. sıra üzgün.','Kediye fazla yakın.','Tıngırtısını duyar.','O artık bir sıvı.','Bu hava. Hava ücretli.'],
 agents:[,,['Kemal','Islak bir şey var mı?','Epey'],['Ingrid','Kızgın değilim. Yüzüm böyle.','Anlaşıldı'],['Osei','Yeni uçak benden kısa.','Şirinmiş'],['Pip','Aşağıdayım.','Merhaba!'],['Marco','Altıncı kuralın kokusunu aldım.','Ayıp ama'],['June','Ağlamıyorum. Alerjim var.','Çok yaşa'],['Edith','Kırılırsa haberim olur.','Peki efendim'],['Vera','Teknik olarak siz de öylesiniz.','Haklısınız'],['Bo','Mmmf.','Nefes al!']],
+rule1b:['Yatakta hiçbir şey kalmayacak.','Bavula koyun ya da giyin. İkisi de sayılır.','bunda pes ettik'],ask:['Bana biraz kıyafet giydir!','Birazını bende kullan!','Giydir','Kullan, bitsin'],
 early:'Bunu giymek için hava fazla sıcak.',nowear:x=>`Bunu giyemezsin. ${x}: olmaz.`,noglobe:'Kar küresini kullanıp bitiremezsin.',cat:['Hayır.','Hâlâ hayır.','Tek gözünü açtı. Vazgeçtin.','Kedinin bacak mesafesi seninkinden geniş.'],
 place:x=>`Burayı dene: ${x}.`,wear:x=>`Üstüne giy: ${x}.`,use:x=>`Kendinde kullanıp bitir: ${x}.`,out:x=>`Yatağa geri koy: ${x}.`,good:'Yabancı başını sallıyor. Her şey yerinde, fermuarı çek.',noidea:'Yabancı omuz silkiyor. Önce bir şeyin yerini değiştir.',
 on:'Üstünde',all:'Her şey sığdı. Fermuarı çek!',
@@ -744,9 +747,16 @@ function render(){
   $('#cells').innerHTML=S.level>=10?j[10].map(k=>{const[r,c]=k.split(',');return`<i style="left:${c*U}px;top:${r*U}px"><svg viewBox="0 0 100 100">${AIR[(r*3+c)%4]}</svg></i>`}).join(''):'';
   const kg=weigh(S);$('#kg').hidden=S.level<5;$('#kg').classList.toggle('over',kg>LIMIT);
   $('#kg>span').innerHTML=`<span>${t().weight}</span> <b>${kg.toLocaleString(lang,{minimumFractionDigits:1})}</b> / ${LIMIT} kg`;
-  drawRules(j);frames();mood();const done=j.every(x=>!x||!x.length);$('#zip').classList.toggle('ready',done);
+  askMe(j);drawRules(j);frames();mood();const done=j.every(x=>!x||!x.length);$('#zip').classList.toggle('ready',done);
   if(done&&!shown.done){say(t().all,1)}shown.done=done;
   $('#undo').disabled=!past.length;
+}
+function askMe(j){ // the passenger offers the way out, because "everything" and "7 kg" sound impossible together
+  const T=t().ask,e=$('#ask'),d=drag?.live?drag.id:null;let m='';
+  if(d){if(usable(d,S.level))m=T[ITEMS[d].wear?2:3]}
+  else if(S.level>=5&&!busy){j=j||judge(S);const wet=S.level>=9&&(j[9].length||Object.keys(S.at).some(i=>ITEMS[i].liquid&&S.at[i].w==='bed'));const worn=Object.keys(S.at).some(i=>ITEMS[i].wear&&S.at[i].w==='me'),spare=Object.keys(S.at).some(i=>ITEMS[i].wear&&S.at[i].w==='bed'&&!(i==='shoes'&&S.level>=6));if(j[5].length||(spare&&!worn))m=T[0];else if(wet&&S.at.shampoo.w!=='me')m=T[1]}
+  e.hidden=!m;if(m){$('#ask span').textContent=m;const W=stage.clientWidth,mid=geo.me.x+geo.me.w/2;e.style.top=geo.me.y+geo.me.h*.6+'px';const w=e.offsetWidth;e.style.left=Math.max(0,Math.min(W-w,mid-w/2))+'px';frame(e,3)}
+  meEl.classList.toggle('offer',!!m);
 }
 function riders(o,p){for(const id in S.at){const q=S.at[id];if(q.w!=='pouch'||id===drag?.id)continue;put(id,o.x+q.c*U*o.s,o.y+q.r*U*o.s,q.rot,o.s,(+els.pouch.style.zIndex||2)+1)}}
 function drawRules(j){
@@ -756,7 +766,7 @@ function drawRules(j){
   [...chips.children].forEach((b,k)=>{const i=k+1;b.className=(i>L?'later':j[i]?.length?'bad':'good')+(i===cur?' cur':'');b.disabled=i>L;b.setAttribute('aria-label',t().rule+' '+i)});
   const box=$('#cards'),order=[];for(let i=L;i>=1;i--)order.push(i);
   if(+box.dataset.l!==L||box.dataset.g!==lang){box.dataset.l=L;box.dataset.g=lang;
-    box.innerHTML=order.map(i=>{const R=t().rules[i],old=i<=2&&L>i,p=R[1].replace(/~(.+?)~/,old?`<s>$1</s>`:'$1');
+    box.innerHTML=order.map(i=>{const R=i===1&&L>=5?t().rule1b:t().rules[i],old=i<=2&&L>i,p=R[1].replace(/~(.+?)~/,old?`<s>$1</s>`:'$1');
       return`<article data-fr="paper" data-rule="${i}"><i class="tape"></i><div class="no"><svg viewBox="0 0 42 42">${RING[i%3]}</svg>${i}</div><div><h2>${R[0]}</h2><p><span>${p} </span>${i>2||old?`<em class="pen">${R[2]}</em>`:''}</p></div><svg class="mk" viewBox="0 0 30 30" aria-hidden="true"><g class="my">${MARK.ok}</g><g class="mn">${MARK.no}</g></svg></article>`}).join('')}
   for(const a of box.children){const i=+a.dataset.rule;a.className=(j[i]?.length?'bad':'good')+(i===cur?' cur':'')+(i===L?' new':'')}
   post();if(S.level>=2)$('#guard').style.top=guardTop()-$('#app').getBoundingClientRect().top-scrollY+'px';
@@ -850,7 +860,7 @@ function move(){ // place the held piece under the pointer
 }
 addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.pid)return;[drag.px,drag.py]=at(e);drag.e={clientX:e.clientX,clientY:e.clientY};
-  if(!drag.live){if(Math.hypot(drag.px-drag.sx,drag.py-drag.sy)<6)return;drag.live=true;els[drag.id].classList.add('held');stage.classList.add('dragging');clearHint(1);sfx.pick()}
+  if(!drag.live){if(Math.hypot(drag.px-drag.sx,drag.py-drag.sy)<6)return;drag.live=true;els[drag.id].classList.add('held');stage.classList.add('dragging');clearHint(1);sfx.pick();askMe()}
   move();
 });
 setInterval(()=>{ // carry the page along when a piece is held near the screen edge
@@ -997,7 +1007,7 @@ async function zip(){
   for(const id of IDS)if(ITEMS[id].from===S.level){const e=els[id]||make(id);e.style.transition='none';render();e.style.setProperty('--dl',Math.random()*.25+'s');e.classList.add('arrive')}
   if(S.level===7){const p=catSpot();S.cat=p;for(const id in S.at)if(S.at[id].w==='bag'&&cellsOf(id,S.at[id]).some(([r,c])=>r>=p.r&&r<p.r+2&&c>=p.c&&c<p.c+2))toBed(id);setTimeout(sfx.meow,350)}
   save();render();sfx.ding();if(scrollY>0)scrollTo({top:0,behavior:calm?'auto':'smooth'});$('#cards').scrollTop=0;clearTimeout(msgT);plate.className='';plate.textContent=t().how;
-  await wait(30);for(const id in els)els[id].style.transition='';busy=false;
+  await wait(30);for(const id in els)els[id].style.transition='';busy=false;askMe();
 }
 const clock=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 function finish(won){

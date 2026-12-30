@@ -90,6 +90,7 @@ header p{margin:0;flex:1 1 200px;font:500 17px/1.2 var(--pen)}
 .m0,.m1,.m2{display:none}#meSvg:not(.happy):not(.sad) .m0,.sad .m1,.happy:not(.sad) .m2{display:inline}.brows{transition:transform .15s}.sad .brows{transform:translateY(-8px)}.happy .brows{transform:translateY(-3px)}
 .look{transition:transform .12s}.lids{opacity:0;animation:lid 4.6s steps(1) infinite}@keyframes lid{0%,100%{opacity:0}95%{opacity:1}98%{opacity:0}}.doze .lids{opacity:1;animation:none}.head{transform-origin:112px 170px;transition:transform .6s}.doze .head{transform:rotate(9deg) translateY(5px)}.sad .head{transform:rotate(-4deg)}
 .hop{animation:hop .4s}@keyframes hop{40%{translate:0 -14px;scale:1.04 .97}}.overme #meArt{scale:1.05}.want #meArt{animation:nudge .7s infinite alternate}
+#ask{position:absolute;z-index:8;width:max-content;max-width:min(190px,34vw);padding:6px 11px;font:700 16px/1.15 var(--pen);text-align:center;pointer-events:none;--fr:#fff;animation:pop .3s cubic-bezier(.3,1.6,.5,1)}.closing #ask{display:none}.dragging .offer #meArt{animation:nudge .6s infinite alternate}@media(max-width:599px){#ask{font-size:14px;padding:5px 8px}}
 #worn{position:absolute;z-index:7;display:flex;flex-wrap:wrap;gap:5px;justify-content:center}#worn button{position:relative;width:40px;height:40px;padding:6px;display:grid;place-items:center}#worn button>svg:not(.fr){width:100%;height:100%;display:block;overflow:hidden}#worn b{position:absolute;right:-5px;top:-6px;width:18px;height:18px;border-radius:50% 46% 52% 44%;background:var(--ink);color:#fff;font-size:15px;line-height:17px;text-align:center}
 #bed{position:absolute;left:0;right:0;z-index:0}#bed:before{content:"";position:absolute;top:0;bottom:-100vh;left:-100vw;right:-100vw;background:var(--quilt) 0 0/calc(var(--u)*7.6)}
 #bed>svg{position:absolute;top:-9px;left:-100vw;width:calc(200vw + 100%);height:24px;overflow:visible}
@@ -101,7 +102,7 @@ header p{margin:0;flex:1 1 200px;font:500 17px/1.2 var(--pen)}
 <div id="bag"><svg id="case" aria-hidden="true"></svg><div id="cells"></div></div>
 <div id="layer"></div><div id="top"><div class="lid"><div class="in"></div><div class="out"></div></div></div><svg id="ghost" hidden></svg><svg id="tip" hidden></svg><button type="button" id="cat" hidden data-a="cat" aria-label="Cat"></button>
 <div id="bar"><p id="plate" role="status"></p><button type="button" id="zip" data-fr="b"><span data-t="zip">Zip it shut</span></button><button type="button" id="hint" data-fr="b"><span data-t="hint">Ask a stranger</span></button><button type="button" id="undo" data-fr="b" data-a="undo" aria-label="Undo"></button></div>
-<div id="me"><div id="meArt"></div></div><div id="worn"></div><div id="kg" data-fr="b" hidden><span></span></div></section>
+<div id="me"><div id="meArt"></div></div><div id="ask" data-fr="b" hidden><span></span></div><div id="worn"></div><div id="kg" data-fr="b" hidden><span></span></div></section>
 </main>
 <style>
 #scan{position:fixed;inset:0;z-index:40;background:#bfe0dc;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:max(14px,env(safe-area-inset-top)) 16px 0;animation:come .42s cubic-bezier(.3,.9,.4,1);cursor:pointer}#scan.off{translate:-102% 0;transition:translate .42s cubic-bezier(.6,0,.8,.4)}@keyframes come{from{translate:102% 0}}

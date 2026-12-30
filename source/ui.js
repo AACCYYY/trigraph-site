@@ -77,9 +77,16 @@ function render(){
   $('#cells').innerHTML=S.level>=10?j[10].map(k=>{const[r,c]=k.split(',');return`<i style="left:${c*U}px;top:${r*U}px"><svg viewBox="0 0 100 100">${AIR[(r*3+c)%4]}</svg></i>`}).join(''):'';
   const kg=weigh(S);$('#kg').hidden=S.level<5;$('#kg').classList.toggle('over',kg>LIMIT);
   $('#kg>span').innerHTML=`<span>${t().weight}</span> <b>${kg.toLocaleString(lang,{minimumFractionDigits:1})}</b> / ${LIMIT} kg`;
-  drawRules(j);frames();mood();const done=j.every(x=>!x||!x.length);$('#zip').classList.toggle('ready',done);
+  askMe(j);drawRules(j);frames();mood();const done=j.every(x=>!x||!x.length);$('#zip').classList.toggle('ready',done);
   if(done&&!shown.done){say(t().all,1)}shown.done=done;
   $('#undo').disabled=!past.length;
+}
+function askMe(j){ // the passenger offers the way out, because "everything" and "7 kg" sound impossible together
+  const T=t().ask,e=$('#ask'),d=drag?.live?drag.id:null;let m='';
+  if(d){if(usable(d,S.level))m=T[ITEMS[d].wear?2:3]}
+  else if(S.level>=5&&!busy){j=j||judge(S);const wet=S.level>=9&&(j[9].length||Object.keys(S.at).some(i=>ITEMS[i].liquid&&S.at[i].w==='bed'));const worn=Object.keys(S.at).some(i=>ITEMS[i].wear&&S.at[i].w==='me'),spare=Object.keys(S.at).some(i=>ITEMS[i].wear&&S.at[i].w==='bed'&&!(i==='shoes'&&S.level>=6));if(j[5].length||(spare&&!worn))m=T[0];else if(wet&&S.at.shampoo.w!=='me')m=T[1]}
+  e.hidden=!m;if(m){$('#ask span').textContent=m;const W=stage.clientWidth,mid=geo.me.x+geo.me.w/2;e.style.top=geo.me.y+geo.me.h*.6+'px';const w=e.offsetWidth;e.style.left=Math.max(0,Math.min(W-w,mid-w/2))+'px';frame(e,3)}
+  meEl.classList.toggle('offer',!!m);
 }
 function riders(o,p){for(const id in S.at){const q=S.at[id];if(q.w!=='pouch'||id===drag?.id)continue;put(id,o.x+q.c*U*o.s,o.y+q.r*U*o.s,q.rot,o.s,(+els.pouch.style.zIndex||2)+1)}}
 function drawRules(j){
@@ -89,7 +96,7 @@ function drawRules(j){
   [...chips.children].forEach((b,k)=>{const i=k+1;b.className=(i>L?'later':j[i]?.length?'bad':'good')+(i===cur?' cur':'');b.disabled=i>L;b.setAttribute('aria-label',t().rule+' '+i)});
   const box=$('#cards'),order=[];for(let i=L;i>=1;i--)order.push(i);
   if(+box.dataset.l!==L||box.dataset.g!==lang){box.dataset.l=L;box.dataset.g=lang;
-    box.innerHTML=order.map(i=>{const R=t().rules[i],old=i<=2&&L>i,p=R[1].replace(/~(.+?)~/,old?`<s>$1</s>`:'$1');
+    box.innerHTML=order.map(i=>{const R=i===1&&L>=5?t().rule1b:t().rules[i],old=i<=2&&L>i,p=R[1].replace(/~(.+?)~/,old?`<s>$1</s>`:'$1');
       return`<article data-fr="paper" data-rule="${i}"><i class="tape"></i><div class="no"><svg viewBox="0 0 42 42">${RING[i%3]}</svg>${i}</div><div><h2>${R[0]}</h2><p><span>${p} </span>${i>2||old?`<em class="pen">${R[2]}</em>`:''}</p></div><svg class="mk" viewBox="0 0 30 30" aria-hidden="true"><g class="my">${MARK.ok}</g><g class="mn">${MARK.no}</g></svg></article>`}).join('')}
   for(const a of box.children){const i=+a.dataset.rule;a.className=(j[i]?.length?'bad':'good')+(i===cur?' cur':'')+(i===L?' new':'')}
   post();if(S.level>=2)$('#guard').style.top=guardTop()-$('#app').getBoundingClientRect().top-scrollY+'px';
@@ -183,7 +190,7 @@ function move(){ // place the held piece under the pointer
 }
 addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.pid)return;[drag.px,drag.py]=at(e);drag.e={clientX:e.clientX,clientY:e.clientY};
-  if(!drag.live){if(Math.hypot(drag.px-drag.sx,drag.py-drag.sy)<6)return;drag.live=true;els[drag.id].classList.add('held');stage.classList.add('dragging');clearHint(1);sfx.pick()}
+  if(!drag.live){if(Math.hypot(drag.px-drag.sx,drag.py-drag.sy)<6)return;drag.live=true;els[drag.id].classList.add('held');stage.classList.add('dragging');clearHint(1);sfx.pick();askMe()}
   move();
 });
 setInterval(()=>{ // carry the page along when a piece is held near the screen edge
@@ -330,7 +337,7 @@ async function zip(){
   for(const id of IDS)if(ITEMS[id].from===S.level){const e=els[id]||make(id);e.style.transition='none';render();e.style.setProperty('--dl',Math.random()*.25+'s');e.classList.add('arrive')}
   if(S.level===7){const p=catSpot();S.cat=p;for(const id in S.at)if(S.at[id].w==='bag'&&cellsOf(id,S.at[id]).some(([r,c])=>r>=p.r&&r<p.r+2&&c>=p.c&&c<p.c+2))toBed(id);setTimeout(sfx.meow,350)}
   save();render();sfx.ding();if(scrollY>0)scrollTo({top:0,behavior:calm?'auto':'smooth'});$('#cards').scrollTop=0;clearTimeout(msgT);plate.className='';plate.textContent=t().how;
-  await wait(30);for(const id in els)els[id].style.transition='';busy=false;
+  await wait(30);for(const id in els)els[id].style.transition='';busy=false;askMe();
 }
 const clock=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 function finish(won){
