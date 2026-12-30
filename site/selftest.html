@@ -1126,7 +1126,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.5</span>
     </div>
   </header>
 
@@ -28326,6 +28326,26 @@ function texCompact(tex) {
     // (m·v + n)/(av² + bv + c) and (m·v + n)/√(av² + bv + c) with symbolic coefficients (parameters, constants of integration):
     // ln and arctan, or √Q and ln / arcsin; the arctan and ln forms hold where the discriminant and a have the signs they need
     // (a numeric a or discriminant picks the right one); checked by differentiating at sample points
+    // m·v^p/(a·vⁿ + c) with symbolic a, c, m: v = k·w with kⁿ = |c/a| (k = ⁿ√(c/a) for odd n) leaves w^p/(1 ± wⁿ) with numbers only
+    function antiBinom(num, den, v, others) {
+      var pe = function (e) { var o = {}; others.forEach(function (q, i) { o[q] = 0.7 + 0.37 * i; }); return o; }, e0 = pe();
+      var at = function (s0, vv) { var e = Object.assign({}, e0); e[v] = vv; return ev(s0, e); };
+      var c = simp(sub(den, mk(v, "0"))), rest = "(" + den + ")-(" + c + ")", r1 = at(rest, 1), r2 = at(rest, 2); if (!isFinite(r1) || !isFinite(r2) || Math.abs(r1) < 1e-12) return null;
+      var n = Math.round(Math.log2(r2 / r1)); if (n < 3 || Math.abs(r2 / r1 - Math.pow(2, n)) > 1e-9 * Math.pow(2, n)) return null;
+      var a = simp("(" + rest + ")/" + v + "^" + n); if (has(a, v)) return null;
+      var n1 = at(num, 1), n2 = at(num, 2); if (!isFinite(n1) || Math.abs(n1) < 1e-12) return null; var p = Math.round(Math.log2(n2 / n1)); if (p < 0 || Math.abs(n2 / n1 - Math.pow(2, p)) > 1e-9 * Math.pow(2, p)) return null;
+      var m = simp("(" + num + ")/" + v + "^" + p); if (has(m, v)) return null;
+      var ca = "(" + c + ")/(" + a + ")", sg = 0; for (var t = 0; t < 12; t++) { var e = {}; others.forEach(function (q) { var mg = 0.2 + 2 * rnd(); e[q] = rnd() < 0.5 ? -mg : mg; }); var w0 = ev(ca, e); if (!isFinite(w0) || w0 === 0) continue; var s0 = w0 > 0 ? 1 : -1; if (!sg) sg = s0; else if (sg !== s0) sg = 2; }
+      var k, rho;
+      if (n % 2 === 1) { k = n === 3 ? "cbrt(" + ca + ")" : "nthRoot(" + ca + "," + n + ")"; rho = 1; }
+      else { if (sg === 1 || sg === 2) { k = "(" + ca + ")^(1/" + n + ")"; rho = 1; } else { k = "(-(" + ca + "))^(1/" + n + ")"; rho = -1; } }
+      var I = anti((p === 0 ? "1" : p === 1 ? "wQ" : "wQ^" + p) + "/(1" + (rho < 0 ? "-" : "+") + "wQ^" + n + ")", "wQ"); if (I === null) return null;
+      var out = "(" + m + ")*(" + k + ")^(" + (p + 1) + ")/(" + c + ")*(" + sub(I, { wQ: "(" + v + "/(" + k + "))" }) + ")";
+      var ok = 0, bad = 0; for (var t2 = 0; t2 < 30 && ok < 4; t2++) { var e2 = {}; others.forEach(function (q) { e2[q] = 0.4 + 2 * rnd(); }); var x0 = 0.2 + 1.2 * rnd(); e2[v] = x0;
+        var fn = function (xx) { var e3 = Object.assign({}, e2); e3[v] = xx; return ev(out, e3); }, d = nd(fn, x0, 1), fv = ev("(" + num + ")/(" + den + ")", e2); if (!isFinite(d) || !isFinite(fv)) continue; if (Math.abs(d - fv) <= 1e-6 * (1 + Math.abs(fv))) ok++; else bad++; }
+      if (!(ok >= 3 && !bad)) return null; var kn = "kQ", outK = "(" + m + ")*" + kn + "^(" + (p + 1) + ")/(" + c + ")*(" + sub(I, { wQ: "(" + v + "/" + kn + ")" }) + ")";
+      try { var sk = simp(outK); return sk.split(kn).join("(" + k + ")"); } catch (eS) { return out; }
+    }
     function antiParam(f, v) {
       var others = Object.keys(syms(f)).filter(function (k) { return k !== v; }); if (!others.length) return null;
       // a constant factor c(params)·g(v): ∫ = c·∫g
@@ -28333,6 +28353,15 @@ function texCompact(tex) {
           if (q.isOperatorNode && q.op === "/" && q.args.length === 2) { walkF(q.args[0], inv); walkF(q.args[1], !inv); return; } if (q.isOperatorNode && q.fn === "unaryMinus") { cF.push("(-1)"); walkF(q.args[0], inv); return; }
           var qs = str(q), hv = has(qs, v), hp = Object.keys(syms(qs)).some(function (k) { return k !== v; }); if (hv && hp) okF = false; (hv ? gF : cF).push(inv ? "1/(" + qs + ")" : "(" + qs + ")"); };
       try { walkF(P(f), false); } catch (eW) { okF = false; }
+      // one parameter P entering as a shift: f(v; P) = f₀(v + P), f₀(v·e^P) (ln v + P) or f₀(P·v): ∫ = F₀(v + P), e^{−P}F₀(v·e^P), F₀(Pv)/P
+      if (others.length === 1) { var Pn = others[0], shifts = [["0", function (z) { return "(" + v + "+" + z + ")"; }, function (F0) { return sub(F0, mk(v, "(" + v + "+" + Pn + ")")); }],
+          ["0", function (z) { return "(" + v + "*exp(" + z + "))"; }, function (F0) { return "exp(-" + Pn + ")*(" + sub(F0, mk(v, "(" + v + "*exp(" + Pn + "))")) + ")"; }],
+          ["1", function (z) { return "(" + z + "*" + v + ")"; }, function (F0) { return "(" + sub(F0, mk(v, "(" + Pn + "*" + v + ")")) + ")/" + Pn; }],
+          ["1", function (z) { return "(" + z + "*" + v + ")"; }, function (F0) { return sub(F0, mk(v, "(" + Pn + "*" + v + ")")); }, true]];
+        for (var si = 0; si < shifts.length; si++) { var base = shifts[si][0], f0 = simp(sub(f, mk(Pn, base))); if (Object.keys(syms(f0)).some(function (k) { return k !== v; })) continue;
+          var okS = 0, badS = 0; for (var ts = 0; ts < 10; ts++) { var pv = 0.3 + 1.5 * rnd(), vv = 0.4 + 1.6 * rnd(), e1 = {}; e1[Pn] = pv; e1[v] = vv; var e2 = {}; e2[v] = ev(shifts[si][1](String(pv)), mk(v, vv)); var a1 = ev(f, e1), a2 = ev(f0, e2) * (shifts[si][3] ? pv : 1);
+            if (!isFinite(a1) || !isFinite(a2)) continue; if (Math.abs(a1 - a2) <= 1e-9 * (1 + Math.abs(a1))) okS++; else badS++; }
+          if (okS >= 4 && !badS) { var F0 = anti(f0, v); if (F0 !== null) return simp(shifts[si][2](F0)); } } }
       if (okF && cF.length && gF.length) { var gV = gF.join("*"), Ig = anti(gV, v); if (Ig !== null) return simp("(" + cF.join("*") + ")*(" + String(Ig).replace(/\+\(0\)/g, "").replace(/\(1\)\*/g, "") + ")"); }
       var n = strip(P(f)), num = "1", den = null, sq = false;
       var isSqrt = function (q) { q = strip(q); if (q.isFunctionNode && q.fn.name === "sqrt") return str(q.args[0]); if (q.isOperatorNode && q.op === "^" && strip(q.args[1]).isConstantNode && Number(strip(q.args[1]).value) === 0.5) return str(q.args[0]);
@@ -28340,6 +28369,7 @@ function texCompact(tex) {
       if (n.isOperatorNode && n.op === "/") { num = str(n.args[0]); var sd = isSqrt(n.args[1]); if (sd !== null) { sq = true; den = sd; } else den = str(n.args[1]); }
       else if (n.isOperatorNode && n.op === "^" && strip(n.args[1]).isConstantNode && Number(strip(n.args[1]).value) === -1) den = str(n.args[0]);
       else return null;
+      if (!sq) { var bn = null; try { bn = antiBinom(num, den, v, others); } catch (eBn) { bn = null; } if (bn) return bn; }
       var N1 = deriv(num, v), N2 = N1 && deriv(N1, v); if (!N2 || !same(N2, "0")) return null;
       var m = simp(N1), nn = simp(sub(num, mk(v, "0"))); if (has(m, v)) return null;
       var D1 = deriv(den, v), D2 = D1 && deriv(D1, v), D3 = D2 && deriv(D2, v); if (!D3 || !same(D3, "0")) return null;
@@ -28355,6 +28385,7 @@ function texCompact(tex) {
           if (same(b, "0")) out = "-(" + nn + ")/((" + a + ")*" + v + ")+(" + m + ")/(" + a + ")*log(abs(" + v + "))";
         }
         else if (isFinite(dv) && dv < 0) T = "1/sqrt(" + simp("-(" + Dl + ")") + ")*log(abs((" + u + "-sqrt(" + simp("-(" + Dl + ")") + "))/(" + u + "+sqrt(" + simp("-(" + Dl + ")") + "))))";
+        else if (same(b, "0")) T = "1/sqrt((" + a + ")*(" + c + "))*atan((" + a + ")*" + v + "/sqrt((" + a + ")*(" + c + ")))";
         else T = "2/sqrt(" + Dl + ")*atan(" + u + "/sqrt(" + Dl + "))";
         if (!same(c, "0")) out = (same(m, "0") ? "0" : "(" + m + ")/(2*(" + a + "))*log(abs(" + den + "))") + (same(k, "0") ? "" : "+(" + k + ")*(" + T + ")");
       } else {
@@ -29097,7 +29128,7 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       depth = depth || 0;
       F = simp(F);
       if (depth > 2) return null;
-      var out = null;
+      var out = null, pendImp = null;
       function explicitOrImplicit(G, how, eqLatex) {   // G(x, y) = C: explicit if y can be isolated
         var ys = null;
         try { ys = isolate(G, C, y, C); } catch (e) { ys = null; }
@@ -29133,7 +29164,8 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
         if (Gy !== null && Hx !== null) {
           var ysS = null; try { ysS = isolate(Gy, "(" + Hx + ")+" + C, y, C); } catch (eS) { ysS = null; }
           if (ysS) { ysS = tidy(ysS); if (certExplicit1(F, ysS, x, y)) return { y: ysS, how: "separable: ∫ dy/B(y) = ∫ A(x) dx" }; }
-          out = explicitOrImplicit("(" + Gy + ")-(" + Hx + ")", "separable: ∫ dy/B(y) = ∫ A(x) dx"); if (out) return out;
+          // implicit only: kept, in case a later method (Bernoulli, linear, …) gives y explicitly
+          out = explicitOrImplicit("(" + Gy + ")-(" + Hx + ")", "separable: ∫ dy/B(y) = ∫ A(x) dx"); if (out) { if (out.y) return out; pendImp = out; }
         }
       }
       // exact as written (before the substitutions a person would only try when it isn't)
@@ -29240,6 +29272,7 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
           }
         }
       }
+      if (pendImp) return pendImp;
       // Lie point symmetries X = ξ∂x + η∂y: μ = 1/(η − ξF) makes dy − F dx = 0 exact
       if (depth === 0) { var lieR = null; try { lieR = lieSym(F, x, y, C); } catch (eLie) { lieR = null; } if (lieR && lieR.red) {   // explicit: s(x) − I(r) = C solved for r, then r(x, y) = R solved for y
           var Rd = lieR.red, Rsol = null; [Rd.I, logCombine(Rd.I), expMerge(Rd.I)].some(function (Ic) { if (!Ic) return false; try { Rsol = isolate(Ic, "(" + Rd.s + ")-(" + C + ")", Rd.RV, C); } catch (eI) { Rsol = null; } return !!Rsol; });
@@ -29634,7 +29667,11 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       var Kn = ev(K, mk(x, 0.37)), Kr = isFinite(Kn) ? ratStr(Kn) : null; if (Kr !== null && Math.abs(ev(Kr, {}) - Kn) <= 1e-12 * (1 + Math.abs(Kn))) K = Kr;   // e^{−x²}·e^{x²} → 1
       var aa = Math.abs(a), sq = ratStr(Math.sqrt(aa)) || "sqrt(" + ratStr(aa) + ")", sh = ratStr(b / (2 * a)), pre = ratStr(-b * b / (4 * a));
       if (sh === null || pre === null) return null;
-      var arg = sq + "*(" + x + "+(" + sh + "))", res = "(" + K + ")*" + (pre === "0" ? "" : "exp(" + pre + ")*") + "sqrt(pi)/(2*" + sq + ")*" + (a < 0 ? "erf(" : "erfi(") + arg + ")";
+      // √π/(2√|a|) = √(π/(4|a|)); √|a|·u written u/√n when 1/|a| = n is a whole number (√(1/2)·x → x/√2)
+      var inner = sh === "0" ? x : "(" + x + "+(" + sh + "))", invA = 1 / aa, invS = Math.abs(invA - Math.round(invA)) < 1e-12 ? String(Math.round(invA)) : null, c4 = ratStr(4 * aa);
+      var arg = ratStr(Math.sqrt(aa)) ? (ratStr(Math.sqrt(aa)) === "1" ? inner : ratStr(Math.sqrt(aa)) + "*" + inner) : invS ? inner + "/sqrt(" + invS + ")" : sq + "*" + inner;
+      var c4r = c4 ? ratStr(Math.sqrt(4 * aa)) : null, coef = c4 === "1" ? "sqrt(pi)" : c4r ? "sqrt(pi)/(" + c4r + ")" : c4 ? "sqrt(pi/(" + c4 + "))" : "sqrt(pi)/(2*" + sq + ")";
+      var res = (K === "1" ? "" : "(" + K + ")*") + (pre === "0" ? "" : "exp(" + pre + ")*") + coef + "*" + (a < 0 ? "erf(" : "erfi(") + arg + ")";
       // check: d/dx res = f at a few points (numerically: erf/erfi have no symbolic derivative here)
       for (var t2 = 0; t2 < 3; t2++) { var xv2 = 0.2 + 0.6 * t2, h = 1e-4, dn = (ev(res, mk(x, xv2 + h)) - ev(res, mk(x, xv2 - h))) / (2 * h), fv = ev(f, mk(x, xv2)); if (!(Math.abs(dn - fv) <= 1e-6 * (1 + Math.abs(fv)))) return null; }
       return res;
@@ -58054,7 +58091,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["j\\left(t\\right)=t^{2}",""],
 ["\\frac{dB}{dt}=jB\\left(1-\\frac{B}{L}\\right)","t^{3}"],
 ["\\frac{dN}{ds}=N\\left(1-N\\right),N\\left(0\\right)=0.5","e^{-s}"],
-["y'=xy\\left(2-y\\right)","\\frac{2e^{x^{2}}}{e^{x^{2}}"],
+["y'=xy\\left(2-y\\right)","\\frac{e^{x^{2}}}{\\frac{e^{x^{2}}}{2}"],
 ["\\frac{dR}{dt}=R\\left(R-1\\right)\\left(R-3\\right),R\\left(0\\right)=2","\\left(4e^{6t} + 1\\right)^{3}"],
 ["\\frac{dV}{dt}=V\\left(1-V\\right)\\left(V-2\\right)","\\pm\\sqrt"],
 ["y'=y\\left(y-1\\right)\\left(y-2\\right)\\left(y-3\\right)\\left(y-5\\right),y\\left(0\\right)=1.5","numerical"],
@@ -58169,6 +58206,8 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
   ["y'=x^{2}+y^{2}","J_{-\\frac{3}{4}}"],
   ["y''=\\frac{y'^{2}}{y}+\\frac{y'}{x}","e^{"],
   ["yy''-y'^{2}=y^{2}","\\frac{x^{2}}{2}"],
+  ["xy''=y'+y'^{3}","- x^{2}}"],
+  ["x^{2}y''=y'^{2}x","\\operatorname{Ei}"],
   ["A_{28}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{7}+x+1\\right)}{\\sqrt{x^{2}+1}}dx","\\sum_{"],
 ["y'=e^{-2x}x^{\\frac{2}{3}}","{}_{1}F_{1}"],
 ["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
