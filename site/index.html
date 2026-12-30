@@ -1044,7 +1044,7 @@ async function zip(){
 }
 const clock=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 /* ---------- the result, as a picture to share ---------- */
-let shot=null;window.__pic=w=>picture(w);
+let shot=null;
 async function picture(won){
   const T=t().pic,n=1080,worn=Object.keys(S.at).filter(i=>S.at[i].w==='me'),k=still;
   const show=worn.map(i=>`.g.${i}`).join(','),css=`.t1,.t2{visibility:hidden}.g,.lids,.m0,.m1,.m2,.open{display:none}${show?show+'{display:inline}':''}.${won?'m2':'m1'}{display:inline}`;
@@ -1055,7 +1055,7 @@ ${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 4
 <rect y="968" width="${n}" height="112" fill="${INK}"/>${k(draw([L('0,966 300,970 600,964 1080,968',9)],121))}</svg>`;
   const img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
   await new Promise((r,x)=>{img.onload=r;img.onerror=x;img.src=url});
-  const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.drawImage(img,0,0,n,n);URL.revokeObjectURL(url);
+  const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,n,n);URL.revokeObjectURL(url);
   await Promise.all(['700 60px "Barlow Condensed"','500 30px "Shantell Sans"','700 30px "Shantell Sans"'].map(f=>document.fonts.load(f,'aşğİ')));
   const pen='"Shantell Sans","Comic Sans MS",cursive',sign='"Barlow Condensed","Arial Narrow",sans-serif';
   const put=(s,x,y,size,font,color,max,w=700,al='left')=>{let z=size;do{g.font=`${w} ${z}px ${font}`;z-=2}while(g.measureText(s).width>max&&z>14);g.fillStyle=color;g.textAlign=al;g.fillText(s,x,y)};
@@ -1067,7 +1067,7 @@ ${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 4
 }
 async function drawPicture(won){
   const T=t().pic,b=$('#save'),i=$('#picI'),w=$('#picW'),mine=shot={};b.disabled=true;i.hidden=true;w.hidden=false;w.textContent=T.busy;b.querySelector('span').textContent=T.save;i.alt=T.alt+': '+[T.got(S.level,won),...T.line(clock(S.ms),S.fails,Object.keys(S.at).filter(q=>S.at[q].w==='me').length)].join(', ');
-  try{const blob=await picture(won);if(shot!==mine)return;mine.file=new File([blob],'one-bag.png',{type:'image/png'});i.src=mine.url=URL.createObjectURL(blob);i.hidden=false;w.hidden=true;b.disabled=false}catch{if(shot===mine){$('#pic').hidden=true;b.hidden=true}}
+  try{const blob=await picture(won);if(shot!==mine)return;if(!blob)throw 0;mine.file=new File([blob],'one-bag.png',{type:'image/png'});i.src=mine.url=URL.createObjectURL(blob);i.hidden=false;w.hidden=true;b.disabled=false}catch{if(shot===mine){$('#pic').hidden=true;b.hidden=true}}
 }
 $('#save').onclick=async()=>{const f=shot?.file;if(!f)return;const text=$('#share').textContent;
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],text});return}}catch(e){if(e.name==='AbortError')return}
