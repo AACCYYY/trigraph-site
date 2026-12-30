@@ -1105,11 +1105,19 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
 @media (max-width: 345px) { .brand b { display: none; } }
 /* phones: the slider's speed / back-and-forth / step controls go to a second line instead of being cut off */
 @media (max-width: 520px) { .sliderInner { flex-wrap: wrap; row-gap: 6px; } .sliderOpts { margin-left: auto; } }
-#homeLink { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 7px; background: rgba(255,255,255,.12); color: #fff; font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; flex: none; }
-#homeLink:hover { background: rgba(255,255,255,.22); }
+#homeLink { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: #6042a6; color: #fff; font-size: 12.5px; font-weight: 700; text-decoration: none; white-space: nowrap; flex: none; transition: transform .18s ease, box-shadow .18s ease; }
+/* TriGraph's curve colours drift past; the strip is two identical halves, so the loop has no seam */
+#homeLink::before { content: ""; position: absolute; z-index: -2; top: 0; bottom: 0; left: 0; width: 600%; background: linear-gradient(90deg, #c74440, #b5478f, #6042a6, #2d70b3, #2a7d6b, #2f7d3c, #a8580f, #c74440) 0 0 / 50% 100%; animation: homeFlow 9s linear infinite; }
+#homeLink::after { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.38), transparent); transform: translateX(-130%) skewX(-18deg); animation: homeShine 5s ease-in-out infinite; }
+#homeLink svg { width: 16px; height: 16px; flex: none; animation: homeHop 5s ease-in-out infinite; }
+#homeLink:hover { transform: translateY(-1px) scale(1.05); box-shadow: 0 3px 14px rgba(181,71,143,.6); }
+#homeLink:active { transform: scale(.97); }
 #homeLink:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#homeLink svg { width: 16px; height: 16px; flex: none; }
-@media (max-width: 900px) { #homeLink { width: 32px; height: 32px; padding: 0; justify-content: center; } #homeLink span { display: none; } }
+@keyframes homeFlow { to { transform: translateX(-50%); } }
+@keyframes homeShine { 0%, 60% { transform: translateX(-130%) skewX(-18deg); } 85%, 100% { transform: translateX(260%) skewX(-18deg); } }
+@keyframes homeHop { 0%, 62%, 82%, 100% { transform: none; } 68% { transform: translateY(-3px) rotate(-8deg); } 75% { transform: translateY(0) rotate(5deg); } }
+@media (max-width: 900px) { #homeLink { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 50%; } #homeLink span { display: none; } }
+@media (prefers-reduced-motion: reduce) { #homeLink, #homeLink::before, #homeLink::after, #homeLink svg { animation: none; transition: none; } }
 </style>
 </head>
 <body>
@@ -1131,7 +1139,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.3</span>
     </div>
   </header>
 
