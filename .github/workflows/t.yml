@@ -3,10 +3,10 @@ on: {push: {branches: [onebag-test]}}
 jobs:
   safari:
     runs-on: macos-15
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo safaridriver --enable; sw_vers; system_profiler SPAudioDataType | head -30
           pip3 install --break-system-packages -q selenium
-          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &) ; sleep 2; python3 t.py
+          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &) ; sleep 2; python3 t.py; U=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot $U; xcrun simctl bootstatus $U -b | tail -1; python3 ios.py
