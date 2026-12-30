@@ -19,7 +19,11 @@ const ruleAt=k=>{for(let i=Math.min(S.level,LAST)-1;i>=0;i--)if(TRIP.rules[i][0]
 const span=()=>{const[a,b]=TRIP.day;return LAST>1?Math.round(a+(b-a)*(S.level-1)/(LAST-1)):a};
 const allDone=()=>Object.keys(TRIPS).filter(k=>k!=='pilot'&&!BOOK.done[k]).length;
 function arrive(at,l){for(const id of IDS)if(ITEMS[id].from===l)at[id]={w:'bed',rot:0};return at}
-function valid(s){if(!s||!s.at||!Array.isArray(s.order))return false;s.trip??='you';if(s.trip==='daily'?s.n!==today():!TRIPS[s.trip])return false;pickTrip(s.trip,s.n);const b=TRIP.rules.findIndex(R=>R[0]==='block')+1;
+function valid(s){if(!s||!s.at||!Array.isArray(s.order))return false;s.trip??='you';if(s.trip==='daily'?!(s.n===today()||(s.old&&s.n>0&&s.n<today())):!TRIPS[s.trip])return false;pickTrip(s.trip,s.n);const b=TRIP.rules.findIndex(R=>R[0]==='block')+1;
+  if(TRIP.key&&s.trip!=='you'&&s.level>=1&&s.level<=LAST){ // a bag saved before this passenger's luggage changed: put the new things on the bed
+    for(const i in s.at)if(!IDS.includes(i)||ITEMS[i].from>s.level)delete s.at[i];
+    for(const i of IDS)if(ITEMS[i].from<=s.level&&!s.at[i]){s.at[i]={w:'bed',rot:0};s.order.push(i)}
+    if(s.cat&&TRIP.spots&&!TRIP.spots.includes(s.cat.r+','+s.cat.c)){const[r,c]=TRIP.spots[0].split(',').map(Number);s.cat={r,c};for(const i in s.at)if(s.at[i].w==='bag'&&cellsOf(i,s.at[i]).some(([y,x])=>y>=r&&y<r+2&&x>=c&&x<c+2))s.at[i]={w:'bed',rot:0}}}
   return s.level>=1&&s.level<=LAST&&Object.keys(s.at).every(i=>IDS.includes(i))&&IDS.every(i=>(ITEMS[i].from<=s.level)===!!s.at[i])&&(!b||s.level<b||!!s.cat)}
 
 /* ---------- sound: see JAZZ ---------- */
@@ -339,6 +343,7 @@ function catSpot(){ // straight onto the softest thing you own
 }
 async function zip(){
   if(busy||S.end)return;busy=true;clearHint();began();const j=judge(S),bad=[];for(let i=S.level;i>=1;i--)if(j[i]?.length)bad.push(i);
+  S.log=(S.log||[]).concat(Array.from({length:S.level},(_,i)=>j[i+1]?.length?0:1).join('')).slice(-40);
   if(bad.length){S.fails++;save();bagEl.classList.add('burst');sfx.no();const i=bad[0];focusRule=i;drawRules(j);say(says(i).fail);
     const c=$(`#cards [data-rule="${i}"]`);shake(c);c.scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'});$('#meSvg').classList.add('sad');
     for(const id of j[i])if(els[id])shake(els[id]);
@@ -361,13 +366,16 @@ async function zip(){
 const clock=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 /* ---------- the result, as a picture to share ---------- */
 let shot=null;
+const tiles=()=>{ // the daily bag is the same for everyone, so its picture must not show how it was packed
+  const L=squares().split('\n').map(r=>r==='…'?null:[...r]),h=Math.min(74,360/L.length),x0=381-(5*h*1.25-h*.25)/2,y0=525-(L.length*h)/2;
+  return L.map((r,i)=>r?r.map((s,k)=>k<5?`<g transform="translate(${n1(x0+k*h*1.25)} ${n1(y0+i*h+h*.06)}) scale(${h*.0088})">${still(draw(both(s==='🟩'?C.green:C.red,box(2,2,96,96,14),7),130+i*5+k))}</g>`:'').join(''):`<text x="381" y="${n1(y0+i*h+h*.6)}" text-anchor="middle" font-size="${n1(h*.8)}" fill="${INK}">…</text>`).join('')};
 async function picture(won){
   const T=t().pic,n=1080,worn=Object.keys(S.at).filter(i=>S.at[i].w==='me'),k=still;
   const show=worn.map(i=>`.g.${i}`).join(','),css=`.t1,.t2{visibility:hidden}.g,.lids,.m0,.m1,.m2,.open{display:none}${show?show+'{display:inline}':''}.${won?'m2':'m1'}{display:inline}`;
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}" viewBox="0 0 ${n} ${n}"><style>${css}</style><defs>${$('#grain').outerHTML}</defs><rect width="${n}" height="${n}" fill="#f8c74f"/>${k(draw([pencil('#ffffff30',30,30,520,220,8,34,.1),pencil('#ffffff28',560,240,490,300,9,34,.1),pencil('#8a4a0014',40,640,560,260,8,34,.1)],74))}
 <g transform="translate(46 40) scale(1.3)">${k(draw(TITLEPLAN,62))}</g>
 <g transform="translate(738 196) scale(1.46)">${k(draw(person().plan,50))}</g>
-${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 42,750! z',9)],120))}<rect x="64" y="318" width="634" height="414" fill="#eaf6ef"/><g transform="translate(64 318) scale(${634/224} ${414/154}) translate(-388 -254)">${xray()}</g>
+${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 42,750! z',9)],120))}<rect x="64" y="318" width="634" height="414" fill="#eaf6ef"/>${TRIP.daily&&won?tiles():`<g transform="translate(64 318) scale(${634/224} ${414/154}) translate(-388 -254)">${xray()}</g>`}
 <rect y="968" width="${n}" height="112" fill="${INK}"/>${k(draw([L('0,966 300,970 600,964 1080,968',9)],121))}</svg>`;
   const img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
   await new Promise((r,x)=>{img.onload=r;img.onerror=x;img.src=url});
@@ -375,10 +383,10 @@ ${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 4
   await Promise.all(['700 60px "Barlow Condensed"','500 30px "Shantell Sans"','700 30px "Shantell Sans"'].map(f=>document.fonts.load(f,'aşğİ')));
   const pen='"Shantell Sans","Comic Sans MS",cursive',sign='"Barlow Condensed","Arial Narrow",sans-serif';
   const put=(s,x,y,size,font,color,max,w=700,al='left')=>{let z=size;do{g.font=`${w} ${z}px ${font}`;z-=2}while(g.measureText(s).width>max&&z>14);g.fillStyle=color;g.textAlign=al;g.fillText(s,x,y)};
-  put(T.saw,58,272,38,pen,INK,560);put(gotText(won),54,850,104,sign,INK,650);
+  put(TRIP.daily&&won?more().sawDay:T.saw,58,272,38,pen,INK,560);put(gotText(won),54,850,104,sign,INK,650);
   put(T.line(clock(S.ms),S.fails,worn.length).slice(0,2).join(' · '),58,900,29,pen,'#1d4fa3',660);put(T.line(clock(S.ms),S.fails,worn.length)[2]||(S.trip==='you'?t().pyj:''),58,941,29,pen,'#1d4fa3',660);
   g.save();g.translate(470,684);g.rotate(-.1);g.font=`700 80px ${sign}`;const m=g.measureText(stampText(won)).width;g.globalAlpha=.9;g.strokeStyle=g.fillStyle='#c93420';g.lineWidth=9;g.strokeRect(-m/2-26,-50,m+52,97);g.textAlign='center';g.fillText(stampText(won),0,27);g.restore();
-  put(T.dare,54,1040,42,pen,'#f9bd3a',430);put('playonebag.pages.dev'+(lang==='tr'?'/tr':''),n-54,1040,42,pen,'#fff',520,700,'right');
+  put(T.dare,54,1040,42,pen,'#f9bd3a',430);put('playonebag.pages.dev'+(TRIP.daily&&won?(lang==='tr'?'/tr/':'/')+'?bag='+S.n:lang==='tr'?'/tr':''),n-54,1040,42,pen,'#fff',520,700,'right');
   return new Promise(r=>c.toBlob(r,'image/png'));
 }
 async function drawPicture(won){
@@ -394,16 +402,19 @@ function tally(e,n=0){if(!/(^|\.)playonebag\.pages\.dev$/.test(location.hostname
 const person=()=>PEOPLE[TRIP.who||S.trip],gotText=won=>TRIP.daily?more().daily+' '+S.n:more().got(S.level,LAST,won),stampText=won=>won?(TRIP.daily?more().dStamp:S.trip==='pilot'?tale().stamp:t().pic.stamp(true)):t().pic.stamp(false);
 function began(){const k=Object.keys(TRIPS).indexOf(S.trip);TRIP.daily?tally('day',1):k?tally('trip',k):tally('rule',1)}
 function prize(){const m=[1,+!S.fails,+!S.hints];
-  if(TRIP.daily){const d=BOOK.day;if(d.last!==S.n){d.run=d.last===S.n-1?(d.run||0)+1:1;d.best=Math.max(d.best||0,d.run);d.last=S.n;d.total=(d.total||0)+1;d.m=m}}
+  if(TRIP.daily){const d=BOOK.day;if(!S.old&&!(d.last>=S.n)){d.run=d.last===S.n-1?(d.run||0)+1:1;d.best=Math.max(d.best||0,d.run);d.last=S.n;d.total=(d.total||0)+1;d.m=m}}
   else BOOK.done[S.trip]=(BOOK.done[S.trip]||[0,0,0]).map((x,i)=>x|m[i])}
+const squares=()=>{const l=S.log||[],n=l.length>6?[...l.slice(0,3),null,...l.slice(-2)]:l;return n.map(r=>r?[...r].map(x=>+x?'🟩':'🟥').join(''):'…').join('\n')}; // one row per zip, one square per rule: gives nothing away
+const site=()=>/\.pages\.dev$/.test(location.hostname)?'https://playonebag.pages.dev/'+(lang==='tr'?'tr/':''):'';
 const stars=m=>`<span class="marks3" role="img" aria-label="${m.filter(Boolean).length} / 3">${m.map(x=>STAR[+!!x]).join('')}</span>`;
 function finish(won){
   const T=t(),M=more(),day=TRIP.daily,you=S.trip==='you',w=Object.keys(S.at).filter(i=>S.at[i].w==='me').length;$('#end').hidden=false;$('#end').className=won?'won':'lost';
   const word=!won?T.lose:day?M.dWin:tale().word||T.win;$('#flap').innerHTML=[...word].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join('');$('#flap').setAttribute('aria-label',word);
-  $('#endT').textContent=!won?T.loseT(S.level):day?M.dWinT:tale().winT||T.winT;$('#endP').textContent=!won?(S.cat&&guest()==='cat'?T.loseP:T.losePn):day?M.dWinP(BOOK.day.run||1):you?T.winP:tale().win;$('#endS').innerHTML=won?stars([1,!S.fails,!S.hints]):'';$('#endS').title=M.marks.join(', ');
+  $('#endT').textContent=!won?T.loseT(S.level):day?S.old?M.dOldT(S.n):M.dWinT:tale().winT||T.winT;$('#endP').textContent=!won?(S.cat&&guest()==='cat'?T.loseP:T.losePn):day?S.old?M.dOldP:M.dWinP(BOOK.day.run||1):you?T.winP:tale().win;$('#endS').innerHTML=won?stars([1,!S.fails,!S.hints]):'';$('#endS').title=M.marks.join(', ');
   $('#pic').hidden=false;$('#save').hidden=/claude/.test(location.hostname);drawPicture(won);const k=Object.keys(TRIPS).indexOf(S.trip);if(day){if(won)tally('day',2)}else if(k){if(won)tally('pack',k)}else tally(won?'won':'left',S.level);
   for(const k of['copy','retry','back'])$('#'+k+'>span').textContent=T[k];$('#next>span').textContent=M[won?'next':'board'];$('#back').hidden=won;$('#retry').hidden=!won;const who=TALES[lang][TRIP.who||S.trip].name;
-  $('#share').textContent=(day&&won?M.shareDay(S.n,clock(S.ms),S.fails):you?T.share(S.level,clock(S.ms),won):won?M.shareWin(who,clock(S.ms)):M.shareLose(who,S.level,LAST))+(/\.pages\.dev$/.test(location.hostname)?' playonebag.pages.dev'+(lang==='tr'?'/tr':''):'');$('#maker').textContent=T.maker;$('#maker').href='https://adayasar.pages.dev/'+(lang==='tr'?'tr/':'');
+  $('#grid').hidden=!(day&&won);$('#grid').textContent=day&&won?squares():'';
+  $('#share').textContent=(day&&won?M.shareDay(S.n,clock(S.ms),S.hints)+'\n'+squares()+(site()?'\n'+site()+'?bag='+S.n:''):you?T.share(S.level,clock(S.ms),won):won?M.shareWin(who,clock(S.ms)):M.shareLose(who,S.level,LAST))+(day&&won?'':/\.pages\.dev$/.test(location.hostname)?' playonebag.pages.dev'+(lang==='tr'?'/tr':''):'');$('#maker').textContent=T.maker;$('#maker').href='https://adayasar.pages.dev/'+(lang==='tr'?'tr/':'');
   JAZZ.stop();if(won){P('ding',{at:.5,rate:1});if(!day&&S.trip!=='pilot')P('no',{at:1.9,g:.7});if(S.trip==='pilot')P('plane',{at:1.6})}else P('plane');frames();
   $('#endT').focus();
 }
@@ -414,15 +425,15 @@ function board(){
   $('#boardT').textContent=M.boardT;$('#boardP').textContent=M.boardP;$('#stay>span').textContent=M.give;$('#stay').hidden=!!S.end||!!TRIP.daily;$('#close>span').textContent=M.close;$('#legend').innerHTML=M.marks.map(x=>`<span>${STAR[1]}${x}</span>`).join('');
   const face=k=>`<svg class="face" viewBox="${PEOPLE[k].crop}" aria-hidden="true">${still(draw(PEOPLE[k].plan,50))}</svg>`;
   $('#daily').innerHTML=`<div class="cal"><small>${M.dailyNo(n)}</small><b>${new Date().getDate()}</b></div><div><h3>${M.daily}</h3><p>${doneDay?M.dailyDone:M.dailyP}</p></div>${run?`<em>${doneDay&&d.m?stars(d.m):''}<span>${M.streak(run)}</span></em>`:''}`;
-  $('#rows').innerHTML=Object.keys(TRIPS).map(k=>{const A=TALES[lang][k],lock=k==='pilot'&&left>0,m=BOOK.done[k],s=midway(k),N=TRIPS[k].rules.length;
+  $('#rows').innerHTML=['you','snow','astro','kid','chef','nana','cats','magic','vamp','pilot'].map(k=>{const A=TALES[lang][k],lock=k==='pilot'&&left>0,m=BOOK.done[k],s=midway(k),N=TRIPS[k].rules.length;
     return`<button type="button" data-go="${k}" class="${lock?'lock':''}${k===S.trip?' cur':''}"${lock?' aria-disabled="true"':''}>${face(k)}<span class="nm"><b>${lock?'???':A.name}</b><i>${lock?M.st.lock:A.to}</i></span><span class="st">${m?stars(m):lock?'':`<i>${s&&s.level>1?M.st.mid(s.level,N):M.st.new}</i>`}<small>${lock?'':M.flight+' '+A.no}</small></span></button>`}).join('');
   el.hidden=false;frames();$('#close').focus({preventScroll:true});
 }
 function shutBoard(){$('#board').hidden=true}
-function travel(k){ // put this bag aside and pick up another
-  if(busy)return;if(k===S.trip&&!S.end&&(k!=='daily'||S.n===today())){shutBoard();$('#end').hidden=true;hearing();return}
+function travel(k,n){ // put this bag aside and pick up another
+  if(busy)return;if(k===S.trip&&!S.end&&(k!=='daily'||S.n===(n||today()))){shutBoard();$('#end').hidden=true;hearing();return}
   clearHint();if(!S.end)BOOK.saves[S.trip]=S;else delete BOOK.saves[S.trip];
-  const o=BOOK.saves[k];delete BOOK.saves[k];S=o&&valid(o)&&!o.end?o:fresh(k);load();shutBoard()}
+  const o=BOOK.saves[k];delete BOOK.saves[k];S=o&&valid(o)&&!o.end&&(k!=='daily'||o.n===(n||today()))?o:fresh(k,n);if(n&&n!==today())S.old=1;load();shutBoard()}
 function load(){past=[];focusRule=0;shown={};layer.textContent='';els={};bagEl.className='';stage.classList.remove('closing','live');$('#end').hidden=true;$('#chips').textContent='';catNo=0;dress();words();hearing();save();render();requestAnimationFrame(()=>requestAnimationFrame(()=>stage.classList.add('live')));if(scrollY)scrollTo(0,0)}
 function dress(){ // the right person, the right lodger, the right suitcase
   const k=TRIP.who||S.trip;if($('#meArt').dataset.k!==k){$('#meArt').dataset.k=k;$('#meArt').innerHTML=`<svg id="meSvg" viewBox="-6 -12 232 526" aria-hidden="true">${draw(PEOPLE[k].plan,50)}</svg>`}
@@ -431,7 +442,7 @@ function dress(){ // the right person, the right lodger, the right suitcase
   $('.lid .in').innerHTML=lid(liningPlan,65);$('.lid .out').innerHTML=lid(lidPlan,64,`<mask id="zm" maskUnits="userSpaceOnUse" x="0" y="0" width="868" height="568">${z}class="m" fill="none"/></mask><rect class="z" mask="url(#zm)" x="17" y="17" width="834" height="534" rx="46"/>`).replace('<mask','<g id="teeth"><mask').replace('</svg>','</g></svg>')+`<div id="stamp"><svg viewBox="0 0 250 126">${still(draw(STAMPPLAN,66))}</svg></div>`;
 }
 function undo(){if(!past.length||busy)return;S.at=past.pop();sfx.turn();commit()}
-function restart(){clearHint();S=fresh(S.trip,S.n||today());load()}
+function restart(){clearHint();const o=S.old;S=fresh(S.trip,S.n||today());if(o)S.old=1;load()}
 function words(){
   document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t()[e.dataset.t];$('#boardB').textContent=more().board;
   $('#sub').textContent=TRIP.daily?`${more().daily}, ${more().dailyNo(S.n)}`:S.trip==='you'?t().sub:[tale().name,more().flight+' '+tale().no,tale().to].join(' · ');
@@ -469,6 +480,7 @@ function start(d){
   if(/^\/tr(\/|$)/.test(location.pathname))lang='tr';
   if(o?.BOOK)BOOK={saves:{},done:{},day:{},...o.BOOK};if(o?.S?.end&&!o.S.trip){BOOK.done.you??=[1,+!o.S.fails,+!o.S.hints]}
   S=valid(o?.S)&&!o.S.end?o.S:fresh(TRIPS[o?.S?.trip]?o.S.trip:'you');studio();dress();hearing();words();render();
+  const link=+new URLSearchParams(location.search).get('bag');if(link>=1&&link<=today()&&Number.isInteger(link)){travel('daily',link===today()?undefined:link);save()}if(location.search.includes('bag='))try{history.replaceState(null,'',location.pathname)}catch{} // a friend's link opens that day's bag
   let last=stage.clientWidth;const ro=new ResizeObserver(()=>{if(!drag&&stage.clientWidth!==last){last=stage.clientWidth;render()}});ro.observe(stage);
   addEventListener('resize',()=>drag||render());document.fonts?.ready.then(()=>drag||render());document.fonts?.addEventListener?.('loadingdone',()=>drag||busy||render());requestAnimationFrame(()=>requestAnimationFrame(()=>stage.classList.add('live')));
 }
