@@ -131,14 +131,14 @@ header p{margin:0;flex:1 1 200px;font:500 17px/1.2 var(--pen)}
 #end{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--wall) 94%,transparent);display:grid;place-items:center;padding:16px;overflow:auto}
 .pass{position:relative;width:min(560px,100%);padding:10px;rotate:-.6deg;animation:slip .5s cubic-bezier(.2,1.2,.4,1)}
 #flap{background:var(--ink);padding:26px 12px;display:flex;justify-content:center;gap:5px}#flap b{background:#47294d;color:#f9bd3a;font:700 clamp(28px,8vw,52px)/1 var(--sign);padding:.16em .2em .2em;min-width:.85em;text-align:center;border-radius:5px;animation:flip .45s calc(var(--i)*.09s + .3s) backwards;background-image:linear-gradient(transparent 49%,#2a1a2e 49% 52%,transparent 52%)}@keyframes flip{from{transform:rotateX(90deg);opacity:0}}
-.pass>div:last-child{padding:20px 18px 18px}#endT{margin:0;font:700 36px/1 var(--sign);outline:0}#endP{margin:8px 0 18px;font-size:17px}
-#stats{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin:0 0 18px}#stats dt{font-size:15px}#stats dd{margin:0;font:700 28px/1.1 var(--pen);color:#1d4fa3}
-#share{background:#fbe6a2;padding:12px 14px;margin:0 0 16px;user-select:text;-webkit-user-select:text}
-#maker{display:inline-block;margin-top:14px;padding:6px 0;color:inherit;font:500 16px var(--pen);text-underline-offset:5px}.go{display:flex;gap:10px;flex-wrap:wrap}.go button{position:relative;min-height:48px;padding:0 20px;font:700 17px var(--pen)}.go #copy{--fr:var(--hot);color:#fff}
-@media(max-width:599px){.pass>div:last-child{padding:16px 10px 12px}#endT{font-size:31px}.go button{padding:0 14px}}
+#flap{padding-block:16px!important}.pass>div:last-child{padding:16px 18px 14px}#endT{margin:0;font:700 36px/1 var(--sign);outline:0}#endP{margin:6px 0 12px;font-size:17px}
+#pic{position:relative;aspect-ratio:1;width:min(100%,52vh);min-width:220px;margin:0 auto 16px;background:#f8c74f;display:grid;place-items:center;font:500 17px var(--pen);overflow:hidden;rotate:.5deg}#pic img{width:100%;height:100%;display:block;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+#share{display:none;background:#fbe6a2;padding:12px 14px;margin:0 0 16px;user-select:text;-webkit-user-select:text}
+#maker{display:inline-block;margin-top:14px;padding:6px 0;color:inherit;font:500 16px var(--pen);text-underline-offset:5px}.go{display:flex;gap:10px;flex-wrap:wrap}.go button{position:relative;min-height:48px;padding:0 20px;font:700 17px var(--pen)}.go #save{--fr:var(--hot);color:#fff}.go #save:disabled{opacity:.6}
+@media(max-width:599px){.pass>div:last-child{padding:16px 10px 12px}#endT{font-size:31px}.go{gap:8px}.go button{flex:1 1 calc(50% - 8px);padding:0 6px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<div id="end" hidden role="dialog" aria-modal="true" aria-labelledby="endT"><div class="pass" data-fr="paper"><div id="flap" role="img"></div><div><h2 id="endT" tabindex="-1"></h2><p id="endP"></p><dl id="stats"></dl><p id="share"></p><div class="go"><button type="button" id="copy" data-fr="b"><span></span></button><button type="button" id="retry" data-fr="b"><span></span></button><button type="button" id="back" data-fr="b"><span></span></button></div><a id="maker" href="https://adayasar.pages.dev/"></a></div></div></div>
+<div id="end" hidden role="dialog" aria-modal="true" aria-labelledby="endT"><div class="pass" data-fr="paper"><div id="flap" role="img"></div><div><h2 id="endT" tabindex="-1"></h2><p id="endP"></p><div id="pic"><img id="picI" alt="" hidden><span id="picW"></span></div><p id="share"></p><div class="go"><button type="button" id="save" data-fr="b"><span></span></button><button type="button" id="copy" data-fr="b"><span></span></button><button type="button" id="retry" data-fr="b"><span></span></button><button type="button" id="back" data-fr="b"><span></span></button></div><a id="maker" href="https://adayasar.pages.dev/"></a></div></div></div>
 </div>
 <script id="logic">
 /* One Bag: pure game logic (no DOM). Tested separately in Node. */
@@ -664,6 +664,7 @@ rules:[,
 fail:[,'Something is still out here.','A liquid is loose.','Security can’t frown at that.','Too tall.','Too heavy. Drag some clothes onto the passenger.','Row 14 is upset.','Too close to the cat.','She’ll hear it rattle.','That’s a liquid now.','That’s air. Air costs extra.'],
 agents:[,,['Kemal','Anything wet?','Loads'],['Ingrid','I’m not angry. This is my face.','Understood'],['Osei','The new plane is shorter than me.','Cosy'],['Pip','Down here.','Hello!'],['Marco','I smelled rule six coming.','Rude'],['June','I’m not crying. I’m allergic.','Bless you'],['Edith','If it breaks, I’ll know.','Yes, ma’am'],['Vera','Technically, so are you.','Fair'],['Bo','Mmmf.','Breathe!']],
 rule1b:['Nothing stays on the bed.','Pack it or wear it. Both count.','we gave in on this one'],ask:['Put some clothes on me!','Use some up on me!','Wear it','Use it up'],
+pic:{saw:'What security saw',got:(n,w)=>w?'All 10 rules':`Rule ${n} of 10`,sub:w=>w?'Then they cancelled the flight.':'Then the plane left.',stamp:w=>w?'CANCELLED':'DEPARTED',line:(c,f,n)=>[`Packed for ${c}`,f===1?'Refused at the zip once':f?`Refused at the zip ${f} times`:'Never refused at the zip',n?`Wearing or using ${n} thing${n===1?'':'s'}`:'Still in pyjamas'],dare:'Can you pack it?',save:'Share picture',busy:'Drawing…',saved:'Saved',alt:'Your result as a picture'},
 early:'It’s far too warm to put that on.',nowear:x=>`You can’t wear that. ${x}: no.`,noglobe:'You can’t use up a snow globe.',cat:['No.','Still no.','It opened one eye. You stopped.','The cat has more legroom than you.'],
 place:x=>`Try this spot: ${x}.`,wear:x=>`Wear this: ${x}.`,use:x=>`Use this up on yourself: ${x}.`,out:x=>`Back on the bed: ${x}.`,good:'The stranger nods. Everything’s in place, so zip it.',noidea:'The stranger shrugs. Try moving something first.',
 on:'Wearing',all:'Everything fits. Zip it!',
@@ -691,6 +692,7 @@ rules:[,
 fail:[,'Dışarıda hâlâ bir şey var.','Poşetin dışında sıvı var.','Güvenlik buna kaş çatamıyor.','Fazla yüksek.','Fazla ağır. Yolcunun üstüne birkaç kıyafet sürükle.','14. sıra üzgün.','Kediye fazla yakın.','Tıngırtısını duyar.','O artık bir sıvı.','Bu hava. Hava ücretli.'],
 agents:[,,['Kemal','Islak bir şey var mı?','Epey'],['Ingrid','Kızgın değilim. Yüzüm böyle.','Anlaşıldı'],['Osei','Yeni uçak benden kısa.','Şirinmiş'],['Pip','Aşağıdayım.','Merhaba!'],['Marco','Altıncı kuralın kokusunu aldım.','Ayıp ama'],['June','Ağlamıyorum. Alerjim var.','Çok yaşa'],['Edith','Kırılırsa haberim olur.','Peki efendim'],['Vera','Teknik olarak siz de öylesiniz.','Haklısınız'],['Bo','Mmmf.','Nefes al!']],
 rule1b:['Yatakta hiçbir şey kalmayacak.','Bavula koyun ya da giyin. İkisi de sayılır.','bunda pes ettik'],ask:['Bana biraz kıyafet giydir!','Birazını bende kullan!','Giydir','Kullan, bitsin'],
+pic:{saw:'Güvenliğin gördüğü',got:(n,w)=>w?'10 kuralın hepsi':`10 kuraldan ${n}. kural`,sub:w=>w?'Sonra uçuşu iptal ettiler.':'Sonra uçak kalktı.',stamp:w=>w?'İPTAL':'KALKTI',line:(c,f,n)=>[`Toplama süresi ${c}`,f?`Fermuarda ${f} kez ret`:'Fermuarda hiç ret yok',n?`Üstünde ya da kullanılan: ${n}`:'Hâlâ pijamalı'],dare:'Sen toplayabilir misin?',save:'Resmi paylaş',busy:'Çiziliyor…',saved:'Kaydedildi',alt:'Sonucun, resim olarak'},
 early:'Bunu giymek için hava fazla sıcak.',nowear:x=>`Bunu giyemezsin. ${x}: olmaz.`,noglobe:'Kar küresini kullanıp bitiremezsin.',cat:['Hayır.','Hâlâ hayır.','Tek gözünü açtı. Vazgeçtin.','Kedinin bacak mesafesi seninkinden geniş.'],
 place:x=>`Burayı dene: ${x}.`,wear:x=>`Üstüne giy: ${x}.`,use:x=>`Kendinde kullanıp bitir: ${x}.`,out:x=>`Yatağa geri koy: ${x}.`,good:'Yabancı başını sallıyor. Her şey yerinde, fermuarı çek.',noidea:'Yabancı omuz silkiyor. Önce bir şeyin yerini değiştir.',
 on:'Üstünde',all:'Her şey sığdı. Fermuarı çek!',
@@ -859,7 +861,7 @@ function showGhost(g){
 function drop(id,g,rot){
   if(g.w==='none'){sfx.no();return false}
   if(g.w==='me'&&!usable(id,S.level)){say(id==='globe'?t().noglobe:S.level<5&&(ITEMS[id].wear||ITEMS[id].liquid)?t().early:t().nowear(nameOf(id)));sfx.no();return false}
-  remember();(g.out||[]).forEach(toBed);
+  tally('rule',1);remember();(g.out||[]).forEach(toBed);
   if(g.w==='bed'){S.at[id]={w:'bed',rot};S.order.includes(id)||S.order.push(id);sfx.bed()}
   else if(g.w==='me'){S.at[id]={w:'me',rot:0};sfx.wear(id);meEl.classList.remove('hop');void meEl.offsetWidth;meEl.classList.add('hop')}
   else{S.at[id]={w:g.w,r:g.r,c:g.c,rot:g.rot};sfx.drop(id);const e=els[id],c=ITEMS[id].soft?'plop':'clunk';e.classList.remove('plop','clunk');void e.offsetWidth;e.classList.add(c)}
@@ -966,7 +968,7 @@ function hint(){
     for(const w of rest){const m=[...free][0];sol[m]=w;free.delete(m)}for(const i of free)sol[i]={w:'bed',rot:0}}
   const diff=Object.keys(S.at).filter(id=>sol[id]&&!same(id,S.at[id],sol[id])),rank=id=>sol[id].w==='me'?0:id==='pouch'?1:sol[id].w==='pouch'?2:ITEMS[id].opt?9:5-area(id)/9;
   diff.sort((a,b)=>rank(a)-rank(b));const id=diff[0];if(!id){say(t().noidea);return}
-  S.hints++;save();const g=sol[id];hintFor=id;els[id].classList.add('hinted');sfx.pick();
+  S.hints++;tally('hint',S.level);save();const g=sol[id];hintFor=id;els[id].classList.add('hinted');sfx.pick();
   if(g.w==='me'){meEl.classList.add('want');say((ITEMS[id].wear?t().wear:t().use)(nameOf(id)),1);return}
   if(g.w==='bed'){say(t().out(nameOf(id)),1);return}
   const b=turn(id,g.rot),o=g.w==='pouch'?els.pouch._:{x:geo.bag.x,y:geo.bag.y,s:1},tip=$('#tip');say(t().place(nameOf(id)),1);
@@ -1020,7 +1022,7 @@ function catSpot(){ // straight onto the softest thing you own
   best.sort((a,b)=>b[0]-a[0]);return{r:best[0][1],c:best[0][2]};
 }
 async function zip(){
-  if(busy||S.end)return;busy=true;clearHint();const j=judge(S),bad=[];for(let i=S.level;i>=1;i--)if(j[i]?.length)bad.push(i);
+  if(busy||S.end)return;busy=true;clearHint();tally('rule',1);const j=judge(S),bad=[];for(let i=S.level;i>=1;i--)if(j[i]?.length)bad.push(i);
   if(bad.length){S.fails++;save();bagEl.classList.add('burst');sfx.no();const i=bad[0];focusRule=i;drawRules(j);say(t().fail[i]);
     const c=$(`#cards [data-rule="${i}"]`);shake(c);c.scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'});$('#meSvg').classList.add('sad');
     for(const id of j[i])if(els[id])shake(els[id]);
@@ -1037,15 +1039,46 @@ async function zip(){
   bagEl.classList.remove('shut','stamped');stage.classList.remove('closing');shown.done=false;
   for(const id of IDS)if(ITEMS[id].from===S.level){const e=els[id]||make(id);e.style.transition='none';render();e.style.setProperty('--dl',Math.random()*.25+'s');e.classList.add('arrive')}
   if(S.level===7){const p=catSpot();S.cat=p;for(const id in S.at)if(S.at[id].w==='bag'&&cellsOf(id,S.at[id]).some(([r,c])=>r>=p.r&&r<p.r+2&&c>=p.c&&c<p.c+2))toBed(id);setTimeout(sfx.meow,350)}
-  save();render();sfx.ding();if(scrollY>0)scrollTo({top:0,behavior:calm?'auto':'smooth'});$('#cards').scrollTop=0;clearTimeout(msgT);plate.className='';plate.textContent=t().how;
+  tally('rule',S.level);save();render();sfx.ding();if(scrollY>0)scrollTo({top:0,behavior:calm?'auto':'smooth'});$('#cards').scrollTop=0;clearTimeout(msgT);plate.className='';plate.textContent=t().how;
   await wait(30);for(const id in els)els[id].style.transition='';busy=false;askMe();
 }
 const clock=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+/* ---------- the result, as a picture to share ---------- */
+let shot=null;
+async function picture(won){
+  const T=t().pic,n=1080,worn=Object.keys(S.at).filter(i=>S.at[i].w==='me'),k=still;
+  const show=worn.map(i=>`.g.${i}`).join(','),css=`.t1,.t2{visibility:hidden}.g,.lids,.m0,.m1,.m2,.open{display:none}${show?show+'{display:inline}':''}.${won?'m2':'m1'}{display:inline}`;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}" viewBox="0 0 ${n} ${n}"><style>${css}</style><defs>${$('#grain').outerHTML}</defs><rect width="${n}" height="${n}" fill="#f8c74f"/>${k(draw([pencil('#ffffff30',30,30,520,220,8,34,.1),pencil('#ffffff28',560,240,490,300,9,34,.1),pencil('#8a4a0014',40,640,560,260,8,34,.1)],74))}
+<g transform="translate(46 40) scale(1.3)">${k(draw(TITLEPLAN,62))}</g>
+<g transform="translate(738 196) scale(1.46)">${k(draw(MEPLAN,50))}</g>
+${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 42,750! z',9)],120))}<rect x="64" y="318" width="634" height="414" fill="#eaf6ef"/><g transform="translate(64 318) scale(${634/224} ${414/154}) translate(-388 -254)">${xray()}</g>
+<rect y="968" width="${n}" height="112" fill="${INK}"/>${k(draw([L('0,966 300,970 600,964 1080,968',9)],121))}</svg>`;
+  const img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  await new Promise((r,x)=>{img.onload=r;img.onerror=x;img.src=url});
+  const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.drawImage(img,0,0,n,n);URL.revokeObjectURL(url);
+  await Promise.all(['700 60px "Barlow Condensed"','500 30px "Shantell Sans"','700 30px "Shantell Sans"'].map(f=>document.fonts.load(f,'aşğİ')));
+  const pen='"Shantell Sans","Comic Sans MS",cursive',sign='"Barlow Condensed","Arial Narrow",sans-serif';
+  const put=(s,x,y,size,font,color,max,w=700,al='left')=>{let z=size;do{g.font=`${w} ${z}px ${font}`;z-=2}while(g.measureText(s).width>max&&z>14);g.fillStyle=color;g.textAlign=al;g.fillText(s,x,y)};
+  put(T.saw,58,272,38,pen,INK,560);put(T.got(S.level,won),54,850,104,sign,INK,650);
+  put(T.line(clock(S.ms),S.fails,worn.length).slice(0,2).join(' · '),58,900,29,pen,'#1d4fa3',660);put(T.line(clock(S.ms),S.fails,worn.length)[2],58,941,29,pen,'#1d4fa3',660);
+  g.save();g.translate(470,684);g.rotate(-.1);g.font=`700 80px ${sign}`;const m=g.measureText(T.stamp(won)).width;g.globalAlpha=.9;g.strokeStyle=g.fillStyle='#c93420';g.lineWidth=9;g.strokeRect(-m/2-26,-50,m+52,97);g.textAlign='center';g.fillText(T.stamp(won),0,27);g.restore();
+  put(T.dare,54,1040,42,pen,'#f9bd3a',430);put('playonebag.pages.dev'+(lang==='tr'?'/tr':''),n-54,1040,42,pen,'#fff',520,700,'right');
+  return new Promise(r=>c.toBlob(r,'image/png'));
+}
+async function drawPicture(won){
+  const T=t().pic,b=$('#save'),i=$('#picI'),w=$('#picW'),mine=shot={};b.disabled=true;i.hidden=true;w.hidden=false;w.textContent=T.busy;b.querySelector('span').textContent=T.save;i.alt=T.alt+': '+[T.got(S.level,won),...T.line(clock(S.ms),S.fails,Object.keys(S.at).filter(q=>S.at[q].w==='me').length)].join(', ');
+  try{const blob=await picture(won);if(shot!==mine)return;mine.file=new File([blob],'one-bag.png',{type:'image/png'});i.src=mine.url=URL.createObjectURL(blob);i.hidden=false;w.hidden=true;b.disabled=false}catch{if(shot===mine){$('#pic').hidden=true;b.hidden=true}}
+}
+$('#save').onclick=async()=>{const f=shot?.file;if(!f)return;const text=$('#share').textContent;
+  try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],text});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=shot.url;a.download='one-bag.png';a.click();$('#save>span').textContent=t().pic.saved};
+/* ---------- which rule people reach: one plain number per rule, nothing about who ---------- */
+function tally(e,n=0){if(!/(^|\.)playonebag\.pages\.dev$/.test(location.hostname)||navigator.webdriver||/(^|; )notrack=1(;|$)/.test(document.cookie))return;S.told=S.told||{};const k=e+n;if(S.told[k])return;S.told[k]=1;save();try{fetch('/hit',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({e,n})}).catch(()=>{})}catch{}}
 function finish(won){
   const T=t(),w=Object.keys(S.at).filter(i=>S.at[i].w==='me').length;$('#end').hidden=false;$('#end').className=won?'won':'lost';
   const word=won?T.win:T.lose;$('#flap').innerHTML=[...word].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join('');$('#flap').setAttribute('aria-label',word);
   $('#endT').textContent=won?T.winT:T.loseT(S.level);$('#endP').textContent=won?T.winP:S.cat?T.loseP:T.losePn;
-  $('#stats').innerHTML=[[T.time,clock(S.ms)],[T.fails,S.fails],[T.hints,S.hints],[T.worn,w]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('#pic').hidden=false;$('#save').hidden=/claude/.test(location.hostname);drawPicture(won);tally(won?'won':'left',S.level);
   for(const k of['copy','retry','back'])$('#'+k+'>span').textContent=T[k];$('#back').hidden=won;$('#share').textContent=T.share(S.level,clock(S.ms),won)+(/\.pages\.dev$/.test(location.hostname)?' playonebag.pages.dev'+(lang==='tr'?'/tr':''):'');$('#maker').textContent=T.maker;$('#maker').href='https://adayasar.pages.dev/'+(lang==='tr'?'tr/':'');
   JAZZ.stop();if(won){P('ding',{at:.5,rate:1});P('no',{at:1.9,g:.7})}else P('plane');frames();
   $('#endT').focus();
