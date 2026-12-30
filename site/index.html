@@ -1152,7 +1152,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.6</span>
     </div>
   </header>
 
@@ -19931,7 +19931,14 @@ function texCompact(tex) {
       (mG ? ", " + mG[1] + " \u2014 add sliders below to vary them) " : " \u2014 add a slider to vary) ") + (mG ? restN.slice(mG[0].length) : restN);
     try { if (row.el) syncRowUI(row, mode); } catch (eSU) { }
   }
+  // the row being read at the top (one of the page's rows); a solver call on a copy of it made by another solver waits for the
+  // worker's parse of that row when one is under way, instead of computing on the page
+  var SOLW_TOP = null;
   function parseRow(row, mode, noCascade) {
+    if (SOLW_TOP || !S[mode] || (S[mode].rows || []).indexOf(row) < 0) return parseRowS(row, mode, noCascade);
+    SOLW_TOP = row; try { return parseRowS(row, mode, noCascade); } finally { SOLW_TOP = null; }
+  }
+  function parseRowS(row, mode, noCascade) {
     var kind0 = row.kind;
     row._odeSymChk = null;
     // letters-as-axes from the last parse don't carry over (a half-typed ∂u/∂y = ∂u/∂ read u as an axis; the finished
@@ -28455,7 +28462,14 @@ function texCompact(tex) {
       "atan(n) + atan(1 / n) -> pi / 2", "asin(n) + acos(n) -> pi / 2", "cosh(n) ^ 2 - sinh(n) ^ 2 -> 1", "sinh(n) / cosh(n) -> tanh(n)", "exp(n) + exp(-n) -> 2 * cosh(n)", "exp(n) - exp(-n) -> 2 * sinh(n)",
       "log(sqrt(n)) -> log(n) / 2", "sqrt(n ^ 2) -> abs(n)", "log(n + sqrt(n ^ 2 + 1)) -> asinh(n)", "log(n + sqrt(n ^ 2 - 1)) -> acosh(n)", "log((1 + n) / (1 - n)) / 2 -> atanh(n)",
       "tan(atan(n)) -> n", "sin(asin(n)) -> n", "cos(acos(n)) -> n", "cos(atan(n)) -> 1 / sqrt(1 + n ^ 2)", "sin(atan(n)) -> n / sqrt(1 + n ^ 2)", "exp(c * log(n)) -> n ^ c", "exp(n1 * log(n2)) -> n2 ^ n1"];
-    var EG_C = null, EG_FN = [];
+    // the simplifier's work, in estimated milliseconds of a reference machine (Chrome, fitted on its own runs: 1.31 ms per candidate
+    // formula + 0.0076 ms per character, 0.17 ms per sample-point check, 0.032 ms per node per single-rule rewrite); its budgets are
+    // counted in this, so its results don't depend on the machine or the thread
+    var EG_WK = 0;
+    function egNodes(a) { if (typeof a === "string") return a.length / 2.6; var n = 0; try { a.traverse(function () { n++; }); } catch (e) { } return n; }
+    function egMS(a, r) { var n = egNodes(a); if (r && typeof r !== "string" && r.length) EG_WK += 0.0317 * n; return math.simplify.apply(math, arguments); }
+    function egSP(a) { return simp(a); }
+    var EG_C = null, EG_FN = [], EG_RATE = 1;   // EG_RATE: units of simplifier work per millisecond of budget (measured on a reference machine)
     // one fixed order for the terms of every sum and the factors of every product (sorted by their text), so equal pieces written in a
     // different order (√(1 + x²) and √(x² + 1)) become identical and cancel
     function egCanon(str0) {
@@ -28511,7 +28525,7 @@ function texCompact(tex) {
             if (!EG_PC[pk]) { var pt = null; try { pt = math.parse(pair); } catch (e) { EG_PC[pk] = []; continue; } var got = [];
               var fnP = {}; pt.traverse(function (z) { if (z.type === "FunctionNode") fnP[z.fn.name] = 1; if (z.type === "OperatorNode" && z.op === "^" && z.args[0].type === "SymbolNode" && z.args[0].name === "e") fnP.exp = 1; });
               for (var k = 0; k < rules.length; k++) { if (EG_FN[k].some(function (fn) { return !fnP[fn]; })) continue;   // a rule needing a function the pair doesn't have can't apply
-                var rs = null; try { rs = math.simplify(pt, rules[k], {}, { exactFractions: true }).toString(); } catch (e2) { rs = null; }
+                var rs = null; try { rs = egMS(pt, rules[k], {}, { exactFractions: true }).toString(); } catch (e2) { rs = null; }
                 // a "rewrite" that only reorders or regroups the pair is no rewrite
                 if (rs && rs.replace(/\s+/g, "") !== pk) { var cR = null, cP = null; try { cR = egCanon(rs).replace(/\s+/g, ""); cP = egCanon(pair).replace(/\s+/g, ""); } catch (eC) { } if (cR !== cP && got.indexOf(rs) < 0) got.push(rs); } }
               EG_PC[pk] = got; }
@@ -28528,11 +28542,14 @@ function texCompact(tex) {
     }
     function egSimp(e0, opts) {
       opts = opts || {}; var e = String(e0); if (e.length < 12) return e;
+      // the time budget is counted in units of work (rule applications, candidates checked), not by the clock, so the same
+      // formula simplifies the same way on any machine and in any thread; the clock only caps a pathologically slow run
+      var wu = 0, W0 = EG_WK, msB = opts.ms || 1500, w0 = Date.now(), now = function () { return Date.now() - w0 > 8 * msB + 500 ? Infinity : (EG_WK - W0 + wu) / EG_RATE; };
       if (!EG_C) { EG_C = []; EG_FN = []; EG_RULES.forEach(function (rl) { EG_C.push([rl]); var fns = {}; try { math.parse(rl.split("->")[0]).traverse(function (z) { if (z.type === "FunctionNode") fns[z.fn.name] = 1; }); } catch (eR) { } EG_FN.push(Object.keys(fns)); }); }
       // sample points: positive and mixed-sign values, so a rule valid only for positive arguments is caught wherever both sides are real
       var vars = Object.keys(syms(e)), pts = [], seed0 = SEED; SEED = 777; for (var t = 0; t < 80 && pts.length < 10; t++) { var env = {}; vars.forEach(function (k) { var m = 0.3 + 1.9 * rnd(); env[k] = t % 2 && rnd() < 0.5 ? -m : m; }); var v0 = ev(e, env); if (isFinite(v0)) pts.push([env, v0]); }
       SEED = seed0; if (pts.length < 3) return e;
-      var same0 = function (c) { for (var i = 0; i < pts.length; i++) { var v = ev(c, pts[i][0]); if (!isFinite(v) || Math.abs(v - pts[i][1]) > 1e-9 * (1 + Math.abs(pts[i][1]))) return false; } return true; };
+      var same0 = function (c) { for (var i = 0; i < pts.length; i++) { wu += 0.173; var v = ev(c, pts[i][0]); if (!isFinite(v) || Math.abs(v - pts[i][1]) > 1e-9 * (1 + Math.abs(pts[i][1]))) return false; } return true; };
       // cost: how the formula reads, not its text length: one per node, ½ more per power (a factored x(x + 1) beats x + x²), a little
       // per character only to break ties
       var costC = {}, cost = function (c) { var k = c.replace(/\s+/g, ""); if (costC[k] !== undefined) return costC[k]; var n = 0, pw = 0;
@@ -28541,13 +28558,13 @@ function texCompact(tex) {
           if (z.type === "OperatorNode" && (z.op === "+" || z.op === "-") && z.args.length === 2) { var a0 = z.args[0]; while (a0.type === "ParenthesisNode") a0 = a0.content; if (a0.type === "ConstantNode" || (a0.type === "OperatorNode" && a0.fn === "unaryMinus") || (a0.type === "SymbolNode" && /^[A-Z]$/.test(a0.name))) ordN++; } }); } catch (eC) { n = k.length; }
         // weights fitted on 56 pairs of (preferred, equivalent) forms — factored vs expanded, x² + 1 vs 1 + x², e^x + C vs C + e^x, cosh vs
         // exponentials, tan vs sin/cos, ∛x vs x^(1/3), … — 55 of 56 ranked right (the miss: ln x² is chosen over 2 ln|x|)
-        return (costC[k] = n + 0.25 * pw + 1 * fnN + 0.3 * ordN + 0.01 * k.length + 0.01 * cMag); }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;   // smaller constants break ties: 1/√2 over 2/√8
-      var decOK = /\d\.\d{4,}/.test(e), add = function (c, next) { if (!c) return; if (!decOK && /\d\.\d{4,}/.test(c)) return;   // never trade an exact constant for a decimal
+        return (costC[k] = n + 0.25 * pw + 1 * fnN + 0.3 * ordN + 0.01 * k.length + 0.01 * cMag); }, seen = {}, beam = [e], best = e, t0 = 0; seen[e.replace(/\s+/g, "")] = 1;   // smaller constants break ties: 1/√2 over 2/√8
+      var decOK = /\d\.\d{4,}/.test(e), add = function (c, next) { if (!c) return; wu += 1.31 + 0.0076 * c.length; if (!decOK && /\d\.\d{4,}/.test(c)) return;   // never trade an exact constant for a decimal
         var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * e.replace(/\s+/g, "").length + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
       // divide and conquer: a long sum is first simplified term by term (each a small search), then as a whole
       if (!opts.inner && e.length > 60) { try { var tl = [], tn = math.parse(best); (function fl(q, sg) { while (q.type === "ParenthesisNode") q = q.content; if (q.type === "OperatorNode" && (q.fn === "add" || q.fn === "subtract")) { fl(q.args[0], sg); fl(q.args[1], q.fn === "subtract" ? -sg : sg); } else if (q.type === "OperatorNode" && q.fn === "unaryMinus") fl(q.args[0], -sg); else tl.push({ s: q.toString(), g: sg }); })(tn, 1);
           if (tl.length >= 2) { var share = Math.max(100, Math.floor((opts.ms || 1500) * 0.4 / tl.length)), rebuilt = tl.map(function (t) { var st = t.s; if (st.length >= 12) { try { st = egSimp(st, { ms: share, inner: true }); } catch (eI) { } } return (t.g < 0 ? "-" : "+") + "(" + st + ")"; }).join("").replace(/^\+/, "");
-            if (same0(rebuilt)) { try { var rbs = simp(rebuilt); if (rbs && same0(rbs) && (decOK || !/\d\.\d{4,}/.test(rbs))) rebuilt = rbs; } catch (eRb) { } if (cost(rebuilt) < cost(best)) { best = rebuilt; beam = [rebuilt]; } } } } catch (eDc) { } }
+            if (same0(rebuilt)) { try { var rbs = egSP(rebuilt); if (rbs && same0(rbs) && (decOK || !/\d\.\d{4,}/.test(rbs))) rebuilt = rbs; } catch (eRb) { } if (cost(rebuilt) < cost(best)) { best = rebuilt; beam = [rebuilt]; } } } } catch (eDc) { } }
       // pre-pass: the constant factors of every product folded together, bottom-up (x·2/√8 → x/√2 wherever it occurs)
       try { var foldAll = function (n) { n = n.map(function (c) { return foldAll(c); }); var nn = n; while (nn.type === "ParenthesisNode") nn = nn.content;
             if (!(nn.type === "OperatorNode" && (nn.op === "*" || nn.op === "/"))) return n; var L = [];
@@ -28557,27 +28574,28 @@ function texCompact(tex) {
             var bestC = null; [0, 1].forEach(function (form) { var cs = null; try { cs = egConstFold(js(cI), form); } catch (e) { } if (cs && !Object.keys(syms(cs)).length && (!bestC || cs.length < bestC.length)) bestC = cs; });
             if (!bestC) return n; return math.parse(oI.length ? "(" + bestC + ")*(" + js(oI) + ")" : bestC); };
         var pre = foldAll(math.parse(best)).toString(); if (pre !== best && same0(pre) && (decOK || !/\d\.\d{4,}/.test(pre))) { best = pre; beam = [pre]; } } catch (ePre) { }
-      if (!opts.inner && e.length > 60) { t0 = Date.now() - 0.4 * (opts.ms || 1500); }   // the whole-expression search gets 60% of the time afresh after the term-by-term pass
+      if (!opts.inner && e.length > 60) { wu = 0; W0 = EG_WK; t0 = -0.4 * msB; }   // the whole-expression search gets 60% of the time afresh after the term-by-term pass
       var lastBest = cost(best), stale = 0;
-      for (var step = 0; step < (opts.steps || 5) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
-        beam.forEach(function (b, bi) { if (Date.now() - t0 > (opts.ms || 1500)) return; var tb; try { tb = math.parse(b); } catch (eP) { return; }
+      for (var step = 0; step < (opts.steps || 5) && now() - t0 < (opts.ms || 1500); step++) { var next = [];
+        beam.forEach(function (b, bi) { if (now() - t0 > (opts.ms || 1500)) return; var tb; try { tb = math.parse(b); } catch (eP) { return; }
           // each rule's result also tidied at once (canonical order, simplify), so a rewrite that only pays off after cancelling isn't lost
           var fnB = {}; tb.traverse(function (z) { if (z.type === "FunctionNode") fnB[z.fn.name] = 1; if (z.type === "OperatorNode" && z.op === "^" && z.args[0].type === "SymbolNode" && z.args[0].name === "e") fnB.exp = 1; });
           // order and grouping ignored first (cheap and most useful on long sums): the binary rules on each pair of a chain's terms
           try { egPairs(tb).forEach(function (c) { add(c, next); }); } catch (eP0) { }
-          EG_C.forEach(function (rl, ri) { if (Date.now() - t0 > (opts.ms || 1500)) return; if (EG_FN[ri].some(function (fn) { return !fnB[fn]; })) return; try { var rr = math.simplify(tb, rl, {}, { exactFractions: true }).toString(); if (rr.replace(/\s+/g, "") === b.replace(/\s+/g, "")) return; add(rr, next); try { add(math.simplify(egCanon(rr)).toString(), next); } catch (eL) { } } catch (eS) { } });
-          if (bi < 3) { try { add(simp(b), next); } catch (eS2) { } try { add(math.simplify(b).toString(), next); } catch (eS4) { }
-            try { var rn = egRadNorm(b); if (rn !== b) { add(rn, next); add(simp(rn), next); } } catch (eRn) { }
+          EG_C.forEach(function (rl, ri) { if (now() - t0 > (opts.ms || 1500)) return; if (EG_FN[ri].some(function (fn) { return !fnB[fn]; })) return; try { var rr = egMS(tb, rl, {}, { exactFractions: true }).toString(); if (rr.replace(/\s+/g, "") === b.replace(/\s+/g, "")) return; add(rr, next); try { add(egMS(egCanon(rr)).toString(), next); } catch (eL) { } } catch (eS) { } });
+          if (bi < 3) { try { add(egSP(b), next); } catch (eS2) { } try { add(egMS(b).toString(), next); } catch (eS4) { }
+            try { var rn = egRadNorm(b); if (rn !== b) { add(rn, next); add(egSP(rn), next); } } catch (eRn) { }
             [0, 1].forEach(function (form) { try { var cfd = egConstFold(b, form); if (cfd !== b) add(cfd, next); } catch (eCf) { } });
-            try { var cb = egCanon(b); add(cb, next); add(math.simplify(cb).toString(), next); } catch (eS3) { } } });
+            try { var cb = egCanon(b); add(cb, next); add(egMS(cb).toString(), next); } catch (eS3) { } } });
         if (!next.length) break; next.sort(function (a, b) { return cost(a) - cost(b); }); beam = next.slice(0, 8);
         // two rounds without a shorter result: stop
         if (cost(best) < lastBest) { lastBest = cost(best); stale = 0; } else if (++stale >= 2) break; }
       // tidy the winner: +-u → −u, then simplify once more (kept only if still equal and not longer)
       var tb2 = best.replace(/\+\s*-/g, "- ").replace(/\(\s*([A-Za-z0-9_]+)\s*\+\s*-\s*\1\s*\)/g, "(0)"); if (tb2 !== best && same0(tb2)) best = tb2;
-      try { var sb = simp(best); if (sb && cost(sb) <= cost(best) && same0(sb) && (decOK || !/\d\.\d{4,}/.test(sb))) best = sb; } catch (eT) { }
-      try { var sc2 = simp(egCanon(best)); if (sc2 && cost(sc2) < cost(best) && same0(sc2) && (decOK || !/\d\.\d{4,}/.test(sc2))) best = sc2; } catch (eT2) { }
+      try { var sb = egSP(best); if (sb && cost(sb) <= cost(best) && same0(sb) && (decOK || !/\d\.\d{4,}/.test(sb))) best = sb; } catch (eT) { }
+      try { var sc2 = egSP(egCanon(best)); if (sc2 && cost(sc2) < cost(best) && same0(sc2) && (decOK || !/\d\.\d{4,}/.test(sc2))) best = sc2; } catch (eT2) { }
       if (Object.keys(EG_PC).length > 4000) EG_PC = {};
+      if (opts.stat) opts.stat.wu = EG_WK - W0 + wu;
       return best;
     }
     // ∫ P(v)·√Q or P(v)/√Q, Q = av² + bv + c, P a polynomial (numbers only): ∫ N/√Q = R·√Q + λ∫dv/√Q with deg R = deg N − 1
@@ -28624,8 +28642,8 @@ function texCompact(tex) {
           "function ev(s,env){try{var v=math.evaluate(String(s),Object.assign({},env));if(typeof v==='number')return v;if(v&&typeof v.re==='number')return Math.abs(v.im)<=1e-9*(1+Math.abs(v.re))?v.re:NaN;return NaN}catch(e){return NaN}}" +
           "function simp(s){return math.simplify(String(s)).toString()}" +
           "function ratStr(v){try{var fr=math.fraction(v);if(Math.abs(Number(fr.n)/Number(fr.d)*fr.s-v)<1e-9*(1+Math.abs(v))&&Number(fr.d)<=60)return(fr.s<0?'-':'')+(Number(fr.d)===1?String(fr.n):'('+fr.n+'/'+fr.d+')')}catch(e){}return null}" +
-          "var EG_RULES=" + JSON.stringify(EG_RULES) + ",EG_C=null,EG_FN=[],EG_PC={};" +
-          [egPairs, egCanon, egConstFold, egRadNorm, egSimp].map(function (f) { return f.toString(); }).join("\n") +
+          "var EG_RULES=" + JSON.stringify(EG_RULES) + ",EG_C=null,EG_FN=[],EG_PC={},EG_WK=0,EG_RATE=" + EG_RATE + ";" +
+          [egNodes, egMS, egSP, egPairs, egCanon, egConstFold, egRadNorm, egSimp].map(function (f) { return f.toString(); }).join("\n") +
           "\nself.onmessage=function(m){var d=m.data,r=null;try{r=egSimp(d.e,d.o)}catch(e){r=null}self.postMessage({id:d.id,r:r})};";
         EG_W = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
         EG_W.onmessage = function (m) { var d = m.data, cb = EG_WQ[d.id]; delete EG_WQ[d.id]; if (cb) cb(d.r); };
@@ -32117,6 +32135,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var sig = JSON.stringify([d.env || [], d.st || {}]);
     if (sig !== SOLW_ENVW) { try { restoreState({ settings: d.st || {}, modes: { cart: { rows: d.env || [] } } }); } catch (e) { } SOLW_ENVW = sig; }
     try { SYS.cache = {}; } catch (e) { }
+    if (d.vw) { try { Object.assign(S.cart.view, d.vw.view); P.cart = P.cart || {}; P.cart.W = d.vw.W; P.cart.H = d.vw.H; } catch (e) { } }   // width, height
     var n0 = S.cart.rows.length, rec = {}; SOLW_REC = rec;
     try {
       d.lat.forEach(function (l) { try { addRow("cart", l, true, false); } catch (e) { } });
@@ -32192,13 +32211,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   function solwEnvOf(exprs, mode, excl, allow) {
     var rows = (S[mode].rows || []).filter(function (r) { return excl.indexOf(r) < 0; }), byN = {};
     rows.forEach(function (r) { solwRowNames(r).forEach(function (nm) { byN[nm] = r; }); });
-    var scope = null, used = [], todo = [], bad = false;
+    var scope = null, used = [], todo = [], bad = false, vw = false, tmp = {};
     var take = function (r) { if (used.indexOf(r) < 0 && todo.indexOf(r) < 0) todo.push(r); };
     var names = function (s, al) { try { math.parse(String(s)).traverse(function (n, p, par) {
         var nm = n.type === "FunctionNode" && n.fn && n.fn.name ? n.fn.name : n.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === n) ? n.name : null;
         if (!nm || al.indexOf(nm) >= 0 || /^(pi|e|i|E|PI|Infinity|NaN|true|false)$/.test(nm)) return;
         if (byN[nm]) { take(byN[nm]); return; }
-        if (n.type === "SymbolNode" && !SOLW_BI.test(nm)) { scope = scope || makeScope(mode); if (Object.prototype.hasOwnProperty.call(scope, nm) && typeof scope[nm] !== "function") bad = true; } }); }
+        if (n.type === "SymbolNode" && (nm === "width" || nm === "height")) { vw = true; return; }   // the view's size: sent along with the job
+        if (n.type === "SymbolNode" && ODE_TMP_VALS && Object.prototype.hasOwnProperty.call(ODE_TMP_VALS, nm)) { tmp[nm] = ODE_TMP_VALS[nm]; return; }   // a letter given a value for this parse only (the worker's parse does the same)
+        if (n.type === "SymbolNode" && !SOLW_BI.test(nm)) { scope = scope || solwScope(mode, excl); if (Object.prototype.hasOwnProperty.call(scope, nm) && typeof scope[nm] !== "function") bad = true; } }); }
       catch (e) { bad = true; } };
     exprs.forEach(function (s) { if (s != null) names(s, allow); });
     while (todo.length && !bad) { var r = todo.shift(); used.push(r);
@@ -32206,15 +32227,21 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (r.kind === "table" && r.table) r.table.cols.forEach(function (c) { (c.src || []).concat([c.formula]).forEach(function (z) { if (z) names(z, []); }); });
       var al = (r.def && r.def.params || []).concat(solwBound(r.s)); [r.s].concat(r.bank || []).forEach(function (z) { if (z) names(z, al); }); }
     if (bad) return null;
-    return rows.filter(function (r) { return used.indexOf(r) >= 0; });
+    var out = rows.filter(function (r) { return used.indexOf(r) >= 0; });
+    if (vw) { scope = scope || solwScope(mode, excl); out.vw = [scope.width, scope.height]; }
+    if (Object.keys(tmp).length) out.tmp = tmp;
+    return out;
   }
+  // the scope without the rows being solved (their own letters' default values come with them, in the worker as here)
+  function solwScope(mode, excl) { var keep = S[mode].rows; S[mode].rows = keep.filter(function (r) { return excl.indexOf(r) < 0; }); try { return makeScope(mode); } finally { S[mode].rows = keep; } }
   function solwKeyRow(r) { var o = serRow(r); delete o.color; delete o.style; delete o.inF; delete o.anchor; delete o.on; return o; }
-  function solwEnvKey(rows) { return JSON.stringify({ st: S.settings.deg ? 1 : 0, r: rows.map(solwKeyRow) }); }
+  function solwEnvKey(rows) { return JSON.stringify({ st: S.settings.deg ? 1 : 0, r: rows.map(solwKeyRow), vw: rows.vw || null, tmp: rows.tmp || null }); }
+  function solwView() { return { view: Object.assign({}, S.cart.view), W: P.cart && P.cart.W || 0, H: P.cart && P.cart.H || 0 }; }
   // the rows sent with a job: every row that gives a name a value (most jobs need none of them), and the settings
   function solwJobEnv(mode, targets) { return (S[mode].rows || []).filter(function (r) { return targets.indexOf(r) < 0 && solwRowNames(r).length; }).map(serRow); }
   // queue a parse of the target rows in the worker; SOLW_PEND, or "done"/"timeout"/"err" if that parse already ran
   function solwAsk(targets, mode) {
-    var lat = targets.map(function (r) { return r.latex; }), env = solwJobEnv(mode, targets), jk = JSON.stringify([lat, env, S.settings]);
+    var lat = targets.map(function (r) { return r.latex; }), env = solwJobEnv(mode, targets), vwJ = solwView(), jk = JSON.stringify([lat, env, S.settings, vwJ]);
     if (SOLW.done[jk]) return SOLW.done[jk];
     var row = targets[0];
     if (row._solwLat !== jk) { row._solwLat = jk; row._solwN = 0; } if (++row._solwN > 12) return "err";   // a row that keeps asking: answered here
@@ -32224,7 +32251,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       rs.forEach(function (r) { try { parseRow(r, mode); syncRowUI(r, mode); } catch (e) { } }); if (rs.length) markDirty(mode, false); });
     if (!SOLW.inq[jk] && !(SOLW.cur && SOLW.cur.jk === jk)) {
       SOLW.q = SOLW.q.filter(function (j) { if (j.rows.some(function (r) { return targets.indexOf(r) >= 0; })) { delete SOLW.inq[j.jk]; delete SOLW.wait[j.jk]; return false; } return true; });   // the row's older queued question
-      SOLW.inq[jk] = 1; SOLW.q.push({ jk: jk, msg: { k: "row", lat: lat, env: env, st: JSON.parse(JSON.stringify(S.settings)) }, rows: targets });
+      SOLW.inq[jk] = 1; SOLW.q.push({ jk: jk, msg: { k: "row", lat: lat, env: env, st: JSON.parse(JSON.stringify(S.settings)), vw: vwJ }, rows: targets });
       // the row's own question still running for over 3 s while it was edited: restarted (a new worker loads in well under a second)
       var c = SOLW.cur; if (c && c.jk !== jk && c.rows.some(function (r) { return targets.indexOf(r) >= 0; }) && Date.now() - c.t0 > 3000) { clearTimeout(c.t); try { SOLW.w.terminate(); } catch (e) { }
         delete SOLW.wait[c.jk]; delete SOLW.inq[c.jk]; solwSpawn(); }
@@ -32242,7 +32269,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var ak = kind + "|" + JSON.stringify(args), ek = solwEnvKey(env), key = ak + "|" + ek;
     if (SOLW.cache.hasOwnProperty(key)) { var c = SOLW.cache[key]; if (c && c.sync) return compute(); SOLW.last[ak] = { ek: ek, c: c }; return de(solwJ(c)); }
     if (!targets && (S[mode].rows || []).indexOf(row) >= 0) targets = [row];
-    if (!targets) return compute();   // a copy made by another solver (steps, boundary values, …): answered now
+    if (!targets) {   // a copy made by another solver (steps, boundary values, …): answered now, unless the worker is already reading the row it came from
+      if (SOLW_TOP && SOLW_TOP !== row && solwBusyWith(SOLW_TOP)) { SOLW_TOP._solwPend = true; return none; }
+      return compute();
+    }
     var r = solwAsk(targets, mode);
     if (r === SOLW_PEND) {
       // only a slider's value changed since this answer: shown meanwhile (these answers keep the letter), replaced if the worker's differs
@@ -32255,6 +32285,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var norm = function (k) { var o = JSON.parse(k); o.r.forEach(function (q) { if (q.t === "expr" || !q.t) q.latex = String(q.latex || "").replace(/^(\s*[A-Za-z](?:_\{?[A-Za-z0-9]+\}?)?\s*=\s*)-?[0-9.]+(?:e[-+]?[0-9]+)?\s*$/, "$1#"); }); return JSON.stringify(o); };
     try { return a !== b && norm(a) === norm(b); } catch (e) { return false; }
   }
+  function solwBusyWith(r) { return !!(SOLW.cur && SOLW.cur.rows.indexOf(r) >= 0) || SOLW.q.some(function (j) { return j.rows.indexOf(r) >= 0; }); }
   var solwJ = function (v) { return v == null ? null : JSON.parse(JSON.stringify(v)); }, solwId = function (v) { return v; };
   function solwDE(row, mode, kind, args, expr, allow) {   // DE.first / DE.second
     return solwCall(kind, args, [expr], allow, row, mode, null, function () { var sc = makeScope(mode);
