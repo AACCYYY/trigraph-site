@@ -102,3 +102,38 @@ const JAZZ={
       this.next+=eighth;this.step++}
     this.timer=setTimeout(()=>this.loop(),90)},
 };
+
+/* Safari on some Macs renders Web Audio perfectly and then never sends it to the speakers. Plain sound files do get
+   through, so there every effect, and the whole song, is written out as a WAV and played by ordinary audio elements. */
+function wavURL(x){const n=x.length,v=new DataView(new ArrayBuffer(44+n*2)),s=(p,t)=>[...t].forEach((c,i)=>v.setUint8(p+i,c.charCodeAt(0)));
+  s(0,'RIFF');v.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]))*32767,true);return URL.createObjectURL(new Blob([v],{type:'audio/wav'}))}
+const NOTES={};
+function song(L){ // the same arrangement as JAZZ.loop, mixed down: 16 bars plus the ring of the last notes
+  const e=30/(92+L*3.500),up=L>=10?2:0,len=128*e,out=buf(len+1.6),N=(k,f)=>NOTES[k]??=f(),put=(b,t,g)=>add(out,b,Math.max(0,t),g),r=dice(L+5);
+  for(let n=0;n<128;n++){const bar=(n>>3)%8,i=n%8,t=n*e+(i%2?e*.1:0),hum=()=>r()*.012,m=SONG.tune[bar][i];
+    if(SONG.comp[i])SONG.chords[bar].forEach((c,k)=>put(N('g'+(c+up),()=>level(pluck(c+up,1.3,c,.42,.993),.5)),t+k*.011+hum(),i?.15:.2));
+    if(i===0||i===3||i===4){const b=SONG.bass[bar][i===0?0:1]+up;put(N('b'+b,()=>level(pluck(b,1.1,7,.16,.991),.8)),t+hum(),i===3?.24:.42)}
+    if(L>=2)put(N('sh'+i%2,()=>level(puff(.07,i%2?.012:.022,4+i,'high',5200),.4)),t+hum(),i%2?.09:.15);
+    if(L>=4&&m&&(n<64||L>=6))put(N('v'+(m+up),()=>level(vibes(m+up,1.6),.5)),t+hum(),.3);
+    if(L>=7&&[0,3,6,10,12].includes(n%16))put(N('cl',()=>level(strike(2350,BAR,.018,.1,2),.4)),t,.13);
+    if(L>=9&&m&&i%2===0)put(N('h'+(m-9+up),()=>level(pluck(m-9+up,1,m,.7,.994),.5)),t+e*.5,.14)}
+  return{x:out,len}}
+const MACSAFARI=typeof navigator!=='undefined'&&/Macintosh.*Version\/[\d.]+.*Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Firefox|CriOS|FxiOS/.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1);
+if(MACSAFARI)Object.assign(JAZZ,{
+  pool:null,primed:false,urls:{},turn:0,song:null,cur:null,fades:new Map(),
+  wake(){if(!this.pool){this.pool=Array.from({length:14},()=>{const a=new Audio();a.preload='auto';a.preservesPitch=a.webkitPreservesPitch=false;return a});this.ac={state:'running'};this.hush=wavURL(buf(.05))}
+    if(!this.primed)for(const a of this.pool)if(!a._ok&&a.paused){a.src=this.hush;a.play()?.then(()=>{a._ok=true;this.primed=this.pool.every(b=>b._ok)},()=>{})} // each player has to be allowed once, from a click
+    return true},
+  play(name,{at=0,g=1,rate}={}){if(!this.sfx||!this.wake())return;const k=1+Math.floor(Math.random()*3),url=this.urls[name+k]??=wavURL(render(name,k)),go=()=>{if(!this.sfx)return;const P=this.pool,a=P.slice(4).find(b=>b.paused||b.ended)||P[4+this.turn++%(P.length-4)];a.src=url;a.volume=Math.min(1,g*.95);a.playbackRate=rate||.96+Math.random()*.08;a.play()?.then(()=>{a._ok=true},()=>{})};
+    at?setTimeout(go,at*1000):go()},
+  fade(a,to,ms){clearInterval(this.fades.get(a));const from=a.volume,t0=Date.now();this.fades.set(a,setInterval(()=>{const k=Math.min(1,(Date.now()-t0)/ms);a.volume=from+(to-from)*k;if(k===1){clearInterval(this.fades.get(a));if(!to)a.pause()}},40))},
+  start(){if(!this.music||this.playing||!this.wake())return;this.playing=true;this.song=null;this.loop()},
+  stop(){this.playing=false;clearTimeout(this.timer);if(this.pool)for(const a of this.pool.slice(0,4))if(!a.paused)this.fade(a,0,250)},
+  begin(first){const a=this.pool.slice(0,4).find(b=>b!==this.cur&&b.paused)||this.pool[0];clearInterval(this.fades.get(a));a.src=this.song.url;a.playbackRate=1;a.volume=first?0:.55;const p=a.play();if(first)this.fade(a,.55,900);this.cur=a;
+    p?.then(()=>{a._ok=true},()=>{if(this.cur===a){this.playing=false;this.primed=false;a._ok=false}})}, // not allowed yet: the next click tries again
+  loop(){if(!this.playing)return;
+    if(!this.song||this.song.level!==this.level){const old=this.cur;if(this.song)URL.revokeObjectURL(this.song.url);const s=song(this.level);this.song={level:this.level,len:s.len,url:wavURL(s.x)};if(old&&!old.paused)this.fade(old,0,700);this.begin(true)}
+    else if(this.cur&&this.cur.currentTime>=this.song.len-.045)this.begin(false); // the next lap starts under the ringing of the last one
+    const left=this.cur?this.song.len-this.cur.currentTime:1;this.timer=setTimeout(()=>this.loop(),left<.4?Math.max(4,(left-.03)*1000):200)},
+});
