@@ -1105,6 +1105,11 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
 @media (max-width: 345px) { .brand b { display: none; } }
 /* phones: the slider's speed / back-and-forth / step controls go to a second line instead of being cut off */
 @media (max-width: 520px) { .sliderInner { flex-wrap: wrap; row-gap: 6px; } .sliderOpts { margin-left: auto; } }
+#homeLink { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 7px; background: rgba(255,255,255,.12); color: #fff; font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; flex: none; }
+#homeLink:hover { background: rgba(255,255,255,.22); }
+#homeLink:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#homeLink svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 900px) { #homeLink { width: 32px; height: 32px; padding: 0; justify-content: center; } #homeLink span { display: none; } }
 </style>
 </head>
 <body>
@@ -1125,7 +1130,8 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.1</span>
+      <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.2</span>
     </div>
   </header>
 
