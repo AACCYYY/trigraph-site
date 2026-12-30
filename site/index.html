@@ -1125,7 +1125,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.7</span>
     </div>
   </header>
 
@@ -28491,12 +28491,14 @@ function texCompact(tex) {
           if (L.length < 3 || L.length > 60) return;
           var head = function (q) { var h = null; q.traverse(function (z) { if (!h && z.type === "FunctionNode") h = z.fn.name; }); return h || (q.type === "OperatorNode" ? q.op : q.type); };
           var hs = L.map(function (t) { return head(t.n); }), nP = 0;
-          for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) { if (L.length > 9 && (hs[i] !== hs[j] || /Node$|^[+\-*\/^]$/.test(hs[i]))) continue; if (++nP > 120) break; var pair = join([L[i], L[j]], op), pk = pair.replace(/\s+/g, "");
+          for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) { if (L.length > 9 && (hs[i] !== hs[j] || /Node$|^[+\-*\/^]$/.test(hs[i]))) continue; if (++nP > 120) break; var pair = join(L[i].s < 0 && L[j].s > 0 ? [L[j], L[i]] : [L[i], L[j]], op), pk = pair.replace(/\s+/g, "");
             // the rewrites of a pair are the same every round: computed once
             if (!EG_PC[pk]) { var pt = null; try { pt = math.parse(pair); } catch (e) { EG_PC[pk] = []; continue; } var got = [];
               var fnP = {}; pt.traverse(function (z) { if (z.type === "FunctionNode") fnP[z.fn.name] = 1; if (z.type === "OperatorNode" && z.op === "^" && z.args[0].type === "SymbolNode" && z.args[0].name === "e") fnP.exp = 1; });
               for (var k = 0; k < rules.length; k++) { if (EG_FN[k].some(function (fn) { return !fnP[fn]; })) continue;   // a rule needing a function the pair doesn't have can't apply
-                var rs = null; try { rs = math.simplify(pt, rules[k], {}, { exactFractions: true }).toString(); } catch (e2) { rs = null; } if (rs && rs.replace(/\s+/g, "") !== pk) got.push(rs); }
+                var rs = null; try { rs = math.simplify(pt, rules[k], {}, { exactFractions: true }).toString(); } catch (e2) { rs = null; }
+                // a "rewrite" that only reorders or regroups the pair is no rewrite
+                if (rs && rs.replace(/\s+/g, "") !== pk) { var cR = null, cP = null; try { cR = egCanon(rs).replace(/\s+/g, ""); cP = egCanon(pair).replace(/\s+/g, ""); } catch (eC) { } if (cR !== cP && got.indexOf(rs) < 0) got.push(rs); } }
               EG_PC[pk] = got; }
             var rest = L.filter(function (t, q) { return q !== i && q !== j; });
             EG_PC[pk].forEach(function (rs) { out.push(rebuild("(" + rs + ")" + (rest.length ? (op === "+" ? "+" : "*") + "(" + join(rest, op) + ")" : ""))); }); } });
@@ -28506,7 +28508,8 @@ function texCompact(tex) {
         if (node.type === "ParenthesisNode") visit(node.content, rebuild);
       };
       visit(tree, function (rep) { return rep; });
-      return out.slice(0, 40);
+      var seenO = {}; out = out.filter(function (c) { var k = c.replace(/\s+/g, ""); if (seenO[k]) return false; seenO[k] = 1; return true; });
+      return out.slice(0, 60);
     }
     function egSimp(e0, opts) {
       opts = opts || {}; var e = String(e0); if (e.length < 12) return e;
@@ -28526,6 +28529,10 @@ function texCompact(tex) {
         return (costC[k] = n + 0.25 * pw + 1 * fnN + 0.3 * ordN + 0.01 * k.length + 0.01 * cMag); }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;   // smaller constants break ties: 1/√2 over 2/√8
       var decOK = /\d\.\d{4,}/.test(e), add = function (c, next) { if (!c) return; if (!decOK && /\d\.\d{4,}/.test(c)) return;   // never trade an exact constant for a decimal
         var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * e.replace(/\s+/g, "").length + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
+      // divide and conquer: a long sum is first simplified term by term (each a small search), then as a whole
+      if (!opts.inner && e.length > 60) { try { var tl = [], tn = math.parse(best); (function fl(q, sg) { while (q.type === "ParenthesisNode") q = q.content; if (q.type === "OperatorNode" && (q.fn === "add" || q.fn === "subtract")) { fl(q.args[0], sg); fl(q.args[1], q.fn === "subtract" ? -sg : sg); } else if (q.type === "OperatorNode" && q.fn === "unaryMinus") fl(q.args[0], -sg); else tl.push({ s: q.toString(), g: sg }); })(tn, 1);
+          if (tl.length >= 2) { var share = Math.max(100, Math.floor((opts.ms || 1500) * 0.4 / tl.length)), rebuilt = tl.map(function (t) { var st = t.s; if (st.length >= 12) { try { st = egSimp(st, { ms: share, inner: true }); } catch (eI) { } } return (t.g < 0 ? "-" : "+") + "(" + st + ")"; }).join("").replace(/^\+/, "");
+            if (same0(rebuilt)) { try { var rbs = simp(rebuilt); if (rbs && same0(rbs) && (decOK || !/\d\.\d{4,}/.test(rbs))) rebuilt = rbs; } catch (eRb) { } if (cost(rebuilt) < cost(best)) { best = rebuilt; beam = [rebuilt]; } } } } catch (eDc) { } }
       // pre-pass: the constant factors of every product folded together, bottom-up (x·2/√8 → x/√2 wherever it occurs)
       try { var foldAll = function (n) { n = n.map(function (c) { return foldAll(c); }); var nn = n; while (nn.type === "ParenthesisNode") nn = nn.content;
             if (!(nn.type === "OperatorNode" && (nn.op === "*" || nn.op === "/"))) return n; var L = [];
@@ -28535,15 +28542,16 @@ function texCompact(tex) {
             var bestC = null; [0, 1].forEach(function (form) { var cs = null; try { cs = egConstFold(js(cI), form); } catch (e) { } if (cs && !Object.keys(syms(cs)).length && (!bestC || cs.length < bestC.length)) bestC = cs; });
             if (!bestC) return n; return math.parse(oI.length ? "(" + bestC + ")*(" + js(oI) + ")" : bestC); };
         var pre = foldAll(math.parse(best)).toString(); if (pre !== best && same0(pre) && (decOK || !/\d\.\d{4,}/.test(pre))) { best = pre; beam = [pre]; } } catch (ePre) { }
+      if (!opts.inner && e.length > 60) { t0 = Date.now() - 0.4 * (opts.ms || 1500); }   // the whole-expression search gets 60% of the time afresh after the term-by-term pass
       var lastBest = cost(best), stale = 0;
       for (var step = 0; step < (opts.steps || 5) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
         beam.forEach(function (b, bi) { if (Date.now() - t0 > (opts.ms || 1500)) return; var tb; try { tb = math.parse(b); } catch (eP) { return; }
           // each rule's result also tidied at once (canonical order, simplify), so a rewrite that only pays off after cancelling isn't lost
           var fnB = {}; tb.traverse(function (z) { if (z.type === "FunctionNode") fnB[z.fn.name] = 1; if (z.type === "OperatorNode" && z.op === "^" && z.args[0].type === "SymbolNode" && z.args[0].name === "e") fnB.exp = 1; });
-          EG_C.forEach(function (rl, ri) { if (EG_FN[ri].some(function (fn) { return !fnB[fn]; })) return; try { var rr = math.simplify(tb, rl, {}, { exactFractions: true }).toString(); if (rr.replace(/\s+/g, "") === b.replace(/\s+/g, "")) return; add(rr, next); try { add(math.simplify(egCanon(rr)).toString(), next); } catch (eL) { } } catch (eS) { } });
-          // order and grouping ignored: every sum and product flattened, the binary rules tried on each pair of its terms
-          try { egPairs(tb).forEach(function (c) { add(c, next); }); } catch (eP2) { }
-          if (bi < 3) { try { add(simp(b), next); } catch (eS2) { }
+          // order and grouping ignored first (cheap and most useful on long sums): the binary rules on each pair of a chain's terms
+          try { egPairs(tb).forEach(function (c) { add(c, next); }); } catch (eP0) { }
+          EG_C.forEach(function (rl, ri) { if (Date.now() - t0 > (opts.ms || 1500)) return; if (EG_FN[ri].some(function (fn) { return !fnB[fn]; })) return; try { var rr = math.simplify(tb, rl, {}, { exactFractions: true }).toString(); if (rr.replace(/\s+/g, "") === b.replace(/\s+/g, "")) return; add(rr, next); try { add(math.simplify(egCanon(rr)).toString(), next); } catch (eL) { } } catch (eS) { } });
+          if (bi < 3) { try { add(simp(b), next); } catch (eS2) { } try { add(math.simplify(b).toString(), next); } catch (eS4) { }
             try { var rn = egRadNorm(b); if (rn !== b) { add(rn, next); add(simp(rn), next); } } catch (eRn) { }
             [0, 1].forEach(function (form) { try { var cfd = egConstFold(b, form); if (cfd !== b) add(cfd, next); } catch (eCf) { } });
             try { var cb = egCanon(b); add(cb, next); add(math.simplify(cb).toString(), next); } catch (eS3) { } } });
