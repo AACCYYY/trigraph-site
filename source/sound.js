@@ -78,14 +78,18 @@ const SONG={ // chord tones (guitar), bass root + fifth, and the tune in eighth 
   comp:[1,0,0,1,0,0,1,0]};
 const JAZZ={
   ac:null,out:null,mus:null,room:null,cache:{},timer:0,step:0,next:0,level:1,music:true,sfx:true,playing:false,purrer:null,
-  wake(){try{if(!this.ac){const C=self.AudioContext||self.webkitAudioContext;if(!C)return false;const a=this.ac=new C(),comp=a.createDynamicsCompressor();comp.threshold.value=-14;comp.connect(a.destination);
-      this.out=a.createGain();this.out.connect(comp);this.mus=a.createGain();this.mus.gain.value=0;this.mus.connect(comp);
-      const ir=buf(.7),n=hiss(8),v=a.createConvolver();for(let i=0;i<ir.length;i++)ir[i]=n()*Math.exp(-i/SR/.13);const ib=a.createBuffer(1,ir.length,SR);ib.copyToChannel(ir,0);v.buffer=ib;const w=a.createGain();w.gain.value=.16;v.connect(w).connect(comp);this.out.connect(v);this.mus.connect(v)}
-    if(this.ac.state!=='running')this.ac.resume();return true}catch{return false}},
+  wake(){ // Safe to call often. Browsers only let sound start from inside a tap, click or key press.
+    try{if(!this.ac){const C=self.AudioContext||self.webkitAudioContext;if(!C)return false;const a=this.ac=new C(),comp=a.createDynamicsCompressor();comp.threshold.value=-14;comp.connect(a.destination);
+        this.out=a.createGain();this.out.connect(comp);this.mus=a.createGain();this.mus.gain.value=0;this.mus.connect(comp);
+        try{const R=a.sampleRate,n=Math.ceil(.7*R),ib=a.createBuffer(1,n,R),d=ib.getChannelData(0),h=hiss(8),v=a.createConvolver(),w=a.createGain();for(let i=0;i<n;i++)d[i]=h()*Math.exp(-i/R/.13); // the echo must match the device's own sample rate
+          v.buffer=ib;w.gain.value=.16;v.connect(w).connect(comp);this.out.connect(v);this.mus.connect(v)}catch{}}
+      if(this.ac.state!=='running'){const p=this.ac.resume();p?.catch?.(()=>{});const s=this.ac.createBufferSource();s.buffer=this.ac.createBuffer(1,1,this.ac.sampleRate);s.connect(this.ac.destination);s.start(0)} // one silent sample unlocks older iPhones
+      return true}catch{return false}},
   get(key,make){return this.cache[key]??=(()=>{const x=make(),b=this.ac.createBuffer(1,x.length,SR);b.copyToChannel(x,0);return b})()},
-  play(name,{at=0,g=1,rate}={}){if(!this.sfx||!this.wake())return;const k=1+Math.floor(Math.random()*3),s=this.ac.createBufferSource(),v=this.ac.createGain();s.buffer=this.get(name+k,()=>render(name,k));s.playbackRate.value=rate||.96+Math.random()*.08;v.gain.value=g;s.connect(v).connect(this.out);s.start(this.ac.currentTime+at);return s},
+  play(name,{at=0,g=1,rate}={}){if(!this.sfx||!this.wake())return;const asked=Date.now(),go=()=>{const k=1+Math.floor(Math.random()*3),s=this.ac.createBufferSource(),v=this.ac.createGain();s.buffer=this.get(name+k,()=>render(name,k));s.playbackRate.value=rate||.96+Math.random()*.08;v.gain.value=g;s.connect(v).connect(this.out);s.start(this.ac.currentTime+at)};
+    if(this.ac.state==='running')go();else this.ac.resume()?.then?.(()=>{if(Date.now()-asked<500)go()}).catch?.(()=>{})}, // still locked: play once it opens, never in a pile later
   note(key,make,when,g){const s=this.ac.createBufferSource(),v=this.ac.createGain();s.buffer=this.get(key,make);v.gain.value=g;s.connect(v).connect(this.mus);s.start(when)},
-  start(){if(!this.music||this.playing||!this.wake())return;this.playing=true;this.step=0;this.next=this.ac.currentTime+.15;this.mus.gain.setTargetAtTime(.5,this.ac.currentTime,.6);this.loop()},
+  start(){if(!this.music||this.playing||!this.wake()||this.ac.state!=='running')return;this.playing=true;this.step=0;this.next=this.ac.currentTime+.15;this.mus.gain.setTargetAtTime(.5,this.ac.currentTime,.6);this.loop()},
   stop(){this.playing=false;clearTimeout(this.timer);if(this.ac)this.mus.gain.setTargetAtTime(0,this.ac.currentTime,.12)},
   loop(){if(!this.playing)return;const up=this.level>=10?2:0,eighth=30/(92+this.level*3.500);if(this.next<this.ac.currentTime)this.next=this.ac.currentTime+.05;
     while(this.next<this.ac.currentTime+.35){const n=this.step%64,bar=n>>3,i=n%8,L=this.level,t=this.next+(i%2?eighth*.1:0),hum=()=>Math.random()*.012;

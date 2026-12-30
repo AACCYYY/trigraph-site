@@ -13,8 +13,9 @@ function valid(s){return s&&s.level>=1&&s.level<=LAST&&s.at&&IDS.every(i=>(ITEMS
 const P=(n,o)=>JAZZ.play(n,o),sfx={pick:()=>P('pick'),drop:id=>P(voiceOf(id)),turn:()=>P('turn'),bed:()=>P('bed'),no:()=>P('no'),zip:snag=>P(snag?'zip':'zipq',{rate:1}),shut:()=>P('shut'),stamp:()=>P('stamp'),
   ding:()=>P('ding',{rate:1}),meow:()=>P('meow'),mrrp:()=>P('mrrp'),wear:id=>P({shampoo:'foam',tooth:'brush',sun:'squirt'}[id]||'wear'),plane:()=>P('plane')};
 function hearing(){JAZZ.sfx=mute<2;JAZZ.music=mute<1;if(!JAZZ.music)JAZZ.stop();else if(JAZZ.ac&&$('#end').hidden)JAZZ.start()}
-for(const e of['pointerdown','keydown'])addEventListener(e,()=>{if(mute<2&&JAZZ.wake()&&!mute&&$('#end').hidden)JAZZ.start()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)JAZZ.stop();else if(JAZZ.ac&&!mute&&$('#end').hidden)JAZZ.start()});
+const hear=()=>{if(mute>=2||!JAZZ.wake())return;const go=()=>{if(!mute&&!document.hidden&&$('#end').hidden)JAZZ.start()};if(JAZZ.ac.state==='running')go();else{JAZZ.ac.onstatechange=()=>{if(JAZZ.ac.state==='running')go()}}};
+for(const e of['pointerdown','mousedown','touchend','pointerup','click','keydown'])addEventListener(e,hear,true); // iPhones unlock on release, Macs on press
+document.addEventListener('visibilitychange',()=>{if(document.hidden)JAZZ.stop();else if(JAZZ.ac&&mute<2)hear()});
 
 /* ---------- pieces ---------- */
 function make(id){
