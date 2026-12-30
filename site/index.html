@@ -1125,7 +1125,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.8</span>
     </div>
   </header>
 
@@ -28421,6 +28421,7 @@ function texCompact(tex) {
       if (r0 === null && !depth) { try { r0 = antiPolySqrt(f, v); } catch (ePS) { r0 = null; } }
       if (r0 === null && !depth) { try { r0 = antiParam(f, v); } catch (eAP) { r0 = null; } }
       if (r0 === null && !depth) { try { r0 = antiBiquad(f, v); } catch (eBq) { r0 = null; } }
+      if (r0 === null && !depth) { try { r0 = antiRatSplit(f, v); } catch (eRs) { r0 = null; } }
       return r0; }
     // (m·v + n)/(av² + bv + c) and (m·v + n)/√(av² + bv + c) with symbolic coefficients (parameters, constants of integration):
     // ln and arctan, or √Q and ln / arcsin; the arctan and ln forms hold where the discriminant and a have the signs they need
@@ -28594,9 +28595,73 @@ function texCompact(tex) {
       var okN = 0, bad = 0; [0.41, 0.93, 1.57, 2.3, 3.1].forEach(function (x0) { var fn = function (xx) { return ev(out, mk(v, xx)); }, d0 = nd(fn, x0, 1), fv = ev(f, mk(v, x0)); if (!isFinite(d0) || !isFinite(fv)) return; if (Math.abs(d0 - fv) <= 1e-6 * (1 + Math.abs(fv))) okN++; else bad++; });
       if (okN < 3 || bad) return null; var so = null; try { so = simp(out); } catch (eS) { } return so || out;
     }
+    // ---------- the simplifier in a background worker ----------
+    // The same functions (their source text) run in a Web Worker with mathjs, so a long search doesn't freeze the page; the worker's simp is
+    // mathjs's simplify, its ev/syms/ratStr small equivalents. Results come back as promises; if no worker can start (file://, old browsers)
+    // the caller simplifies on the page as before.
+    var EG_W = null, EG_WQ = {}, EG_WN = 0, EG_WOK = null;
+    function egWorker() {
+      if (EG_WOK === false) return null; if (EG_W) return EG_W;
+      try {
+        var libURL = new URL("lib/math.js", location.href).href; if (!/^https?:/.test(libURL)) { EG_WOK = false; return null; }
+        var src = "importScripts(" + JSON.stringify(libURL) + ");var M=self.math,math=self.math,SEED=7;" +
+          "function rnd(){SEED=(SEED*1103515245+12345)%2147483648;return SEED/2147483648}" +
+          "function syms(s){var o={};try{math.parse(s).traverse(function(n,p,par){if(n.type==='SymbolNode'&&!(par&&par.type==='FunctionNode'&&par.fn===n)&&!/^(pi|e|i|E|PI|Infinity|NaN|true|false)$/.test(n.name))o[n.name]=1})}catch(e){}return o}" +
+          "function ev(s,env){try{var v=math.evaluate(String(s),Object.assign({},env));if(typeof v==='number')return v;if(v&&typeof v.re==='number')return Math.abs(v.im)<=1e-9*(1+Math.abs(v.re))?v.re:NaN;return NaN}catch(e){return NaN}}" +
+          "function simp(s){return math.simplify(String(s)).toString()}" +
+          "function ratStr(v){try{var fr=math.fraction(v);if(Math.abs(Number(fr.n)/Number(fr.d)*fr.s-v)<1e-9*(1+Math.abs(v))&&Number(fr.d)<=60)return(fr.s<0?'-':'')+(Number(fr.d)===1?String(fr.n):'('+fr.n+'/'+fr.d+')')}catch(e){}return null}" +
+          "var EG_RULES=" + JSON.stringify(EG_RULES) + ",EG_C=null,EG_FN=[],EG_PC={};" +
+          [egPairs, egCanon, egConstFold, egRadNorm, egSimp].map(function (f) { return f.toString(); }).join("\n") +
+          "\nself.onmessage=function(m){var d=m.data,r=null;try{r=egSimp(d.e,d.o)}catch(e){r=null}self.postMessage({id:d.id,r:r})};";
+        EG_W = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+        EG_W.onmessage = function (m) { var d = m.data, cb = EG_WQ[d.id]; delete EG_WQ[d.id]; if (cb) cb(d.r); };
+        EG_W.onerror = function () { EG_WOK = false; var q = EG_WQ; EG_WQ = {}; Object.keys(q).forEach(function (k) { try { q[k](null); } catch (e) { } }); try { EG_W.terminate(); } catch (e2) { } EG_W = null; };
+        EG_WOK = true; return EG_W;
+      } catch (eW) { EG_WOK = false; return null; }
+    }
+    // simplify in the worker; cb(result or null). The result is checked here again (equal at sample points) before it is used
+    function egSimpAsync(e0, opts, cb) {
+      var w = egWorker(); if (!w) { cb(null); return false; } var id = ++EG_WN;
+      EG_WQ[id] = function (res) { if (!res || res === e0) { cb(null); return; } var vars = Object.keys(syms(e0)), ok = 0, bad = 0, sd = SEED; SEED = 991;
+        for (var t = 0; t < 40 && ok < 6; t++) { var env = {}; vars.forEach(function (k) { var m = 0.3 + 1.9 * rnd(); env[k] = t % 2 && rnd() < 0.5 ? -m : m; }); var a = ev(e0, env); if (!isFinite(a)) continue; var b = ev(res, env); if (!isFinite(b) || Math.abs(a - b) > 1e-9 * (1 + Math.abs(a))) bad++; else ok++; }
+        SEED = sd; cb(ok >= 3 && !bad ? res : null); };
+      try { w.postMessage({ id: id, e: String(e0), o: opts || {} }); } catch (eP) { delete EG_WQ[id]; cb(null); return false; }
+      return true;
+    }
     // string tidying that simplify leaves: (1)*u, u^(1), (C)/(1), ±(0)*(…), +(-u)
     function cleanS(str0) { var o, t = String(str0); do { o = t; t = t.replace(/\(\s*1\s*\)\s*\*\s*/g, "").replace(/\^\(\s*1\s*\)/g, "").replace(/\(\(([A-Za-z0-9_]+)\)\/\(1\)\)/g, "($1)").replace(/\(([A-Za-z0-9_]+)\)\/\(1\)/g, "$1")
         .replace(/[-+]\s*\(0\)\s*\*\s*\((?:[^()]|\([^()]*\))*\)/g, "").replace(/\(\(([A-Za-z0-9_.]+)\)\)/g, "($1)").replace(/\(\(1\/2\)\)/g, "(1/2)").replace(/\+\s*\(\s*-/g, "-(").replace(/\+\s*\(1\)\s*\)/g, "+1)"); } while (o !== t); return t; }
+    // a rational function whose denominator has several factors over ℚ: partial fractions Σ Aᵢⱼ/Fᵢʲ (deg Aᵢⱼ < deg Fᵢ, coefficients
+    // solved at sample points and made exact), each piece integrated by itself (one factor each: ln/arctan, the biquadratic real form, …)
+    function antiRatSplit(f, v) {
+      if (Object.keys(syms(f)).some(function (k) { return k !== v; })) return null;
+      var rz; try { rz = math.rationalize(f, {}, true); } catch (e) { return null; } if (!rz.denominator) return null;
+      var cO = function (str0) { if (!has(str0, v)) { var c0 = ev(str0, {}); return isFinite(c0) ? [c0] : null; } return math.rationalize(str0, {}, true).coefficients; };
+      var nc = cO(rz.numerator.toString()), dc = cO(rz.denominator.toString()); if (!nc || !dc || dc.length < 3 || dc.length > 13) return null;
+      var Cq = SMC, toQ = function (x) { var fr = math.fraction(x); return Cq.Q(BigInt(fr.s * Number(fr.n)), BigInt(Number(fr.d))); };
+      var Dq = dc.map(toQ), rr = Cq.p1ratRoots(Dq), fac = (rr.roots || []).map(function (q) { return [Cq.qneg(q), Cq.q1]; }), restQ = Cq.p1t(rr.rest);
+      if (Cq.p1deg(restQ) >= 1) { var fq = Cq.p1deg(restQ) === 1 ? [restQ] : SMTW.factorQ(restQ); if (!fq) return null; fac = fac.concat(fq); }
+      if (!fac.length) return null;
+      // multiplicities: divide repeatedly
+      var facs = [], rest = Cq.p1monic(Dq); fac.forEach(function (F0) { var Fm = Cq.p1monic(F0); if (facs.some(function (g) { return Cq.p1eq(g.F, Fm); })) return; var k = 0; while (Cq.p1deg(rest) >= Cq.p1deg(Fm)) { var dm = Cq.p1dm(rest, Fm); if (Cq.p1t(dm.r).length) break; rest = dm.q; k++; } if (k) facs.push({ F: Fm, k: k }); });
+      if (!facs.length || (facs.length === 1 && facs[0].k === 1)) return null;
+      var num = function (P) { return P.map(function (q) { return Number(q[0]) / Number(q[1]); }); }, pev = function (c, x) { var s0 = 0; for (var i = c.length - 1; i >= 0; i--) s0 = s0 * x + c[i]; return s0; };
+      var lcD = dc[dc.length - 1], nNum = nc.map(function (c) { return c / lcD; });   // f = nNum/monic D
+      // polynomial part when deg N ≥ deg D: left to the pieces' sum check (rare here) — require proper fraction
+      if (nc.length >= dc.length) return null;
+      var unk = []; facs.forEach(function (g, gi) { var d = Cq.p1deg(g.F); for (var j = 1; j <= g.k; j++) for (var i = 0; i < d; i++) unk.push({ g: gi, j: j, i: i }); });
+      var Fn = facs.map(function (g) { return num(g.F); }), Dn = num(Cq.p1monic(Dq)), n = unk.length, xs = []; for (var t = 0; t < n + 6; t++) xs.push(0.37 + 0.731 * t);
+      var rows = xs.map(function (x) { var Dx = pev(Dn, x); return unk.map(function (u) { return Math.pow(x, u.i) * Dx / Math.pow(pev(Fn[u.g], x), u.j); }).concat([pev(nNum, x)]); });
+      var M = rows.slice(0, n), ok = true; for (var c = 0; c < n && ok; c++) { var b = c; for (var i2 = c; i2 < n; i2++) if (Math.abs(M[i2][c]) > Math.abs(M[b][c])) b = i2; if (Math.abs(M[b][c]) < 1e-14) { ok = false; break; } var tmp = M[c]; M[c] = M[b]; M[b] = tmp;
+        for (var i3 = 0; i3 < n; i3++) if (i3 !== c) { var fq = M[i3][c] / M[c][c]; for (var j2 = c; j2 <= n; j2++) M[i3][j2] -= fq * M[c][j2]; } }
+      if (!ok) return null; var sol = M.map(function (row, i) { return row[n] / row[i]; }), solS = sol.map(function (z) { return Math.abs(z) < 1e-11 ? "0" : ratStr(z); }); if (solS.some(function (z) { return !z; })) return null;
+      var pstr = function (c) { return c.map(function (q, i) { var qs = Cq.qstr ? Cq.qstr(q) : (Number(q[0]) / Number(q[1])); return "(" + qs + ")*" + v + "^" + i; }).join("+"); };
+      var pieces = {}; unk.forEach(function (u, k) { if (solS[k] === "0") return; var key = u.g + "_" + u.j; (pieces[key] = pieces[key] || { g: u.g, j: u.j, t: [] }).t.push("(" + solS[k] + ")*" + v + "^" + u.i); });
+      var parts = []; for (var key in pieces) { var pc = pieces[key], pf = "(" + pc.t.join("+") + ")/((" + pstr(facs[pc.g].F) + ")^" + pc.j + ")", Ip = anti(simp(pf), v); if (Ip === null) Ip = anti(pf, v); if (Ip === null) return null; parts.push("(" + Ip + ")"); }
+      var out = parts.join("+") || "0";
+      var okN = 0, bad = 0; [0.41, 0.93, 1.57, 2.3, -0.7, -1.9].forEach(function (x0) { var fn = function (xx) { return ev(out, mk(v, xx)); }, d0 = nd(fn, x0, 1), fv = ev(f, mk(v, x0)); if (!isFinite(d0) || !isFinite(fv)) return; if (Math.abs(d0 - fv) <= 1e-6 * (1 + Math.abs(fv))) okN++; else bad++; });
+      return okN >= 3 && !bad ? out : null;
+    }
     function antiBiquad(f, v) {
       if (Object.keys(syms(f)).some(function (k) { return k !== v; })) return null;
       var rz; try { rz = math.rationalize(f, {}, true); } catch (e) { return null; } if (!rz.denominator) return null;
@@ -30260,7 +30325,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     }
     function second(E, x, Cs, scope) { SCOPE = scopeWithout(scope, [x].concat(Cs)); SEED = 11; return budgeted(function () { return solve2(E, x, Cs); }); }
     return { same: same, isConstIn: isConstIn, branches: branchesOf, derivSp: derivSp, first: first, second: second, lat: lat, simpSurd: simpSurd, simp: simp, sub: sub, ev: ev, certExplicitN: certExplicitN, linearParts: linearParts, varParams: varParams, anti: anti,
-      explicitTop: function (E, v) { try { return explicitTop(E, v, {}); } catch (e) { return null; } }, tidyExpRat: tidyExpRat, ratFitK: ratFitK, ratStr: ratStr, isolate: isolate, logCombine: logCombine, egSimp: egSimp, _solve2: solve2, _solve1: solve1, _g: function () { return { guessY1: guessY1, expOf: expOf, tidy: tidy, anti: anti, simp: simp, certExplicitN: certExplicitN, explicitFromG: explicitFromG, certExplicit1: certExplicit1 }; } };
+      explicitTop: function (E, v) { try { return explicitTop(E, v, {}); } catch (e) { return null; } }, tidyExpRat: tidyExpRat, ratFitK: ratFitK, ratStr: ratStr, isolate: isolate, logCombine: logCombine, egSimp: egSimp, egSimpAsync: egSimpAsync, egWorkerOK: function () { return !!egWorker(); }, _solve2: solve2, _solve1: solve1, _g: function () { return { guessY1: guessY1, expOf: expOf, tidy: tidy, anti: anti, simp: simp, certExplicitN: certExplicitN, explicitFromG: explicitFromG, certExplicit1: certExplicit1 }; } };
   })();
   // ---- the DE engine wired into rows ----
   // ODE LaTeX → E(x, y, yd1, yd2, …) = 0 as a math.js string; dep/ind read off the Leibniz notation if any
@@ -30699,10 +30764,19 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var shown = parts.slice(0, nTerms).join("+");
     return DE.lat(shown) + (parts.length > nTerms ? "+\\cdots" : "");
   }
+  var EG_DONE = {}, EG_ASK = {};
   function deApply(row, mode, q, sol, cN) {
     row._lie = sol && sol.lie ? sol.lie : null;
     // long answers through the rewrite search (each candidate checked equal at sample points), kept only if clearly shorter
-    if (sol && !sol.series) { ["y", "G"].forEach(function (k) { var v0 = sol[k]; if (!v0 || String(v0).length < 80) return; try { var vs = DE.egSimp(v0, { ms: 1500 }); if (vs && vs.length < 0.9 * String(v0).length) { sol = Object.assign({}, sol); sol[k] = vs; } } catch (eEg) { } }); }
+    // with a background worker: a short pass here (the page stays responsive), the full search in the worker; when it finishes with
+    // something shorter the row is read again and picks the result up from EG_DONE
+    if (sol && !sol.series) { var wOK = false; try { wOK = DE.egWorkerOK(); } catch (eWk) { wOK = false; }
+      ["y", "G"].forEach(function (k) { var v0 = sol[k]; if (!v0 || String(v0).length < 80) return;
+        if (EG_DONE[v0]) { sol = Object.assign({}, sol); sol[k] = EG_DONE[v0]; return; }
+        try { var vs = DE.egSimp(v0, { ms: wOK ? 300 : 1500 }); if (vs && vs.length < 0.9 * String(v0).length) { sol = Object.assign({}, sol); sol[k] = vs; } } catch (eEg) { }
+        if (wOK && !EG_ASK[v0]) { EG_ASK[v0] = 1; var lat0 = row.latex, quick = sol[k];
+          DE.egSimpAsync(v0, { ms: 4000 }, function (res) { if (!res || String(res).length >= 0.9 * String(quick).length) return; EG_DONE[v0] = res;
+            if (row.latex === lat0 && (S[mode].rows || []).indexOf(row) >= 0) { try { parseRow(row, mode); syncRowUI(row, mode); markDirty(mode, false); } catch (eRp) { } } }); } }); }
     // C more than once in y (Ce^{st}/(Ce^{st}/L + 1)): relabel C → 1/C, numerator and denominator times C (an exact identity), when that leaves C once
     if (sol && sol.y && cN && cN[0] && q.order === 1) { try { var cRe = new RegExp("(^|[^A-Za-z0-9_])" + cN[0] + "(?![A-Za-z0-9_])", "g"), cnt = function (z) { return (String(z).match(cRe) || []).length; };
         if (cnt(sol.y) > 1) { var nY = math.parse(sol.y), negY = false; while (nY.type === "ParenthesisNode") nY = nY.content; if (nY.type === "OperatorNode" && nY.fn === "unaryMinus") { negY = true; nY = nY.args[0]; while (nY.type === "ParenthesisNode") nY = nY.content; }
