@@ -242,6 +242,7 @@ let beat=0;setInterval(()=>{if(calm||document.hidden)return;beat++;const turnTo=
 /* ---------- keyboard ---------- */
 addEventListener('pointerdown',()=>stage.classList.remove('keys'),true);
 addEventListener('keydown',e=>{
+  if(!$('#home').hidden)return;
   if(!drag)stage.classList.add('keys');
   if(drag?.live){if(/^(r| )$/i.test(e.key)){e.preventDefault();heldTurn()}return}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
@@ -326,7 +327,7 @@ async function ride(next){ // next = the rule being delivered, 0 = nobody left t
   return async()=>{await wait(400);box.hidden=true}
 }
 $('#scan').addEventListener('click',()=>skip?.());
-addEventListener('keydown',e=>{if(!$('#scan').hidden&&/^(Enter| |Escape)$/.test(e.key)){e.preventDefault();if(!e.repeat)skip?.()}});
+addEventListener('keydown',e=>{if(!$('#scan').hidden&&$('#home').hidden&&$('#board').hidden&&/^(Enter| |Escape)$/.test(e.key)){e.preventDefault();if(!e.repeat)skip?.()}});
 function post(){ // the agent stays to watch
   const g=$('#guard'),on=S.level>=2&&!TRIP.daily;g.hidden=!on;$('#poster').hidden=on;if(!on)return;
   const n=agentOf(S.level);if(+g.dataset.n!==n){g.dataset.n=n;g.innerHTML=`<svg viewBox="0 -60 240 300">${agentArt(n)}</svg>`}
@@ -430,8 +431,23 @@ function board(){
   el.hidden=false;frames();$('#close').focus({preventScroll:true});
 }
 function shutBoard(){$('#board').hidden=true}
+const settle=f=>{if(!busy)return f();skip?.();setTimeout(()=>settle(f),50)}; // someone left in the middle of the conveyor: hurry it along, then go
+/* ---------- the front door ---------- */
+function home(first){
+  const M=more(),H=$('#home'),d=BOOK.day,n=today(),run=d.last>=n-1?d.run:0,on=S.end?0:S.level>1&&!TRIP.daily||S.ms>4000,row=(a,b)=>a+(b?`<small>${b}</small>`:'');
+  if(!$('#queue').children.length){$('#homeLogo').innerHTML=`<svg viewBox="4 6 390 108" role="img" aria-label="One Bag">${draw(TITLEPLAN,62)}</svg>`;
+    const one=['snow','nana','you','vamp','kid','chef','astro','cats','magic','pilot'].map((k,i)=>{const[a,b]=TRIPS[k].bag||[C.teal,C.dteal];return`<div><svg class="who" viewBox="-6 -12 232 526">${still(draw(PEOPLE[k].plan,50))}</svg><svg class="own" viewBox="0 0 154 134">${still(draw(CASEPLAN,140+i)).replaceAll(C.teal,a).replaceAll(C.dteal,b)}</svg></div>`}).join('');$('#queue').innerHTML=one+one+one;
+    $('.belt').innerHTML=`<svg viewBox="0 0 1600 64" preserveAspectRatio="none">${still(draw([both('#5b5468','-20,12! 400,9 900,13 1620,10! 1620,80! -20,80! z',7),L('-20,34 500,31 1100,35 1620,32',4,'#8d85a0'),...Array.from({length:27},(_,i)=>L(`${20+i*60},46 ${44+i*60},45`,5,'#8d85a0'))],150))}</svg>`}
+  $('#tag').textContent=M.tag;$('#goPlay>span').innerHTML=S.end?row(M.next):on?row(M.cont,TRIP.daily?M.daily:M.at(TALES[lang][S.trip].name,S.level,LAST)):row(M.play);
+  $('#goDaily>span').innerHTML=row(M.daily,d.last===n?M.dailyDone:run?M.streak(run):M.dailyNo(n));const done=Object.values(BOOK.done);$('#goBoard>span').innerHTML=row(M.board,M.count(done.length,done.flat().filter(Boolean).length));$('#goHow>span').innerHTML=row(M.how);
+  $('#howP h2').textContent=M.how;$('#howP ol').innerHTML=M.howL.map(x=>`<li>${x}</li>`).join('');$('#howB').textContent=M.back;
+  $('#homeLang').textContent=t().lang;$('#homeLang').lang=lang==='en'?'tr':'en';const b=$('#homeSound');b.innerHTML=$('#soundB').innerHTML;b.dataset.s=mute;b.setAttribute('aria-label',t().sounds[mute]);b.title=t().sounds[mute];
+  if(H.hidden){$('#howP').hidden=true;$('#menu').hidden=false;H.hidden=false;H.scrollTop=0;for(const e of $('#app').children)if(e!==H)e.inert=true;if(first!==1)$('#goPlay').focus({preventScroll:true})}frames()}
+function leaveHome(){$('#home').hidden=true;for(const e of $('#app').children)e.inert=false}
+function how(x){$('#howP').hidden=!x;$('#menu').hidden=!!x;frames();(x?$('#howP h2'):$('#goHow')).focus({preventScroll:true})}
 function travel(k,n){ // put this bag aside and pick up another
-  if(busy)return;if(k===S.trip&&!S.end&&(k!=='daily'||S.n===(n||today()))){shutBoard();$('#end').hidden=true;hearing();return}
+  if(k===S.trip&&!S.end&&(k!=='daily'||S.n===(n||today()))){shutBoard();if(busy)return;$('#end').hidden=true;hearing();return}
+  if(busy){settle(()=>travel(k,n));return}
   clearHint();if(!S.end)BOOK.saves[S.trip]=S;else delete BOOK.saves[S.trip];
   const o=BOOK.saves[k];delete BOOK.saves[k];S=o&&valid(o)&&!o.end&&(k!=='daily'||o.n===(n||today()))?o:fresh(k,n);if(n&&n!==today())S.old=1;load();shutBoard()}
 function load(){past=[];focusRule=0;shown={};layer.textContent='';els={};bagEl.className='';stage.classList.remove('closing','live');$('#end').hidden=true;$('#chips').textContent='';catNo=0;dress();words();hearing();save();render();requestAnimationFrame(()=>requestAnimationFrame(()=>stage.classList.add('live')));if(scrollY)scrollTo(0,0)}
@@ -444,21 +460,25 @@ function dress(){ // the right person, the right lodger, the right suitcase
 function undo(){if(!past.length||busy)return;S.at=past.pop();sfx.turn();commit()}
 function restart(){clearHint();const o=S.old;S=fresh(S.trip,S.n||today());if(o)S.old=1;load()}
 function words(){
-  document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t()[e.dataset.t];$('#boardB').textContent=more().board;
+  document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t()[e.dataset.t];$('#boardB').textContent=more().board;for(const e of document.querySelectorAll('.mt'))e.textContent=more().menu;
   $('#sub').textContent=TRIP.daily?`${more().daily}, ${more().dailyNo(S.n)}`:S.trip==='you'?t().sub:[tale().name,more().flight+' '+tale().no,tale().to].join(' · ');
   for(const e of document.querySelectorAll('[data-a]')){e.setAttribute('aria-label',t()[e.dataset.a]);e.title=t()[e.dataset.a]}
   $('#langB').innerHTML=`<span class="long">${t().lang}</span><span class="short">${lang==='en'?'TR':'EN'}</span>`;$('#langB').lang=lang==='en'?'tr':'en';$('#langB').setAttribute('aria-label',t().lang);const b=$('#soundB');b.dataset.s=mute;b.setAttribute('aria-label',t().sounds[mute]);b.title=t().sounds[mute];plate.className='';plate.textContent=t().how;
 }
+for(const b of document.querySelectorAll('[data-menu]'))b.addEventListener('click',e=>{e.stopPropagation();if(!drag)home()});
+$('#goPlay').onclick=()=>{leaveHome();if(S.end){settle(board);return}if(!$('#board').hidden)shutBoard();if(!busy)$('#end').hidden=true;hearing();sfx.pick();frames()};
+$('#goDaily').onclick=()=>{leaveHome();travel('daily')};$('#goBoard').onclick=()=>{leaveHome();board()};$('#goHow').onclick=()=>how(1);$('#howB').onclick=()=>how(0);
+$('#homeSound').onclick=()=>{$('#soundB').onclick();home()};$('#homeLang').onclick=()=>{$('#langB').onclick();home()};
 $('#zip').onclick=zip;$('#hint').onclick=hint;$('#undo').onclick=undo;
 let sure=0;$('#again').onclick=()=>{if(busy)return;if(Date.now()-sure<4000){sure=0;restart()}else{sure=Date.now();say(t().reset)}};
-$('#stay').onclick=()=>{if(!busy){shutBoard();finish(false)}};$('#boardB').onclick=()=>{if(!busy)board()};$('#next').onclick=board;$('#close').onclick=shutBoard;$('#daily').onclick=()=>travel('daily');
+$('#stay').onclick=()=>{shutBoard();settle(()=>{if(!S.end)finish(false)})};$('#boardB').onclick=()=>{if(!busy)board()};$('#next').onclick=board;$('#close').onclick=shutBoard;$('#daily').onclick=()=>travel('daily');
 $('#rows').onclick=e=>{const b=e.target.closest('[data-go]');if(!b)return;if(b.classList.contains('lock')){b.querySelector('.nm i').textContent=more().lockT(allDone());shake(b);sfx.no();return}sfx.pick();travel(b.dataset.go)};
-addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#board').hidden)shutBoard()});$('#retry').onclick=restart;$('#back').onclick=()=>{$('#end').hidden=true;hearing()};
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('#home').hidden){if(!$('#howP').hidden)how(0)}else if(!$('#board').hidden)shutBoard()});$('#retry').onclick=restart;$('#back').onclick=()=>{$('#end').hidden=true;hearing()};
 $('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#share').textContent);$('#copy>span').textContent=t().copied}catch{getSelection().selectAllChildren($('#share'))}};
 $('#soundB').onclick=()=>{mute=(mute+1)%3;hearing();words();save();say(t().sounds[mute],1);sfx.pick()};$('#langB').onclick=()=>{lang=lang==='en'?'tr':'en';words();dress();save();if(!$('#board').hidden)board();if(!$('#end').hidden)finish(!!S.end);render()};
 $('#worn').onclick=e=>{const b=e.target.closest('[data-off]');if(b&&!busy){remember();toBed(b.dataset.off);sfx.bed();commit()}};
 $('#rules').addEventListener('click',e=>{const b=e.target.closest('[data-rule]');if(b&&!b.disabled){focusRule=+b.dataset.rule;drawRules(judge(S))}});
-setInterval(()=>{const n=Date.now();if(S&&!S.end&&$('#end').hidden&&$('#board').hidden&&!document.hidden&&n-tick<3000)S.ms+=n-tick;tick=n},1000);
+setInterval(()=>{const n=Date.now();if(S&&!S.end&&$('#end').hidden&&$('#board').hidden&&$('#home').hidden&&!document.hidden&&n-tick<3000)S.ms+=n-tick;tick=n},1000);
 addEventListener('pagehide',()=>S&&save());
 function studio(){ // draw everything once
   const r=dice(9),specks=(n,c,a,m)=>Array.from({length:n},()=>`<circle cx="${n1(r()*160)}" cy="${n1(r()*160)}" r="${n1(.4+r()**3*m)}" fill="${c}" opacity="${n1(a*(.4+r()*.6))}"/>`).join('');
@@ -480,7 +500,7 @@ function start(d){
   if(/^\/tr(\/|$)/.test(location.pathname))lang='tr';
   if(o?.BOOK)BOOK={saves:{},done:{},day:{},...o.BOOK};if(o?.S?.end&&!o.S.trip){BOOK.done.you??=[1,+!o.S.fails,+!o.S.hints]}
   S=valid(o?.S)&&!o.S.end?o.S:fresh(TRIPS[o?.S?.trip]?o.S.trip:'you');studio();dress();hearing();words();render();
-  const link=+new URLSearchParams(location.search).get('bag');if(link>=1&&link<=today()&&Number.isInteger(link)){travel('daily',link===today()?undefined:link);save()}if(location.search.includes('bag='))try{history.replaceState(null,'',location.pathname)}catch{} // a friend's link opens that day's bag
+  home(1);const link=+new URLSearchParams(location.search).get('bag');if(link>=1&&link<=today()&&Number.isInteger(link)){leaveHome();travel('daily',link===today()?undefined:link);save()}if(location.search.includes('bag='))try{history.replaceState(null,'',location.pathname)}catch{} // a friend's link opens that day's bag
   let last=stage.clientWidth;const ro=new ResizeObserver(()=>{if(!drag&&stage.clientWidth!==last){last=stage.clientWidth;render()}});ro.observe(stage);
   addEventListener('resize',()=>drag||render());document.fonts?.ready.then(()=>drag||render());document.fonts?.addEventListener?.('loadingdone',()=>drag||busy||render());requestAnimationFrame(()=>requestAnimationFrame(()=>stage.classList.add('live')));
 }
