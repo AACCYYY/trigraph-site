@@ -1125,7 +1125,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.1</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.2</span>
     </div>
   </header>
 
@@ -28398,8 +28398,11 @@ function texCompact(tex) {
       // cost: how the formula reads, not its text length: one per node, ½ more per power (a factored x(x + 1) beats x + x²), a little
       // per character only to break ties
       var costC = {}, cost = function (c) { var k = c.replace(/\s+/g, ""); if (costC[k] !== undefined) return costC[k]; var n = 0, pw = 0;
-        try { math.parse(c).traverse(function (z) { if (z.type === "ParenthesisNode") return; n++; if (z.type === "OperatorNode" && z.op === "^") pw++; }); } catch (eC) { n = k.length; }
-        return (costC[k] = n + 0.5 * pw + 0.01 * k.length); }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;
+        var fnN = 0, ordN = 0;
+        try { math.parse(c).traverse(function (z) { if (z.type === "ParenthesisNode") return; n++; if (z.type === "OperatorNode" && z.op === "^") pw++; if (z.type === "FunctionNode") fnN++;
+          if (z.type === "OperatorNode" && (z.op === "+" || z.op === "-") && z.args.length === 2) { var a0 = z.args[0]; while (a0.type === "ParenthesisNode") a0 = a0.content; if (a0.type === "ConstantNode" || (a0.type === "OperatorNode" && a0.fn === "unaryMinus")) ordN++; } }); } catch (eC) { n = k.length; }
+        // weights fitted on 21 pairs of (preferred, equivalent) forms — factored vs expanded, x² + 1 vs 1 + x², cosh vs exponentials, … — all 21 ranked right
+        return (costC[k] = n + 0.25 * pw + 0.5 * fnN + 0.3 * ordN + 0.01 * k.length); }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;
       var add = function (c, next) { if (!c) return; var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * e.replace(/\s+/g, "").length + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
       var lastBest = cost(best), stale = 0;
       for (var step = 0; step < (opts.steps || 5) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
