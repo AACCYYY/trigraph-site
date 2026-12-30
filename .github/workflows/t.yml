@@ -1,0 +1,12 @@
+name: Safari sound test
+on: {push: {branches: [onebag-test]}}
+jobs:
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo safaridriver --enable; sw_vers; system_profiler SPAudioDataType | head -30
+          pip3 install --break-system-packages -q selenium
+          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &) ; sleep 2; python3 t.py
