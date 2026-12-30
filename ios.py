@@ -4,7 +4,11 @@ from selenium.webdriver.safari.options import Options
 from selenium.webdriver.common.actions.pointer_input import PointerInput
 from selenium.webdriver.common.actions.action_builder import ActionBuilder
 o=Options();o.set_capability('platformName','iOS');o.set_capability('safari:useSimulator',True);o.set_capability('safari:deviceType','iPhone')
-d=webdriver.Safari(options=o)
+import subprocess
+subprocess.run(['xcrun','simctl','openurl','booted','http://localhost:8080/']);time.sleep(45)
+for n in range(4):
+    try:d=webdriver.Safari(options=o);break
+    except Exception as e:print('retry',n,str(e)[:120]);time.sleep(25)
 def touch(x,y,x2=None,y2=None):
     a=ActionBuilder(d,mouse=PointerInput('touch','f'));p=a.pointer_action;p.move_to_location(int(x),int(y));p.pointer_down();p.pause(.08)
     if x2 is not None:

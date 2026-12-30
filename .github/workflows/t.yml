@@ -9,4 +9,4 @@ jobs:
       - run: |
           sudo safaridriver --enable; sw_vers; system_profiler SPAudioDataType | head -30
           pip3 install --break-system-packages -q selenium
-          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &) ; sleep 2; python3 t.py; U=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot $U; xcrun simctl bootstatus $U -b | tail -1; python3 ios.py
+          (cd site && python3 -m http.server 8080 >/dev/null 2>&1 &) ; sleep 2; U=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot $U; xcrun simctl bootstatus $U -b | tail -1; xcrun simctl spawn booted defaults write com.apple.mobilesafari RemoteAutomationEnabled -bool true || true; python3 ios.py
