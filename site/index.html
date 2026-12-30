@@ -1044,7 +1044,7 @@ async function zip(){
 }
 const clock=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 /* ---------- the result, as a picture to share ---------- */
-let shot=null;
+let shot=null;window.__pic=w=>picture(w);
 async function picture(won){
   const T=t().pic,n=1080,worn=Object.keys(S.at).filter(i=>S.at[i].w==='me'),k=still;
   const show=worn.map(i=>`.g.${i}`).join(','),css=`.t1,.t2{visibility:hidden}.g,.lids,.m0,.m1,.m2,.open{display:none}${show?show+'{display:inline}':''}.${won?'m2':'m1'}{display:inline}`;
