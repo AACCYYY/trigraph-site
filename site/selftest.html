@@ -1126,7 +1126,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.5</span>
     </div>
   </header>
 
@@ -19527,6 +19527,46 @@ function texCompact(tex) {
     return r;
   }
   var RISCHV = {};
+  // f(1/x)·(−1/x²) = ±f(x): with u = x + 1/x (sign +) or u = x − 1/x (sign −), f dx = h(u) du. h is found as r(u)·√(P̃(u)) where √P(x) = x^{m/2}√P̃(u)
+  // (P palindromic of degree 2m, m even) and r a rational function fitted at sample points (exact rational coefficients), then checked
+  function recipSubst(body, v) {
+    var cf = math.compile(body), fv = function (x) { var sc = {}; sc[v] = x; try { var r0 = cf.evaluate(sc); return typeof r0 === "number" ? r0 : NaN; } catch (e) { return NaN; } };
+    var sym = 0; [1.3, 1.9, 2.7, 3.4].forEach(function (x0) { var a = fv(1 / x0) * (-1 / (x0 * x0)), b = fv(x0); if (!isFinite(a) || !isFinite(b) || Math.abs(b) < 1e-12) return; var rt = a / b; if (Math.abs(rt - 1) < 1e-9) sym = sym === 0 || sym === 1 ? 1 : 9; else if (Math.abs(rt + 1) < 1e-9) sym = sym === 0 || sym === -1 ? -1 : 9; else sym = 9; });
+    if (sym !== 1 && sym !== -1) return null;
+    // sym = 1: f(1/x)(−1/x²) = f: u = x + 1/x, du = (1 − 1/x²)dx;  sym = −1: u = x − 1/x, du = (1 + 1/x²)dx
+    var uOf = function (x) { return sym === 1 ? x + 1 / x : x - 1 / x; }, dudx = function (x) { return sym === 1 ? 1 - 1 / (x * x) : 1 + 1 / (x * x); }, uS = sym === 1 ? "(" + v + "+1/" + v + ")" : "(" + v + "-1/" + v + ")";
+    var h = function (x) { return fv(x) / dudx(x); };
+    // the square root: one √P(x), P palindromic (or skew) of even degree 2m with m even
+    var Ps = null; math.parse(body).traverse(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "sqrt") Ps = Ps === null ? q.args[0].toString() : (Ps === q.args[0].toString() ? Ps : "MULTI"); });
+    if (Ps === "MULTI") return null; var sqU = null, xs = [1.21, 1.37, 1.6, 1.83, 2.1, 2.45, 2.9, 3.3, 3.85, 4.4, 5.2, 6.1, 7.3, 8.6];
+    var fitR = function (vals, maxN, maxD) {   // r(u) = A(u)/B(u) through (u, val) pairs, B monic (a zero constant term is allowed), rational coefficients, verified on the rest
+      for (var tot = 0; tot <= maxN + maxD; tot++) for (var dn = 0; dn <= Math.min(tot, maxN); dn++) { var dd = tot - dn; if (dd > maxD) continue; var nU = dn + 1 + dd; if (nU > vals.length - 3) continue;
+        // unknowns a_0..a_dn, b_0..b_{dd-1}; B = u^dd + Σ b_j u^j: Σ a_i u^i − y Σ b_j u^j = y u^dd
+        var M = vals.slice(0, nU).map(function (pv) { var u = pv[0], y = pv[1], row = []; for (var i = 0; i <= dn; i++) row.push(Math.pow(u, i)); for (var j = 0; j < dd; j++) row.push(-y * Math.pow(u, j)); row.push(y * Math.pow(u, dd)); return row; });
+        var n = nU, ok = true; for (var c = 0; c < n && ok; c++) { var bst = c; for (var i2 = c; i2 < n; i2++) if (Math.abs(M[i2][c]) > Math.abs(M[bst][c])) bst = i2; if (Math.abs(M[bst][c]) < 1e-12) { ok = false; break; } var tmp = M[c]; M[c] = M[bst]; M[bst] = tmp;
+          for (var i3 = 0; i3 < n; i3++) if (i3 !== c) { var fq = M[i3][c] / M[c][c]; for (var j2 = c; j2 <= n; j2++) M[i3][j2] -= fq * M[c][j2]; } }
+        if (!ok) continue; var sol = M.map(function (row, i) { return row[n] / row[i]; }), qs = sol.map(function (z) { return Math.abs(z) < 1e-10 ? "0" : DE.ratStr(z); }); if (qs.some(function (z) { return !z; })) continue;
+        var qv = qs.map(function (z) { return DE.ev(z, {}); }), A = function (u) { var s0 = 0; for (var i = 0; i <= dn; i++) s0 += qv[i] * Math.pow(u, i); return s0; }, B = function (u) { var s0 = Math.pow(u, dd); for (var j = 0; j < dd; j++) s0 += qv[dn + 1 + j] * Math.pow(u, j); return s0; };
+        if (!vals.every(function (pv) { return Math.abs(A(pv[0]) / B(pv[0]) - pv[1]) <= 1e-9 * (1 + Math.abs(pv[1])); })) continue;
+        var num = [], den = [dd ? "UrQ^" + dd : "1"]; for (var i4 = 0; i4 <= dn; i4++) if (qs[i4] !== "0") num.push("(" + qs[i4] + ")*UrQ^" + i4); for (var j4 = 0; j4 < dd; j4++) if (qs[dn + 1 + j4] !== "0") den.push("(" + qs[dn + 1 + j4] + ")*UrQ^" + j4);
+        return "(" + (num.join("+") || "0") + ")/(" + den.join("+") + ")"; } return null; };
+    if (Ps) { var cP = math.compile(Ps), Pv = function (x) { var sc = {}; sc[v] = x; return cP.evaluate(sc); }, deg = 0; try { deg = math.rationalize(Ps, {}, true).coefficients.length - 1; } catch (eD) { return null; }
+      if (deg % 4 !== 0) return null; var m = deg / 2; sqU = fitR(xs.map(function (x) { return [uOf(x), Pv(x) / Math.pow(x, m)]; }), m / 1, 0); if (!sqU) return null;
+      // √P(x) = x^{m/2}·√P̃(u) for x > 0
+      // h = r(u)/√P̃(u), r = h·√P̃ fitted with the lowest degrees (so common factors are already cancelled)
+      var rF = fitR(xs.map(function (x) { return [uOf(x), h(x) * Math.sqrt(Pv(x) / Math.pow(x, m))]; }), 6, 6); if (!rF) return null; var Hu = "(" + rF + ")/sqrt(" + sqU + ")"; }
+    else { var rF2 = fitR(xs.map(function (x) { return [uOf(x), h(x)]; }), 6, 6); if (!rF2) return null; Hu = rF2; }
+    Hu = DE.simp(Hu); var Iu = null; try { Iu = DE.anti(Hu, "UrQ"); } catch (eI) { Iu = null; } if (Iu === null) { try { var rc = rischClosed(Hu, "UrQ"); if (rc && rc.F && rc.elem !== false) Iu = rc.F; } catch (eR) { } } if (Iu === null) return null;
+    try { var Iz = math.simplify(math.parse(Iu), ["n * 0 -> 0", "0 * n -> 0", "0 / n -> 0", "n + 0 -> n", "0 + n -> n", "n - 0 -> n", "n * 1 -> n", "1 * n -> n", "n / 1 -> n", "n ^ 1 -> n"]).toString(); if (!/\d\.\d{4,}/.test(Iz)) Iu = Iz; } catch (eIz) { }
+    try { var Iz2 = DE.egSimp(Iu, { ms: 800 }); if (Iz2) Iu = Iz2; } catch (eIz2) { }
+    var Fx0 = math.parse(Iu).transform(function (q) { return q.type === "SymbolNode" && q.name === "UrQ" ? math.parse(uS) : q; }).toString(), Fx = null;
+    // the u-antiderivative may hold only for u > 0 (arcsec |u|): then sign(x)·F is the antiderivative on both sides
+    var test = function (Fc) { var cF = math.compile(Fc), ok2 = 0, bad = 0; [0.37, 0.83, 1.31, 1.97, 2.71, 3.6, 5.3, -0.45, -1.7, -3.2].forEach(function (x0) { var sc = {}, e = function (z) { sc[v] = z; var r0 = cF.evaluate(sc); return typeof r0 === "number" ? r0 : NaN; }, hh = 1e-5 * (1 + Math.abs(x0)), d = (e(x0 + hh) - e(x0 - hh)) / (2 * hh), f0 = fv(x0);
+        if (!isFinite(f0) || !isFinite(d)) return; if (Math.abs(d - f0) <= 1e-6 * (1 + Math.abs(f0))) ok2++; else bad++; }); return ok2 >= 3 && !bad; };
+    if (test(Fx0)) Fx = Fx0; else if (test("(" + v + "/abs(" + v + "))*(" + Fx0 + ")")) Fx = "(" + v + "/abs(" + v + "))*(" + Fx0 + ")";   // x/|x| = sign x: √P(x) = |x|^{m/2}·√P̃ for x < 0
+    if (!Fx) return null; var Fs = Fx; try { var s2 = DE.egSimp(Fx, { ms: 1200 }); if (s2) Fs = s2; } catch (eE) { }
+    return { F: Fs, u: sym === 1 ? "x + 1/x" : "x − 1/x", plus: sym === 1 };
+  }
   function powSubst(body, v) {
     var root = math.parse(body), rads = [], hasV = function (n) { var h = false; n.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) h = true; }); return h; };
     var isRad = function (q) { if (q.type === "FunctionNode" && q.fn && q.args.length >= 1) { var nm = q.fn.name; if (nm === "sqrt") return { b: q.args[0], k: 2, p: 1 }; if (nm === "cbrt") return { b: q.args[0], k: 3, p: 1 };
@@ -19558,7 +19598,8 @@ function texCompact(tex) {
       if (typeof fv !== "number" || !isFinite(fv) || !isFinite(d)) return; if (Math.abs(d - fv) <= 1e-6 * (1 + Math.abs(fv))) ok++; else bad++; });
     if (ok < 3 || bad) return null;
     var Fs = Fx; try { var s2 = DE.egSimp(Fx, { ms: 1200 }); if (s2) Fs = s2; } catch (eE) { }
-    var uS = U.replace(/\s+/g, "") === v || U.replace(/\s+/g, "") === "(" + v + ")" ? v : "(" + U + ")";
+    var U2 = U; try { U2 = math.parse(U).toString({ parenthesis: "auto" }); } catch (eU) { } while (/^\(.*\)$/.test(U2) && (function () { try { math.parse(U2.slice(1, -1)); return true; } catch (e) { return false; } })()) U2 = U2.slice(1, -1);
+    var uS = U2.replace(/\s+/g, "") === v ? v : "(" + U2 + ")";
     return { F: Fs, elem: !!rt.elem, sub: uS + " = t^" + L + ", t = " + (uS === v ? v : uS) + "^(1/" + L + ")" };
   }
   function rischAnti(body, v) {
@@ -28443,7 +28484,8 @@ function texCompact(tex) {
         // weights fitted on 56 pairs of (preferred, equivalent) forms — factored vs expanded, x² + 1 vs 1 + x², e^x + C vs C + e^x, cosh vs
         // exponentials, tan vs sin/cos, ∛x vs x^(1/3), … — 55 of 56 ranked right (the miss: ln x² is chosen over 2 ln|x|)
         return (costC[k] = n + 0.25 * pw + 1 * fnN + 0.3 * ordN + 0.01 * k.length); }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;
-      var add = function (c, next) { if (!c) return; var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * e.replace(/\s+/g, "").length + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
+      var decOK = /\d\.\d{4,}/.test(e), add = function (c, next) { if (!c) return; if (!decOK && /\d\.\d{4,}/.test(c)) return;   // never trade an exact constant for a decimal
+        var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * e.replace(/\s+/g, "").length + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
       var lastBest = cost(best), stale = 0;
       for (var step = 0; step < (opts.steps || 5) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
         beam.forEach(function (b, bi) { if (Date.now() - t0 > (opts.ms || 1500)) return; var tb; try { tb = math.parse(b); } catch (eP) { return; }
@@ -28459,8 +28501,8 @@ function texCompact(tex) {
         if (cost(best) < lastBest) { lastBest = cost(best); stale = 0; } else if (++stale >= 2) break; }
       // tidy the winner: +-u → −u, then simplify once more (kept only if still equal and not longer)
       var tb2 = best.replace(/\+\s*-/g, "- ").replace(/\(\s*([A-Za-z0-9_]+)\s*\+\s*-\s*\1\s*\)/g, "(0)"); if (tb2 !== best && same0(tb2)) best = tb2;
-      try { var sb = simp(best); if (sb && cost(sb) <= cost(best) && same0(sb)) best = sb; } catch (eT) { }
-      try { var sc2 = simp(egCanon(best)); if (sc2 && cost(sc2) < cost(best) && same0(sc2)) best = sc2; } catch (eT2) { }
+      try { var sb = simp(best); if (sb && cost(sb) <= cost(best) && same0(sb) && (decOK || !/\d\.\d{4,}/.test(sb))) best = sb; } catch (eT) { }
+      try { var sc2 = simp(egCanon(best)); if (sc2 && cost(sc2) < cost(best) && same0(sc2) && (decOK || !/\d\.\d{4,}/.test(sc2))) best = sc2; } catch (eT2) { }
       if (Object.keys(EG_PC).length > 4000) EG_PC = {};
       return best;
     }
@@ -44796,6 +44838,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
             // √(polynomial of degree ≥ 3): the hyperelliptic (Risch–Trager) case
             if (!rz && /sqrt\(|cbrt\(|nth[rR]oot\(|\^\s*\(?\s*-?\s*\(?\s*\d+\s*\)?\s*\/\s*\(?\s*\d+/.test(body)) { try { var heR = SMHE.expAlg(body, mI[2]) || SMHE.logAlg(body, mI[2]) || SMHE.integrate(body, mI[2]) || SMHE.integrateSplit(body, mI[2]) || SMHE.integrateRoot(body, mI[2]) || SMHE.binomial(body, mI[2]) || SMHE.integrateMerged(body, mI[2]);
                 if (!heR) { try { var mgS = SMHE.mergeRoots(body), mgR = mgS ? SMHE.mergeRoots.last.slice() : null, mgF = mgS ? casAntideriv(mgS, mI[2]) : null; if (mgF) heR = { elem: true, F: SMHE.unmerge(mgF, mI[2], mgR), cert: false }; } catch (eMg) { } }
+                if (!heR) { try { var rcR = recipSubst(body, mI[2]); if (rcR && rcR.F) heR = { elem: true, F: rcR.F, cert: false, how: "f(1/x)·(−1/x²) = " + (rcR.plus ? "f(x)" : "−f(x)") + ", so u = " + rcR.u + " makes it a function of u alone" }; } catch (eRcR) { } }
                 if (!heR) { try { var psR = powSubst(body, mI[2]); if (psR && psR.F && psR.elem) heR = { elem: true, F: psR.F, cert: false, how: "the substitution " + psR.sub + " makes it rational (or a simpler radical) in t" }; } catch (ePsR) { } }
                 if (heR) rz = heR.elem ? { elem: true, tower: { F: heR.F, rests: heR.ratPart ? [heR.ratPart] : [], cert: !!heR.cert }, alg: true, cheb: !!heR.cheb, how: heR.how || null } : { elem: false, why: heR.why, tower: true, alg: true }; } catch (eHe) { rz = null; } }
             if (!rz) { try { var twR = SMTW.integrateStr(body, mI[2], !!pR); if (twR) rz = twR.elem ? { elem: true, tower: twR } : { elem: false, why: twR.why, tower: true }; } catch (eTw) { rz = null; } }
@@ -45086,6 +45129,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       // the graph draws this F (shifted so F(0) = 0 when F is defined at 0) instead of integrating numerically: exact, fast,
       // and it doesn't turn to noise past a singularity, where ∫₀ˣ f diverges
       if (agree >= 2) { var F0 = NaN; try { F0 = Fv(0); } catch (eF0) { F0 = NaN; } row.exactAnti = { ast: ast, v: mB[2], base: isFinite(F0) ? F0 : 0 }; }
+      // |u| for abs(u) (the CAS printer leaves \operatorname{abs}), balanced parentheses
+      for (var ab2 = lat.indexOf("\\operatorname{abs}\\left("); ab2 >= 0; ab2 = lat.indexOf("\\operatorname{abs}\\left(")) { var st2 = ab2 + "\\operatorname{abs}\\left(".length, dp2 = 1, k3 = st2;
+        while (k3 < lat.length && dp2 > 0) { if (lat.substr(k3, 6) === "\\left(") { dp2++; k3 += 6; continue; } if (lat.substr(k3, 7) === "\\right)") { dp2--; if (!dp2) break; k3 += 7; continue; } k3++; }
+        if (dp2) break; lat = lat.slice(0, ab2) + "\\left|" + lat.slice(st2, k3) + "\\right|" + lat.slice(k3 + 7); }
       row.odeLatex = "=" + lat + "+C";
       row.odeNote = (note ? note : "exact") + " antiderivative" + (ctx.viaLiouville ? " (from Liouville's equation R′ + g′R = f)" : "") + (ctx.risch ? (ctx.rischHow ? " (" + ctx.rischHow + ")" : ctx.rischCheb ? " (a binomial differential xᵐ(a + bxⁿ)ᵖ: Chebyshev's substitution t = (a + bxⁿ)^{1/s} or ((a + bxⁿ)/xⁿ)^{1/s}, p = r/s, makes it rational in t)" : ctx.rischAlg ? " (Risch–Trager on the curve yᵏ = P: Hermite reduction for the exact part d(S·yʲ); the logarithmic part from a function g = p + q·y whose divisor is a multiple of the residue divisor, its order found modulo a prime)" : " (Risch's algorithm" + (ctx.rischTower ? " over the tower of its logarithms, exponentials and trigonometric functions" : "") + ": Hermite reduction, Rothstein–Trager residues, the polynomial part by limited integration)") : "") + (ctx.kernelChecked ? " \u00B7 F′ = f proved" : "") + (agree ? " \u00B7 checked \u2713" : "");
       return;
@@ -58423,6 +58470,7 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
   ["A_{30}\\left(x\\right)=\\int\\sqrt{x+\\sqrt{x}}dx","\\sqrt{x + \\sqrt{x}}"],
   ["A_{31}\\left(x\\right)=\\int\\frac{1}{\\sqrt{x}+\\sqrt[3]{x}}dx","x^{\\frac{1}{6}}"],
   ["A_{32}\\left(x\\right)=\\int\\sqrt{\\frac{x+1}{x-1}}dx","\\ln"],
+  ["A_{33}\\left(x\\right)=\\int\\frac{x^{2}-1}{\\left(x^{2}+1\\right)\\sqrt{x^{4}+1}}dx","x + \\frac{1}{x}"],
   ["A_{28}\\left(x\\right)=\\int\\frac{\\ln\\left(x^{7}+x+1\\right)}{\\sqrt{x^{2}+1}}dx","\\sum_{"],
 ["y'=e^{-2x}x^{\\frac{2}{3}}","{}_{1}F_{1}"],
 ["A_{15}\\left(x\\right)=\\int\\left(\\left(\\frac{1}{x}-\\frac{1}{x^{2}}\\right)\\sqrt[3]{x^{2}+1}+\\frac{2}{3\\left(x^{2}+1\\right)^{\\frac{2}{3}}}\\right)e^{x}dx","\\frac{1}{3}"],
