@@ -1125,7 +1125,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.8</span>
     </div>
   </header>
 
@@ -28339,19 +28339,46 @@ function texCompact(tex) {
       "2 * sin(n) * cos(n) -> sin(2 * n)", "(exp(n) + exp(-n)) / 2 -> cosh(n)", "(exp(n) - exp(-n)) / 2 -> sinh(n)", "sqrt(n1) * sqrt(n2) -> sqrt(n1 * n2)", "sqrt(n1) / sqrt(n2) -> sqrt(n1 / n2)",
       "c * log(abs(n)) -> log(abs(n) ^ c)", "log(abs(n1) ^ c) -> c * log(abs(n1))", "n1 * (n2 + n3) -> n1 * n2 + n1 * n3", "n1 * n2 + n1 * n3 -> n1 * (n2 + n3)", "n1 / n2 + n3 / n2 -> (n1 + n3) / n2", "-(n1 / (-n2 + n3)) -> n1 / (n2 - n3)", "-n1 / (-n2 + n3) -> n1 / (n2 - n3)", "n1 / (n2 / c1 + n3 / c1) -> c1 * n1 / (n2 + n3)", "n1 / (n2 / c1 - n3 / c1) -> c1 * n1 / (n2 - n3)"];
     var EG_C = null;
+    function egPairs(tree) {
+      var out = [], rules = EG_C;
+      var flat = function (n, op) { var L = []; (function f(q, sg) { while (q.type === "ParenthesisNode") q = q.content;
+          if (op === "+" && q.type === "OperatorNode" && (q.fn === "add" || q.fn === "subtract")) { f(q.args[0], sg); f(q.args[1], q.fn === "subtract" ? -sg : sg); }
+          else if (op === "+" && q.type === "OperatorNode" && q.fn === "unaryMinus") f(q.args[0], -sg);
+          else if (op === "*" && q.type === "OperatorNode" && (q.fn === "multiply" || q.fn === "divide")) { f(q.args[0], sg); f(q.args[1], q.fn === "divide" ? -sg : sg); }
+          else L.push({ n: q, s: sg }); })(n, 1); return L; };
+      var join = function (L, op) { if (!L.length) return op === "+" ? "0" : "1"; return L.map(function (t, i) { var ts = "(" + t.n.toString() + ")";
+          return op === "+" ? (t.s < 0 ? "-" : (i ? "+" : "")) + ts : (i ? (t.s < 0 ? "/" : "*") : (t.s < 0 ? "1/" : "")) + ts; }).join(""); };
+      var visit = function (node, rebuild) {
+        ["+", "*"].forEach(function (op) { var isOp = node.type === "OperatorNode" && (op === "+" ? (node.fn === "add" || node.fn === "subtract") : (node.fn === "multiply" || node.fn === "divide")); if (!isOp) return;
+          var L = flat(node, op); if (L.length < 3 || L.length > 9) return;
+          for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) { var pair = join([L[i], L[j]], op), pt = null; try { pt = math.parse(pair); } catch (e) { continue; }
+            for (var k = 0; k < rules.length; k++) { var rs = null; try { rs = math.simplify(pt, rules[k], {}, { exactFractions: true }).toString(); } catch (e2) { rs = null; }
+              if (!rs || rs.replace(/\s+/g, "") === pair.replace(/\s+/g, "")) continue; var rest = L.filter(function (t, q) { return q !== i && q !== j; });
+              out.push(rebuild("(" + rs + ")" + (rest.length ? (op === "+" ? "+" : "*") + "(" + join(rest, op) + ")" : ""))); } } });
+        if (node.args) node.args.forEach(function (c, ci) { visit(c, function (rep) { var copy = node.clone(); copy.args = node.args.slice(); copy.args[ci] = math.parse(rep); return rebuild(copy.toString()); }); });
+        if (node.type === "ParenthesisNode") visit(node.content, rebuild);
+      };
+      visit(tree, function (rep) { return rep; });
+      return out.slice(0, 60);
+    }
     function egSimp(e0, opts) {
       opts = opts || {}; var e = String(e0); if (e.length < 12) return e;
       if (!EG_C) { EG_C = []; EG_RULES.forEach(function (rl) { try { EG_C.push([rl]); } catch (eR) { } }); }
-      var vars = Object.keys(syms(e)), pts = []; SEED = 777; for (var t = 0; t < 40 && pts.length < 6; t++) { var env = {}; vars.forEach(function (k) { env[k] = 0.3 + 1.9 * rnd(); }); var v0 = ev(e, env); if (isFinite(v0)) pts.push([env, v0]); }
-      if (pts.length < 3) return e;
+      var vars = Object.keys(syms(e)), pts = [], seed0 = SEED; SEED = 777; for (var t = 0; t < 40 && pts.length < 6; t++) { var env = {}; vars.forEach(function (k) { env[k] = 0.3 + 1.9 * rnd(); }); var v0 = ev(e, env); if (isFinite(v0)) pts.push([env, v0]); }
+      SEED = seed0; if (pts.length < 3) return e;
       var same0 = function (c) { for (var i = 0; i < pts.length; i++) { var v = ev(c, pts[i][0]); if (!isFinite(v) || Math.abs(v - pts[i][1]) > 1e-9 * (1 + Math.abs(pts[i][1]))) return false; } return true; };
       var cost = function (c) { return c.replace(/\s+/g, "").length; }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;
       var add = function (c, next) { if (!c) return; var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * cost(e) + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
-      for (var step = 0; step < (opts.steps || 3) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
+      for (var step = 0; step < (opts.steps || 5) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
         beam.forEach(function (b) { if (Date.now() - t0 > (opts.ms || 1500)) return; var tb; try { tb = math.parse(b); } catch (eP) { return; }
           EG_C.forEach(function (rl) { try { add(math.simplify(tb, rl, {}, { exactFractions: true }).toString(), next); } catch (eS) { } });
-          try { add(simp(b), next); } catch (eS2) { } });
-        if (!next.length) break; next.sort(function (a, b) { return cost(a) - cost(b); }); beam = next.slice(0, 6); }
+          // order and grouping ignored: every sum and product flattened, the binary rules tried on each pair of its terms
+          try { egPairs(tb).forEach(function (c) { add(c, next); }); } catch (eP2) { } });
+          try { add(simp(b), next); } catch (eS2) { }
+        if (!next.length) break; next.sort(function (a, b) { return cost(a) - cost(b); }); beam = next.slice(0, 8); }
+      // tidy the winner: +-u → −u, then simplify once more (kept only if still equal and not longer)
+      var tb2 = best.replace(/\+\s*-/g, "- ").replace(/\(\s*([A-Za-z0-9_]+)\s*\+\s*-\s*\1\s*\)/g, "(0)"); if (tb2 !== best && same0(tb2)) best = tb2;
+      try { var sb = simp(best); if (sb && cost(sb) <= cost(best) && same0(sb)) best = sb; } catch (eT) { }
       return best;
     }
     // string tidying that simplify leaves: (1)*u, u^(1), (C)/(1), ±(0)*(…), +(-u)
@@ -29339,9 +29366,9 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
     function lieSym(F, x, y, C) {
       var Fx = deriv(F, x), Fy = deriv(F, y); if (!Fx || !Fy) return null;
       var at = function (px, py) { var e = {}; e[x] = px; e[y] = py; return { F: ev(F, e), Fx: ev(Fx, e), Fy: ev(Fy, e) }; };
-      var pts = [], fresh = []; SEED = 4242; for (var k = 0; k < 160 && pts.length < 90; k++) { var px = 0.35 + 2.1 * rnd(), py = 0.35 + 2.1 * rnd(), v = at(px, py); if (isFinite(v.F) && isFinite(v.Fx) && isFinite(v.Fy) && Math.abs(v.F) < 1e6) pts.push([px, py, v]); }
+      var pts = [], fresh = [], seedL = SEED; SEED = 4242; for (var k = 0; k < 160 && pts.length < 90; k++) { var px = 0.35 + 2.1 * rnd(), py = 0.35 + 2.1 * rnd(), v = at(px, py); if (isFinite(v.F) && isFinite(v.Fx) && isFinite(v.Fy) && Math.abs(v.F) < 1e6) pts.push([px, py, v]); }
       for (var k2 = 0; k2 < 40 && fresh.length < 10; k2++) { var qx = 0.4 + 1.9 * rnd(), qy = 0.45 + 1.8 * rnd(), w = at(qx, qy); if (isFinite(w.F) && isFinite(w.Fx) && isFinite(w.Fy)) fresh.push([qx, qy, w]); }
-      if (pts.length < 30 || fresh.length < 6) return null;
+      SEED = seedL; if (pts.length < 30 || fresh.length < 6) return null;
       // d = 1, 2, 3: polynomials; d = 4: {1, x, y}·{1, eˣ, e⁻ˣ, eʸ, e⁻ʸ} and ln|x|, ln|y|, x·ln|x|, y·ln|y|
       var polyB = function (i, j) { return { s: (i ? x + (i > 1 ? "^" + i : "") : "") + (i && j ? "*" : "") + (j ? y + (j > 1 ? "^" + j : "") : "") || "1", val: function (X, Y) { return { m: Math.pow(X, i) * Math.pow(Y, j), mx: i ? i * Math.pow(X, i - 1) * Math.pow(Y, j) : 0, my: j ? j * Math.pow(X, i) * Math.pow(Y, j - 1) : 0 }; } }; };
       var strB = function (str0) { var dx = deriv(str0, x), dy = deriv(str0, y); if (!dx || !dy) return null; var c0 = math.compile(str0), cx = math.compile(dx), cy = math.compile(dy);
