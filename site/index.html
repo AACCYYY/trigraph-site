@@ -1118,6 +1118,19 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
 @keyframes homeHop { 0%, 62%, 82%, 100% { transform: none; } 68% { transform: translateY(-3px) rotate(-8deg); } 75% { transform: translateY(0) rotate(5deg); } }
 @media (max-width: 900px) { #homeLink { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 50%; } #homeLink span { display: none; } }
 @media (prefers-reduced-motion: reduce) { #homeLink, #homeLink::before, #homeLink::after, #homeLink svg { animation: none; transition: none; } }
+/* phones: the keypad and every library category scroll sideways; Library stays pinned at the left */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .keypad { --kpBg: #e4e4e4; grid-template-columns: 66px; grid-template-rows: repeat(2, 40px); grid-auto-flow: column; grid-auto-columns: 45px; gap: 6px 5px; padding: 8px 8px 9px; max-height: none; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; background: var(--kpBg); }
+  body.dark .keypad { --kpBg: #1f1f1f; }
+  #panel.kpCompact .keypad { max-height: none; grid-template-rows: 40px; }
+  .keypad button { height: 40px; min-height: 0; min-width: 0; }
+  .keypad #libBtn { order: -1; position: sticky; left: 0; z-index: 2; grid-row: 1 / -1; width: 66px; height: auto; font-size: 13.5px; overflow: visible; transform: none; box-shadow: -8px 0 0 var(--kpBg), 5px 0 0 var(--kpBg); }
+  .libPanel { max-height: min(78vh, 78dvh); }
+  .libHead input { font-size: 16px; min-width: 0; }
+  .libBody { overflow-x: hidden; overscroll-behavior: contain; padding-bottom: 14px; }
+  .libItems { grid-template-columns: none; grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: min(210px, 58vw); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; margin: 0 -10px; padding: 1px 10px 8px; scroll-padding: 0 10px; }
+  .libItem { min-width: 0; overflow-wrap: anywhere; }
+}
 </style>
 </head>
 <body>
@@ -1139,7 +1152,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.4</span>
     </div>
   </header>
 
@@ -1229,7 +1242,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
 
 <div id="libPanel" class="libPanel" hidden>
   <div class="libHead">
-    <input id="libSearch" type="search" placeholder="Search every symbol, function, operation…" autocomplete="off">
+    <input id="libSearch" type="search" placeholder="Search symbols, functions…" autocomplete="off">
     <button id="libClose" title="Close">×</button>
   </div>
   <div id="libBody" class="libBody"></div>
@@ -48268,7 +48281,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     });
     document.getElementById("libSearch").addEventListener("input", function () {
       var q = this.value.trim().toLowerCase();
+      body.scrollTop = 0;
       body.querySelectorAll(".libCat").forEach(function (cd2) {
+        cd2.querySelector(".libItems").scrollLeft = 0;
         var any = false;
         cd2.querySelectorAll(".libItem").forEach(function (b2) {
           var hit = !q || b2.dataset.q.indexOf(q) >= 0;
@@ -48287,6 +48302,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     });
   }
   function closeLib() { document.getElementById("libPanel").hidden = true; }
+  // keep the whole panel in the part of the screen the on-screen keyboard leaves free
+  function libFit() {
+    var vv = window.visualViewport, pn = document.getElementById("libPanel");
+    if (!vv || pn.hidden) return;
+    var kb = window.innerHeight - vv.height - vv.offsetTop, open = kb > 80 && vv.scale < 1.05;
+    pn.style.bottom = open ? (kb + 6) + "px" : "";
+    pn.style.maxHeight = open ? (vv.height - 12) + "px" : "";
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener("resize", libFit); window.visualViewport.addEventListener("scroll", libFit); }
   function openLib() {
     var pn = document.getElementById("libPanel");
     pn.hidden = !pn.hidden;
@@ -48294,7 +48318,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var sIn = document.getElementById("libSearch");
       sIn.value = "";
       sIn.dispatchEvent(new Event("input"));
-      sIn.focus();
+      // on touch screens focusing the search would open the keyboard over the list
+      if (!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) sIn.focus();
+      else if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      libFit();
     }
   }
 
