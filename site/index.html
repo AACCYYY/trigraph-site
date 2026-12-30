@@ -1125,7 +1125,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 25.3</span>
     </div>
   </header>
 
@@ -29156,7 +29156,92 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
           }
         }
       }
+      // Lie point symmetries X = ξ∂x + η∂y: μ = 1/(η − ξF) makes dy − F dx = 0 exact
+      if (depth === 0) { var lieR = null; try { lieR = lieSym(F, x, y, C); } catch (eLie) { lieR = null; } if (lieR) { out = explicitOrImplicit(lieR.G, lieR.how); if (out) { out.lie = { xi: lieR.xi, eta: lieR.eta, red: lieR.red, F: F }; return out; } } }
       return null;
+    }
+    // ξ, η polynomials of total degree ≤ d (d = 1, 2, 3, the simplest first) solving the linear determining equation
+    // η_x + (η_y − ξ_x)F − ξ_y F² − ξF_x − ηF_y = 0: sampled at points, reduced to row echelon form, the null vectors rounded to rationals
+    // and accepted only if they satisfy the equation at fresh points and η − ξF ≢ 0 (not the trivial symmetry)
+    function lieSym(F, x, y, C) {
+      var Fx = deriv(F, x), Fy = deriv(F, y); if (!Fx || !Fy) return null;
+      var at = function (px, py) { var e = {}; e[x] = px; e[y] = py; return { F: ev(F, e), Fx: ev(Fx, e), Fy: ev(Fy, e) }; };
+      var pts = [], fresh = []; SEED = 4242; for (var k = 0; k < 80 && pts.length < 48; k++) { var px = 0.35 + 2.1 * rnd(), py = 0.35 + 2.1 * rnd(), v = at(px, py); if (isFinite(v.F) && isFinite(v.Fx) && isFinite(v.Fy) && Math.abs(v.F) < 1e6) pts.push([px, py, v]); }
+      for (var k2 = 0; k2 < 40 && fresh.length < 10; k2++) { var qx = 0.4 + 1.9 * rnd(), qy = 0.45 + 1.8 * rnd(), w = at(qx, qy); if (isFinite(w.F) && isFinite(w.Fx) && isFinite(w.Fy)) fresh.push([qx, qy, w]); }
+      if (pts.length < 30 || fresh.length < 6) return null;
+      for (var d = 1; d <= 3; d++) {
+        var mon = []; for (var tdeg = 0; tdeg <= d; tdeg++) for (var i = tdeg; i >= 0; i--) mon.push([i, tdeg - i]);
+        var n = mon.length, row = function (p, scale) { var X = p[0], Y = p[1], v = p[2], r = [];
+            var mv = mon.map(function (m) { var a = m[0], b = m[1]; return { m: Math.pow(X, a) * Math.pow(Y, b), mx: a ? a * Math.pow(X, a - 1) * Math.pow(Y, b) : 0, my: b ? b * Math.pow(X, a) * Math.pow(Y, b - 1) : 0 }; });
+            mv.forEach(function (q) { r.push(-q.mx * v.F - q.my * v.F * v.F - q.m * v.Fx); }); mv.forEach(function (q) { r.push(q.mx + q.my * v.F - q.m * v.Fy); });
+            if (scale) { var mx = 0; r.forEach(function (z) { mx = Math.max(mx, Math.abs(z)); }); if (mx > 0) r = r.map(function (z) { return z / mx; }); } return r; };
+        var A = pts.map(function (p) { return row(p, true); }), m = 2 * n, piv = [], R = 0;
+        for (var c = 0; c < m && R < A.length; c++) { var best = R; for (var i2 = R; i2 < A.length; i2++) if (Math.abs(A[i2][c]) > Math.abs(A[best][c])) best = i2; if (Math.abs(A[best][c]) < 1e-9) continue;
+          var tmp = A[R]; A[R] = A[best]; A[best] = tmp; var pv = A[R][c]; A[R] = A[R].map(function (z) { return z / pv; });
+          for (var i3 = 0; i3 < A.length; i3++) if (i3 !== R && A[i3][c] !== 0) { var f0 = A[i3][c]; for (var j = 0; j < m; j++) A[i3][j] -= f0 * A[R][j]; } piv.push(c); R++; }
+        var free = []; for (var c2 = 0; c2 < m; c2++) if (piv.indexOf(c2) < 0) free.push(c2);
+        for (var fi = 0; fi < free.length; fi++) {
+          var vec = []; for (var c3 = 0; c3 < m; c3++) vec.push(0); vec[free[fi]] = 1; piv.forEach(function (pc, ri) { vec[pc] = -A[ri][free[fi]]; });
+          var rs = [], okR = true; vec.forEach(function (z) { if (Math.abs(z) < 1e-9) { rs.push("0"); return; } var q = ratStr(z); if (!q) okR = false; rs.push(q || "0"); }); if (!okR) continue;
+          var poly = function (cs) { var t = []; cs.forEach(function (q, i4) { if (q === "0") return; var a = mon[i4][0], b = mon[i4][1]; t.push("(" + q + ")" + (a ? "*" + x + "^" + a : "") + (b ? "*" + y + "^" + b : "")); }); return t.length ? t.join("+") : "0"; };
+          var xi = simp(poly(rs.slice(0, n))), eta = simp(poly(rs.slice(n)));
+          var vals = rs.map(function (q) { return ev(q, {}); }), okF = true, nonTriv = false;
+          fresh.forEach(function (p) { var r = row(p, false), s0 = 0, sc = 0; r.forEach(function (z, i5) { s0 += z * vals[i5]; sc += Math.abs(z * vals[i5]); }); if (Math.abs(s0) > 1e-9 * (1 + sc)) okF = false;
+            var e = {}; e[x] = p[0]; e[y] = p[1]; var q0 = ev("(" + eta + ")-(" + xi + ")*(" + F + ")", e); if (isFinite(q0) && Math.abs(q0) > 1e-8) nonTriv = true; });
+          if (!okF || !nonTriv) continue;
+          var Q = "(" + eta + ")-(" + xi + ")*(" + F + ")", G = null; lieReduce.last = null; try { G = lieReduce(F, x, y, xi, eta); } catch (eRd) { G = null; }
+          if (!G) { try { G = lieExact("1/(" + Q + ")", "-(" + F + ")/(" + Q + ")", x, y); } catch (eEx) { G = null; } }
+          if (G) return { G: G, how: "Lie symmetry X = ξ∂x + η∂y with ξ = " + xi + ", η = " + eta + (lieReduce.last ? "; canonical coordinates make it ds/dr = H(r)" : "; μ = 1/(η − ξF) makes it exact"), xi: xi, eta: eta, red: lieReduce.last };
+        }
+      }
+      return null;
+    }
+    // canonical coordinates: r with Xr = 0 (from the characteristic equation dy/dx = η/ξ, solved by this same solver), s with Xs = 1
+    // (s = ∫dx/ξ when ξ depends on x alone; s = ∫dy/η, r = x when ξ = 0). In (r, s) the equation is ds/dr = H(r) with
+    // H = (s_x + s_y F)/(r_x + r_y F); H doesn't depend on x, so H(r) is read off at a fixed x₀ with y = Y(x₀, r). Then s − ∫H dr = C
+    function lieReduce(F, x, y, xi, eta) {
+      var rr = null, ss = null, K = "Kq";
+      if (same(xi, "0")) { if (has(eta, x)) return null; rr = x; ss = anti("1/(" + eta + ")", y); }
+      else { if (has(xi, y)) return null; ss = anti("1/(" + xi + ")", x); var ch = solve1("(" + eta + ")/(" + xi + ")", x, y, K, 1); if (!ch) return null;
+        if (ch.G) rr = ch.G; else if (ch.y) { try { rr = isolate(ch.y, y, K, K); } catch (eI) { rr = null; } } }
+      if (!rr || ss === null || has(rr, K)) return null; rr = simp(rr);
+      var rx = deriv(rr, x), ry = deriv(rr, y), sx = deriv(ss, x), sy = deriv(ss, y); if (!rx || !ry || !sx || !sy) return null;
+      var H = "((" + sx + ")+(" + sy + ")*(" + F + "))/((" + rx + ")+(" + ry + ")*(" + F + "))";
+      // H must not depend on x along r = const: compare two points on one level curve is costly, so check ∂H/∂x·r_y − ∂H/∂y·r_x = 0 numerically
+      var Hx = deriv(H, x), Hy = deriv(H, y); if (!Hx || !Hy) return null; var okH = true, got = 0;
+      [[0.9, 1.2], [1.6, 0.7], [1.3, 1.9], [2.2, 1.1]].forEach(function (pq) { var e = {}; e[x] = pq[0]; e[y] = pq[1]; var a1 = ev(Hx, e) * ev(ry, e) - ev(Hy, e) * ev(rx, e), sc = Math.abs(ev(Hx, e) * ev(ry, e)) + Math.abs(ev(Hy, e) * ev(rx, e));
+        if (!isFinite(a1)) return; got++; if (Math.abs(a1) > 1e-7 * (1 + sc)) okH = false; }); if (!okH || got < 2) return null;
+      var RV = "Rq", Hr = null;
+      ["1", "2", "1/2", "3"].some(function (x0) { var m0 = {}; m0[x] = x0; var r0 = sub(rr, m0), Y = null; try { Y = isolate(r0, RV, y, K); } catch (eY) { Y = null; } if (!Y) return false;
+        var m1 = {}; m1[x] = x0; m1[y] = "(" + Y + ")"; var h0 = simp(sub(H, m1)); if (has(h0, x) || has(h0, y)) return false; Hr = h0; return true; });
+      if (!Hr) return null; var IH = anti(Hr, RV); if (IH === null) { try { var Hc = simp(ratCollect(Hr)); IH = anti(Hc, RV); if (IH !== null) Hr = Hc; } catch (eRc) { IH = null; } } if (IH === null) return null;
+      var m2 = {}; m2[RV] = "(" + rr + ")"; lieReduce.last = { r: rr, s: ss, H: Hr, I: IH, RV: RV }; return "(" + ss + ")-(" + sub(IH, m2) + ")";
+    }
+    // the rational terms of every sum collected into one (single-variable rationalize): 2(r − 2) + e^{2−r} − 2(r − 1) → e^{2−r} − 2
+    function ratCollect(H) {
+      var isRat = function (n) { var ok = true; n.traverse(function (q) { if (q.type === "FunctionNode") ok = false; if (q.type === "OperatorNode" && q.op === "^") { var ex = q.args[1]; if (!(ex.type === "ConstantNode" && Number.isInteger(Number(ex.value)))) ok = false; } if (q.type === "SymbolNode" && (q.name === "e" || q.name === "pi")) ok = false; }); return ok; };
+      var walk = function (n) { while (n.type === "ParenthesisNode") n = n.content;
+        if (n.type === "OperatorNode" && (n.fn === "add" || n.fn === "subtract")) { var terms = [];
+          (function fl(m, sg) { while (m.type === "ParenthesisNode") m = m.content; if (m.type === "OperatorNode" && m.fn === "add") { fl(m.args[0], sg); fl(m.args[1], sg); } else if (m.type === "OperatorNode" && m.fn === "subtract") { fl(m.args[0], sg); fl(m.args[1], -sg); }
+            else if (m.type === "OperatorNode" && m.fn === "unaryMinus") fl(m.args[0], -sg); else terms.push({ n: walk(m), s: sg }); })(n, 1);
+          var sgs = function (t) { return (t.s < 0 ? "-" : "+") + "(" + t.n.toString() + ")"; }, rat = terms.filter(function (t) { return isRat(t.n); }), oth = terms.filter(function (t) { return !isRat(t.n); }), parts = [];
+          if (rat.length > 1) { var rz = null; try { rz = math.rationalize(rat.map(sgs).join("")).toString(); } catch (e) { rz = null; } if (rz !== null) { if (rz !== "0") parts.push("+(" + rz + ")"); } else rat.forEach(function (t) { parts.push(sgs(t)); }); }
+          else rat.forEach(function (t) { parts.push(sgs(t)); });
+          oth.forEach(function (t) { parts.push(sgs(t)); }); return parts.length ? math.parse(parts.join("").replace(/^\+/, "")) : math.parse("0"); }
+        if (n.type === "OperatorNode" || n.type === "FunctionNode") return n.map(function (c) { return walk(c); }); return n; };
+      // e^A → exp(A), 1/exp(A) → exp(−A)
+      var ex = function (n) { n = n.transform(function (q) { if (q.type === "OperatorNode" && q.op === "^" && q.args[0].type === "SymbolNode" && q.args[0].name === "e") return new math.FunctionNode(new math.SymbolNode("exp"), [q.args[1]]); return q; });
+        return n.transform(function (q) { var a1 = q.type === "OperatorNode" && q.op === "/" ? q.args[1] : null; while (a1 && a1.type === "ParenthesisNode") a1 = a1.content;
+          if (a1 && a1.type === "FunctionNode" && a1.fn.name === "exp") return new math.OperatorNode("*", "multiply", [q.args[0], new math.FunctionNode(new math.SymbolNode("exp"), [new math.OperatorNode("-", "unaryMinus", [a1.args[0]])])]); return q; }); };
+      return ex(walk(math.parse(H))).toString();
+    }
+    // ψ with ψ_y = N, ψ_x = M (M_y = N_x known): ∫N dy plus h(x), or ∫M dx plus h(y)
+    function lieExact(N, Mx, x, y) {
+      var yFree = function (s0, vv) { var a1 = null, ok = true; [[0.8, 1.1], [1.7, 0.6], [1.3, 2.2]].forEach(function (pq) { var e1 = {}, e2 = {}; e1[x] = pq[0]; e1[y] = pq[1]; e2[x] = pq[0] + (vv === x ? 0.7 : 0); e2[y] = pq[1] + (vv === y ? 0.7 : 0);
+          var u1 = ev(s0, e1), u2 = ev(s0, e2); if (isFinite(u1) && isFinite(u2) && Math.abs(u1 - u2) > 1e-7 * (1 + Math.abs(u1))) ok = false; }); return ok; };
+      var tryOrd = function (P1, P2, v1, v2) { var G1 = anti(P1, v1); if (G1 === null) return null; var d1 = deriv(G1, v2); if (!d1) return null; var hp = "(" + P2 + ")-(" + d1 + ")"; if (!yFree(hp, v1)) return null;
+        var m0 = {}; m0[v1] = "1.3"; var hq = simp(sub(hp, m0)), h = same(hq, "0") ? "0" : anti(hq, v2); if (h === null) return null; return "(" + G1 + ")+(" + h + ")"; };
+      var G = null; try { G = tryOrd(N, Mx, y, x); } catch (e) { G = null; } if (!G) { try { G = tryOrd(Mx, N, x, y); } catch (e2) { G = null; } } return G;
     }
     function mk(k, v) { var m = {}; m[k] = v; return m; }
     function ratStr(v) { try { var fr = M.fraction(v); if (Math.abs(Number(fr.n) / Number(fr.d) * fr.s - v) < 1e-9 * (1 + Math.abs(v)) && Number(fr.d) <= 60) return (fr.s < 0 ? "-" : "") + (Number(fr.d) === 1 ? String(fr.n) : "(" + fr.n + "/" + fr.d + ")"); } catch (e) { } return null; }
@@ -29205,7 +29290,12 @@ if (Math.max(dPos, dNeg) >= 4) return { numeric: true, deg: Math.max(dPos, dNeg)
       if (!My || !Nx) return null;
       var how = "exact: ψ(x, y) = C with ψ_x = M, ψ_y = N";
       if (!same(My, Nx)) {
-        var R1 = simp("((" + My + ")-(" + Nx + "))/(" + Ns + ")"), R2 = simp("((" + Nx + ")-(" + My + "))/(" + Ms + ")"), mu = null;
+        // numbers first: (M_y − N_x)/N must not depend on y (or (N_x − M_y)/M on x) before it is simplified, which can be slow
+        var R1s = "((" + My + ")-(" + Nx + "))/(" + Ns + ")", R2s = "((" + Nx + ")-(" + My + "))/(" + Ms + ")", mu = null;
+        var indep = function (R, vv) { var ok = true, got = 0; [[0.7, 1.3], [1.9, 0.6], [1.2, 2.4], [2.6, 1.7]].forEach(function (pq) {
+            var e1 = {}, e2 = {}; e1[x] = pq[0]; e1[y] = pq[1]; e2[x] = vv === x ? pq[0] + 0.83 : pq[0]; e2[y] = vv === y ? pq[1] + 0.83 : pq[1]; var a1 = ev(R, e1), a2 = ev(R, e2);
+            if (!isFinite(a1) || !isFinite(a2)) return; got++; if (Math.abs(a1 - a2) > 1e-8 * (1 + Math.abs(a1))) ok = false; }); return ok && got > 0; };
+        var R1 = indep(R1s, y) ? simp(R1s) : y + "*" + x, R2 = indep(R2s, x) ? simp(R2s) : y + "*" + x;
         if (!has(R1, y)) { var I1 = anti(R1, x); if (I1 !== null) { mu = expOf(I1); how = "exact after the integrating factor μ(x) = " + mu; } }
         if (!mu && !has(R2, x)) { var I2 = anti(R2, y); if (I2 !== null) { mu = expOf(I2); how = "exact after the integrating factor μ(y) = " + mu; } }
         if (!mu) return null;
@@ -30133,6 +30223,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     return DE.lat(shown) + (parts.length > nTerms ? "+\\cdots" : "");
   }
   function deApply(row, mode, q, sol, cN) {
+    row._lie = sol && sol.lie ? sol.lie : null;
     var scope = makeScope(mode);
     row.odeDep = q.dep; row.odeIndep = q.ind;
     if (sol.y) {
@@ -30228,7 +30319,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (!MN) w.push({ m: "\\left(" + L(M) + "\\right)d" + x + "+\\left(" + L(N) + "\\right)d" + y + "=0", t: "written as $M\\,d" + x + " + N\\,d" + y + " = 0$ (from $" + y + "' = -M/N$)" });
     var My = d(M, y), Nx = d(N, x);
     if (!DE.same(My, Nx)) {
-      var r1 = S("((" + My + ")-(" + Nx + "))/(" + N + ")"), r2 = S("((" + Nx + ")-(" + My + "))/(" + M + ")"), mu = null, how = "";
+      var r1s = "((" + My + ")-(" + Nx + "))/(" + N + ")", r2s = "((" + Nx + ")-(" + My + "))/(" + M + ")", mu = null, how = "";
+      var oneVar = function (R, vv) { var ok = true, got = 0; [[0.7, 1.3], [1.9, 0.6], [1.2, 2.4]].forEach(function (pq) { var e1 = {}, e2 = {}; e1[x] = pq[0]; e1[y] = pq[1]; e2[x] = pq[0] + (vv === x ? 0.83 : 0); e2[y] = pq[1] + (vv === y ? 0.83 : 0);
+          var a1 = DE.ev(R, e1), a2 = DE.ev(R, e2); if (!isFinite(a1) || !isFinite(a2)) return; got++; if (Math.abs(a1 - a2) > 1e-8 * (1 + Math.abs(a1))) ok = false; }); return ok && got > 0; };
+      var r1 = oneVar(r1s, y) ? S(r1s) : x + "*" + y, r2 = oneVar(r2s, x) ? S(r2s) : x + "*" + y;
       // a ratio that depends on one variable only: evaluated at a number for the other, so it simplifies ((x + y)/(x² + xy) → 1/x)
       var only = function (r, other) { var c0 = null; ["1", "2", "3"].some(function (v) { var o = {}; o[other] = v; var t = S(DE.sub(r, o)); var ok = false; try { ok = DE.same(t, r); } catch (e) { } if (ok) c0 = t; return ok; }); return c0; };
       var red = function (r) { try { var c = sysRatCancel(r); return c && DE.same(c, r) ? c : r; } catch (e) { return r; } };
@@ -30253,6 +30347,20 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     w.push({ m: "h'\\left(" + y + "\\right)=N-\\frac{\\partial}{\\partial " + y + "}\\left(" + L(IM) + "\\right)=" + L(hp), t: "$\\Phi_" + y + " = N$ fixes $h$" + (DE.same(hp, "0") ? " (a constant)" : "") });
     w.push({ m: L(S("(" + IM + ")+(" + h + ")")) + "=" + C, t: "the solutions are the level curves $\\Phi(" + x + ", " + y + ") = C$" });
     w.phi = S("(" + IM + ")+(" + h + ")");
+    return w;
+  }
+  // the working of a Lie-symmetry solution: the symmetry, the canonical coordinates, the reduced equation ds/dr = H(r), its quadrature
+  function deWLie(lie, x, y, C, finalLat) {
+    var L = function (e) { return DE.lat(e); }, S = DE.simp, w = [];
+    w.push({ m: y + "'=" + L(lie.F), t: "the equation, solved for $" + y + "'$" });
+    w.push({ m: "X=\\xi\\,\\partial_{" + x + "}+\\eta\\,\\partial_{" + y + "},\\quad \\xi=" + L(lie.xi) + ",\\quad \\eta=" + L(lie.eta), t: "a Lie point symmetry: $\\xi$, $\\eta$ polynomials solving the determining equation $\\eta_" + x + " + (\\eta_" + y + " - \\xi_" + x + ")F - \\xi_" + y + "F^2 - \\xi F_" + x + " - \\eta F_" + y + " = 0$ (found by linear algebra, checked exactly at fresh points)" });
+    if (lie.red) { var R = lie.red, rv = "r";
+      w.push({ m: "r=" + L(R.r) + ",\\quad s=" + L(R.s), t: "canonical coordinates: $Xr = 0$ ($r$ is constant along the symmetry's orbits, from $d" + y + "/d" + x + " = \\eta/\\xi$) and $Xs = 1$" });
+      var Hl = L(String(R.H).split(R.RV).join(rv)), Il = L(String(R.I).split(R.RV).join(rv));
+      w.push({ m: "\\frac{ds}{dr}=\\frac{s_" + x + "+s_" + y + "F}{r_" + x + "+r_" + y + "F}=" + Hl, t: "in these coordinates the equation no longer involves $s$: the symmetry has become a translation in $s$" });
+      w.push({ m: "s=\\int " + Hl + "\\,dr=" + Il + "+" + C, t: "integrate" });
+    } else w.push({ m: "\\mu=\\frac{1}{\\eta-\\xi F}", t: "an integrating factor from the symmetry: $\\mu(d" + y + " - F\\,d" + x + ") = 0$ is exact" });
+    if (finalLat) w.push({ m: finalLat, t: "back in $" + x + "$, $" + y + "$ (checked: it satisfies the equation)" });
     return w;
   }
   // Riccati y′ = q₀ + q₁y + q₂y²: a particular solution y₁ (tried: simple guesses), then y = y₁ + 1/v is linear in v
@@ -30358,6 +30466,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     return w;
   }
   function deFirstWork(row, F, x, y, C, finalLat) {
+    if (row._lie && row._lie.xi) { try { var lw = deWLie(row._lie, x, y, C, finalLat); if (lw) { row.odeWork = lw; return; } } catch (eLw) { } }
     F = DE.simp(deApFix(F));
     var L = function (e) { return DE.lat(e); }, S = DE.simp, sub = DE.sub, mk = function (v, w0) { var o = {}; o[v] = w0; return o; };
     var has = function (e, v) { return !DE.isConstIn(e, v); };
