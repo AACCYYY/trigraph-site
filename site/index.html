@@ -1152,7 +1152,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.4</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.5</span>
     </div>
   </header>
 
@@ -31037,7 +31037,14 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (I !== null) w.push({ m: L(I) + "=" + x + "+" + C, t: "integrate: $\\int \\frac{du}{" + L(up) + "} = \\int d" + x + "$, then put back $u$" });
     return w;
   }
+  // the working for y′ = F (a few hundred ms): from the worker's parse when it wrote the same working
   function deFirstWork(row, F, x, y, C, finalLat) {
+    var mode = S.cart.rows.indexOf(row) >= 0 ? "cart" : "threed";
+    var r = solwCall("work", [row.latex, F, x, y, C, finalLat, row.odeIC || null], [F], [x, y], row, mode, null,
+      function () { deFirstWork0(row, F, x, y, C, finalLat); return { w: row.odeWork || null }; }, solwJ, solwId, null);
+    if (r && r !== SOLW_PEND) row.odeWork = r.w;
+  }
+  function deFirstWork0(row, F, x, y, C, finalLat) {
     if (row._lie && row._lie.xi) { try { var lw = deWLie(row._lie, x, y, C, finalLat); if (lw) { row.odeWork = lw; return; } } catch (eLw) { } }
     F = DE.simp(deApFix(F));
     var L = function (e) { return DE.lat(e); }, S = DE.simp, sub = DE.sub, mk = function (v, w0) { var o = {}; o[v] = w0; return o; };
@@ -32081,7 +32088,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
      the row again and takes those answers instead of computing them, so results are the same code's results and typing never
      freezes the page on a hard equation. The row shows its numeric form (or "solving") meanwhile.
      Off on file:// pages and in the self-test page (both use the sync path). ---- */
-  var SOLW = { w: null, ok: null, ready: false, url: null, q: [], cur: null, cache: {}, nC: 0, wait: {}, inq: {}, done: {}, n: 0, tReady: null };
+  var SOLW = { w: null, ok: null, ready: false, url: null, q: [], cur: null, cache: {}, last: {}, nC: 0, wait: {}, inq: {}, done: {}, n: 0, tReady: null };
   var SOLW_PEND = { pending: true }, SOLW_REC = null;
   function SOLW_PRE() {
     try { if (self.math && math.Unit && math.Unit.UNITS) Object.keys(math.Unit.UNITS).forEach(function (u) { delete math.Unit.UNITS[u]; }); } catch (e) { }
@@ -32107,8 +32114,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   if (typeof __SOLW_EXPORT === "function") __SOLW_EXPORT({ run: function (d) {
     if (d.k !== "row") return null;
     SOLW_REC = null;
-    var sig = JSON.stringify(d.env || []);
-    if (sig !== SOLW_ENVW) { S.cart.rows.length = 0; (d.env || []).forEach(function (l) { try { addRow("cart", l, true, false); } catch (e) { } }); SOLW_ENVW = sig; }
+    var sig = JSON.stringify([d.env || [], d.st || {}]);
+    if (sig !== SOLW_ENVW) { try { restoreState({ settings: d.st || {}, modes: { cart: { rows: d.env || [] } } }); } catch (e) { } SOLW_ENVW = sig; }
     try { SYS.cache = {}; } catch (e) { }
     var n0 = S.cart.rows.length, rec = {}; SOLW_REC = rec;
     try {
@@ -32116,7 +32123,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       S.cart.rows.slice(n0).forEach(function (r) {
         if (!r.s || !/\bnint\(/.test(r.s)) return;
         var env = solwEnvOf([r.s].concat(r.bank || []), "cart", [r], ["x"].concat(solwBound(r.s))); if (!env) return;
-        rec["int|" + JSON.stringify([r.latex, r.s]) + "|" + JSON.stringify(env)] = { odeLatex: r.odeLatex || null, odeNote: r.odeNote || null, odeText: r.odeText || null,
+        rec["int|" + JSON.stringify([r.latex, r.s]) + "|" + solwEnvKey(env)] = { odeLatex: r.odeLatex || null, odeNote: r.odeNote || null, odeText: r.odeText || null,
           odeNumFallback: r.odeNumFallback || null, _algNonElem: r._algNonElem || null, _ellExact: r._ellExact ? JSON.parse(JSON.stringify(r._ellExact)) : null,
           exactAnti: r.exactAnti ? { src: r.exactAnti.ast.toString(), v: r.exactAnti.v, base: r.exactAnti.base } : null };
       });
@@ -32166,31 +32173,48 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     return SOLW.ok;
   }
   function solwBound(s) { var b = []; String(s || "").replace(/"([A-Za-z]\w*)"/g, function (m0, v) { b.push(v); return m0; }); return b; }
-  function solwRowName(r) { return r.kind === "slider" && r.slider ? r.slider.name : r.kind === "def" && r.def ? r.def.name : r.kind === "listdef" && r.ldef ? r.ldef.name : null; }
-  function solwEnvRow(r) { return !(r.isOdeSolved || r._sysKey || r.odeLatex || r.err || (r.kind === "def" && /\bnint\(|nodec\(/.test(r.s || ""))); }
-  // the latex of the slider / function rows the expressions use (and those rows use), or null when a name comes from a row the worker
-  // can't rebuild (an ODE solution, a regression, a table…); the same rule runs in the worker, so both sides key an answer alike
+  // the names a row gives a value to (a slider, a function, a list, a sequence, a regression's parameters, a table's columns)
+  function solwRowNames(r) {
+    var n = [];
+    if (r.err) return n;
+    if (r.kind === "slider" && r.slider) n.push(r.slider.name);
+    if (r.kind === "def" && r.def) n.push(r.def.name);
+    if (r.kind === "listdef" && r.ldef) n.push(r.ldef.name);
+    if (r.kind === "seqdef" && r.seq) n.push(r.seq.name);
+    if (r.kind === "regression" && r.reg) { (r.reg.params || []).forEach(function (p) { n.push(p); }); if (r.reg.residName) n.push(r.reg.residName); }
+    if (r.kind === "table" && r.table) r.table.cols.forEach(function (c) { if (c.name) n.push(c.name); });
+    if (r._dAlias && r._dAlias.name) n.push(r._dAlias.name);
+    return n;
+  }
+  var SOLW_BI = /^(zeta|Gamma|tau|phi|gamma|G|catalan|Euler|euler|mass|masc|c0|GN|hP|hbar|kB|NA|qe|me|mp|mu0|epsilon0|Rg|g0|sigmaSB|lvppu_)$/;   // makeScope's own constants
+  // the rows (sliders, functions, tables, regressions, …) the expressions use, and those rows use; null when a name has a value
+  // from somewhere the worker can't rebuild (the view's width/height). The same rule runs in the worker, so both sides key an answer alike
   function solwEnvOf(exprs, mode, excl, allow) {
     var rows = (S[mode].rows || []).filter(function (r) { return excl.indexOf(r) < 0; }), byN = {};
-    rows.forEach(function (r) { var nm = solwRowName(r); if (nm) byN[nm] = r; });
-    var scope = null, used = [], seen = {}, todo = [], bad = false;
+    rows.forEach(function (r) { solwRowNames(r).forEach(function (nm) { byN[nm] = r; }); });
+    var scope = null, used = [], todo = [], bad = false;
+    var take = function (r) { if (used.indexOf(r) < 0 && todo.indexOf(r) < 0) todo.push(r); };
     var names = function (s, al) { try { math.parse(String(s)).traverse(function (n, p, par) {
         var nm = n.type === "FunctionNode" && n.fn && n.fn.name ? n.fn.name : n.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === n) ? n.name : null;
         if (!nm || al.indexOf(nm) >= 0 || /^(pi|e|i|E|PI|Infinity|NaN|true|false)$/.test(nm)) return;
-        if (byN[nm]) { if (!seen[nm]) { seen[nm] = 1; todo.push(byN[nm]); } return; }
-        if (n.type === "SymbolNode") { scope = scope || makeScope(mode); if (Object.prototype.hasOwnProperty.call(scope, nm) && typeof scope[nm] !== "function") bad = true; } }); }
+        if (byN[nm]) { take(byN[nm]); return; }
+        if (n.type === "SymbolNode" && !SOLW_BI.test(nm)) { scope = scope || makeScope(mode); if (Object.prototype.hasOwnProperty.call(scope, nm) && typeof scope[nm] !== "function") bad = true; } }); }
       catch (e) { bad = true; } };
     exprs.forEach(function (s) { if (s != null) names(s, allow); });
-    while (todo.length && !bad) { var r = todo.shift(); if (!solwEnvRow(r)) { bad = true; break; } used.push(r);
-      var al = (r.def && r.def.params || []).concat(solwBound(r.s)); [r.s].concat(r.bank || []).forEach(function (s) { if (s) names(s, al); }); }
+    while (todo.length && !bad) { var r = todo.shift(); used.push(r);
+      if (r.kind === "table" || r.kind === "regression") rows.forEach(function (q) { if (q.kind === "table" || q.kind === "regression") take(q); });   // columns and fits go together
+      if (r.kind === "table" && r.table) r.table.cols.forEach(function (c) { (c.src || []).concat([c.formula]).forEach(function (z) { if (z) names(z, []); }); });
+      var al = (r.def && r.def.params || []).concat(solwBound(r.s)); [r.s].concat(r.bank || []).forEach(function (z) { if (z) names(z, al); }); }
     if (bad) return null;
-    return rows.filter(function (r) { return used.indexOf(r) >= 0; }).map(function (r) { return r.latex; });
+    return rows.filter(function (r) { return used.indexOf(r) >= 0; });
   }
-  // the env sent with a job: every slider / function row the worker could need (most jobs need none of them)
-  function solwJobEnv(mode, targets) { return (S[mode].rows || []).filter(function (r) { return targets.indexOf(r) < 0 && solwRowName(r) && solwEnvRow(r); }).map(function (r) { return r.latex; }); }
+  function solwKeyRow(r) { var o = serRow(r); delete o.color; delete o.style; delete o.inF; delete o.anchor; delete o.on; return o; }
+  function solwEnvKey(rows) { return JSON.stringify({ st: S.settings.deg ? 1 : 0, r: rows.map(solwKeyRow) }); }
+  // the rows sent with a job: every row that gives a name a value (most jobs need none of them), and the settings
+  function solwJobEnv(mode, targets) { return (S[mode].rows || []).filter(function (r) { return targets.indexOf(r) < 0 && solwRowNames(r).length; }).map(serRow); }
   // queue a parse of the target rows in the worker; SOLW_PEND, or "done"/"timeout"/"err" if that parse already ran
   function solwAsk(targets, mode) {
-    var lat = targets.map(function (r) { return r.latex; }), env = solwJobEnv(mode, targets), jk = JSON.stringify([lat, env]);
+    var lat = targets.map(function (r) { return r.latex; }), env = solwJobEnv(mode, targets), jk = JSON.stringify([lat, env, S.settings]);
     if (SOLW.done[jk]) return SOLW.done[jk];
     var row = targets[0];
     if (row._solwLat !== jk) { row._solwLat = jk; row._solwN = 0; } if (++row._solwN > 12) return "err";   // a row that keeps asking: answered here
@@ -32200,7 +32224,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       rs.forEach(function (r) { try { parseRow(r, mode); syncRowUI(r, mode); } catch (e) { } }); if (rs.length) markDirty(mode, false); });
     if (!SOLW.inq[jk] && !(SOLW.cur && SOLW.cur.jk === jk)) {
       SOLW.q = SOLW.q.filter(function (j) { if (j.rows.some(function (r) { return targets.indexOf(r) >= 0; })) { delete SOLW.inq[j.jk]; delete SOLW.wait[j.jk]; return false; } return true; });   // the row's older queued question
-      SOLW.inq[jk] = 1; SOLW.q.push({ jk: jk, msg: { k: "row", lat: lat, env: env }, rows: targets });
+      SOLW.inq[jk] = 1; SOLW.q.push({ jk: jk, msg: { k: "row", lat: lat, env: env, st: JSON.parse(JSON.stringify(S.settings)) }, rows: targets });
       // the row's own question still running for over 3 s while it was edited: restarted (a new worker loads in well under a second)
       var c = SOLW.cur; if (c && c.jk !== jk && c.rows.some(function (r) { return targets.indexOf(r) >= 0; }) && Date.now() - c.t0 > 3000) { clearTimeout(c.t); try { SOLW.w.terminate(); } catch (e) { }
         delete SOLW.wait[c.jk]; delete SOLW.inq[c.jk]; solwSpawn(); }
@@ -32212,15 +32236,24 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   // SOLW_PEND while the worker works on it, else computed here. none = the answer when the worker ran out of time
   function solwCall(kind, args, exprs, allow, row, mode, targets, compute, ser, de, none) {
     var excl = targets || [row];
-    if (SOLW_REC) { var v = compute(); try { var e0 = solwEnvOf(exprs, "cart", excl, allow); if (e0) SOLW_REC[kind + "|" + JSON.stringify(args) + "|" + JSON.stringify(e0)] = ser(v); } catch (e) { } return v; }
+    if (SOLW_REC) { var v = compute(); try { var e0 = solwEnvOf(exprs, "cart", excl, allow); if (e0) SOLW_REC[kind + "|" + JSON.stringify(args) + "|" + solwEnvKey(e0)] = ser(v); } catch (e) { } return v; }
     if (mode !== "cart" || !solwOn()) return compute();
     var env = solwEnvOf(exprs, mode, excl, allow); if (!env) return compute();
-    var key = kind + "|" + JSON.stringify(args) + "|" + JSON.stringify(env);
-    if (SOLW.cache.hasOwnProperty(key)) { var c = SOLW.cache[key]; return c && c.sync ? compute() : de(c); }
+    var ak = kind + "|" + JSON.stringify(args), ek = solwEnvKey(env), key = ak + "|" + ek;
+    if (SOLW.cache.hasOwnProperty(key)) { var c = SOLW.cache[key]; if (c && c.sync) return compute(); SOLW.last[ak] = { ek: ek, c: c }; return de(solwJ(c)); }
     if (!targets && (S[mode].rows || []).indexOf(row) >= 0) targets = [row];
     if (!targets) return compute();   // a copy made by another solver (steps, boundary values, …): answered now
     var r = solwAsk(targets, mode);
-    return r === SOLW_PEND ? SOLW_PEND : r === "timeout" ? none : compute();
+    if (r === SOLW_PEND) {
+      // only a slider's value changed since this answer: shown meanwhile (these answers keep the letter), replaced if the worker's differs
+      var L = SOLW.last[ak]; if (L && /^(first|second|ode0|sysx|eg)$/.test(kind) && solwSlideOnly(L.ek, ek)) return de(solwJ(L.c));
+      return SOLW_PEND;
+    }
+    return r === "timeout" ? none : compute();
+  }
+  function solwSlideOnly(a, b) {
+    var norm = function (k) { var o = JSON.parse(k); o.r.forEach(function (q) { if (q.t === "expr" || !q.t) q.latex = String(q.latex || "").replace(/^(\s*[A-Za-z](?:_\{?[A-Za-z0-9]+\}?)?\s*=\s*)-?[0-9.]+(?:e[-+]?[0-9]+)?\s*$/, "$1#"); }); return JSON.stringify(o); };
+    try { return a !== b && norm(a) === norm(b); } catch (e) { return false; }
   }
   var solwJ = function (v) { return v == null ? null : JSON.parse(JSON.stringify(v)); }, solwId = function (v) { return v; };
   function solwDE(row, mode, kind, args, expr, allow) {   // DE.first / DE.second
@@ -32237,9 +32270,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (row._ellSync || !/\bnint\(/.test(row.s || "") || mode !== "cart" || !solwOn() || (S[mode].rows || []).indexOf(row) < 0) return false;
     var all = row.s + "|" + (row.bank || []).join("|"); if (/\bap\(/.test(all)) return false;
     var env = solwEnvOf([row.s].concat(row.bank || []), mode, [row], ["x"].concat(solwBound(row.s))); if (!env) return false;
-    var key = "int|" + JSON.stringify([row.latex, row.s]) + "|" + JSON.stringify(env), r = SOLW.cache[key];
+    var key = "int|" + JSON.stringify([row.latex, row.s]) + "|" + solwEnvKey(env), r = SOLW.cache[key];
     if (!SOLW.cache.hasOwnProperty(key)) { var a = solwAsk([row], mode); if (a === SOLW_PEND) { row._solwPendX = true; return true; } return a === "timeout"; }
-    ["odeLatex", "odeNote", "odeText", "odeNumFallback", "_algNonElem", "_ellExact"].forEach(function (k) { if (r[k] != null) row[k] = r[k]; });
+    ["odeLatex", "odeNote", "odeText", "odeNumFallback", "_algNonElem", "_ellExact"].forEach(function (k) { if (r[k] != null) row[k] = solwJ(r[k]); });
     if (r.exactAnti) { try { row.exactAnti = { ast: math.parse(r.exactAnti.src), v: r.exactAnti.v, base: r.exactAnti.base }; } catch (e) { } }
     return true;
   }
@@ -46172,7 +46205,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   function serializeState() {
     var st = { settings: Object.assign({}, S.settings), modes: {} };
     ["cart", "cplx", "threed"].forEach(function (m) {
-      var mm = { rows: S[m].rows.map(function (r) {
+      var mm = { rows: S[m].rows.map(serRow) };
+      if (m === "cart") mm.view = Object.assign({}, S.cart.view);
+      if (m === "cplx") mm.view = Object.assign({}, S.cplx.view);
+      if (m === "threed") mm.td = { rotA: S.threed.rotA, rotB: S.threed.rotB, zoom: S.threed.zoom, r: S.threed.r, panX: S.threed.panX, panY: S.threed.panY };
+      st.modes[m] = mm;
+    });
+    return st;
+  }
+  function serRow(r) {
         var o = { t: r.type, latex: r.latex, on: r.on, color: r.color,
                   style: Object.assign({}, r.style) };
         if (r.type === "folder") { o.name = r.name; o.collapsed = r.collapsed; }
@@ -46196,13 +46237,6 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
 
         if (r.slider) o.sl = { min: r.slider.min, max: r.slider.max, step: r.slider.step, minSrc: r.slider.minSrc || null, maxSrc: r.slider.maxSrc || null, stepSrc: r.slider.stepSrc || null };
         return o;
-      }) };
-      if (m === "cart") mm.view = Object.assign({}, S.cart.view);
-      if (m === "cplx") mm.view = Object.assign({}, S.cplx.view);
-      if (m === "threed") mm.td = { rotA: S.threed.rotA, rotB: S.threed.rotB, zoom: S.threed.zoom, r: S.threed.r, panX: S.threed.panX, panY: S.threed.panY };
-      st.modes[m] = mm;
-    });
-    return st;
   }
   function pushUndo() {
     if (UNDO.restoring) return;
