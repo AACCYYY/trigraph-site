@@ -22000,28 +22000,13 @@ function texCompact(tex) {
         if (res.bank && /\bnint\(/.test(res.s || "")) { var exI = constNint(res.s, res.bank); if (exI) res.s = exI; }
         row.odeDep = res.dep; row.odeIndep = res.indep;
         var constName = row.odeConst || pickOdeConst(mode, row, res.dep, res.indep);
-        var astR = null;
-        try { astR = casParse(res.s); } catch (eP) { astR = null; }
-        var solO = null, certO = null;
-        try { solO = astR ? solveODE(astR, res.indep, res.dep, constName) : null; } catch (eSO) { solO = null; }
-        // y′ = y(3 − y): multiplied out (3y − y²) it is a Bernoulli equation, which this solver writes explicitly
-        if ((!solO || !solO.y || /\blog\(/.test(String(solO.y)) && !/\blog\(/.test(res.s)) && res.s && res.s.length < 200) {
-          try {
-            var rzS = math.rationalize(res.s).toString(), astZ = rzS !== res.s ? casParse(rzS) : null;
-            var solZ = astZ ? solveODE(astZ, res.indep, res.dep, constName) : null;
-            if (solZ && solZ.y && (!solO || !/\blog\(/.test(String(solZ.y)))) { solO = solZ; astR = astZ; }
-          } catch (eRZ) { }
-        }
-        if (solO) {
-          try { solO.y = casTidyDist(solO.y); } catch (eCo) { }
-          certO = certifyODE1(astR, solO.y, res.indep, res.dep);
-          if (certO.status === "fail") solO = null; // never display a closed form that fails substitution
-        }
+        row._solwPend = false;
+        var o0 = solwOde0(row, mode, res, constName), astR = o0.astR, solO = o0.solO, certO = o0.certO;
         var qI = null;
         var qL = null;
         if (!solO && mode === "cart" && /[a-zA-Z]/.test(latC.replace(/\\[a-zA-Z]+|[xyd]/g, "")) && (qL = (function () { try { return deEquation(latC); } catch (eQ) { return null; } })()) && qL.order === 1 && (function () { try { return deSymLinN(row, mode, qL, [constName], makeScope(mode)); } catch (eL0) { return false; } })()) { /* linear, constant coefficients in letters: solved directly */ }
         else if (!solO && deHook1(row, mode, res, constName)) { /* solved by the textbook engine */ }
-        else if (!solO && mode === "cart" && (qI = (function () { try { return deEquation(latC); } catch (eQ) { return null; } })()) && qI.order === 1 && ((function () { try { return deSymLinN(row, mode, qI, [constName], makeScope(mode)); } catch (eL1) { return false; } })() || deIntForm(row, mode, qI, [constName], makeScope(mode)))) { /* exact: in the letters, else with an integral */ }
+        else if (!solO && !row._solwPend && mode === "cart" && (qI = (function () { try { return deEquation(latC); } catch (eQ) { return null; } })()) && qI.order === 1 && ((function () { try { return deSymLinN(row, mode, qI, [constName], makeScope(mode)); } catch (eL1) { return false; } })() || deIntForm(row, mode, qI, [constName], makeScope(mode)))) { /* exact: in the letters, else with an integral */ }
         else if (!solO) {
           row.kind = "odeinfo";
           row.odeOK = false;
@@ -22063,8 +22048,9 @@ function texCompact(tex) {
               // nothing gets plotted at all and reads as a false alarm once something does.
               row.odeText = "No elementary closed form \u2014 showing a numerical solution from (0, 0) instead. " +
                 "Use <code>odecurve(f,x\u2080,y\u2080)</code> directly for a different starting point.";
-              var sepL = null; try { sepL = res.indep === "x" ? deSepLatex(DE.sub(res.s, (function () { var m = {}; m[res.dep] = "y"; return m; })()), "x", res.dep, constName) : null; } catch (eSp) { sepL = null; }
+              var sepL = null; try { sepL = !row._solwPend && res.indep === "x" ? deSepLatex(DE.sub(res.s, (function () { var m = {}; m[res.dep] = "y"; return m; })()), "x", res.dep, constName) : null; } catch (eSp) { sepL = null; }
               row.odeText = row.odeText.replace("(0, 0)", "(" + st0[0] + ", " + st0[1] + ")");
+              if (row._solwPend) { row.odeText = "Solving in the background\u2026 a numerical solution from (" + st0[0] + ", " + st0[1] + ") is shown meanwhile."; sepL = null; }
               if (sepL && deSepGraph(row, mode, "x", res.dep, constName, makeScope(mode), icS)) { /* graphed exactly */ }
               else if (sepL) {   // separable: the exact solution in implicit form, its integral not elementary; graphed as a family of solution curves
                 row.odeLatex = sepL; row.odeOK = true;
@@ -31129,9 +31115,40 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var C = /([A-Z])\s*$/.exec(row.odeLatex.replace(/\\right\)|\\left\(|[{}]/g, "")) || ["", "C"];
     deFirstWork(row, c.s, "x", "y", (row.odeLatex.match(/(?:^|[^A-Za-z\\])([CDEFG])(?![A-Za-z])/) || ["", "C"])[1], row.odeLatex);
   }
+  // y′ = f(x, y) by the first solver (direct integration, separable, linear, Bernoulli), checked by substitution
+  function odeSolve0(src, indep, dep, constName) {
+    var astR = null, used = src;
+    try { astR = casParse(src); } catch (eP) { astR = null; }
+    var solO = null, certO = null;
+    try { solO = astR ? solveODE(astR, indep, dep, constName) : null; } catch (eSO) { solO = null; }
+    // y′ = y(3 − y): multiplied out (3y − y²) it is a Bernoulli equation, which this solver writes explicitly
+    if ((!solO || !solO.y || /\blog\(/.test(String(solO.y)) && !/\blog\(/.test(src)) && src && src.length < 200) {
+      try {
+        var rzS = math.rationalize(src).toString(), astZ = rzS !== src ? casParse(rzS) : null;
+        var solZ = astZ ? solveODE(astZ, indep, dep, constName) : null;
+        if (solZ && solZ.y && (!solO || !/\blog\(/.test(String(solZ.y)))) { solO = solZ; astR = astZ; used = rzS; }
+      } catch (eRZ) { }
+    }
+    if (solO) {
+      try { solO.y = casTidyDist(solO.y); } catch (eCo) { }
+      certO = certifyODE1(astR, solO.y, indep, dep);
+      if (certO.status === "fail") solO = null; // never display a closed form that fails substitution
+    }
+    return { astR: astR, solO: solO, certO: certO, used: used };
+  }
+  function solwOde0(row, mode, res, constName) {   // odeSolve0 through the worker when the right side is self-contained
+    if (mode === "cart" && solwOn() && !(res.bank && res.bank.length) && solwPure(res.s, [res.indep, res.dep], mode, row)) {
+      var r = solwAsk("ode0|" + JSON.stringify([res.s, res.indep, res.dep, constName]), { k: "ode0", a: [res.s, res.indep, res.dep, constName] }, row, mode);
+      if (r === SOLW_PEND) { row._solwPend = true; return { astR: null, solO: null, certO: null }; }
+      if (r && !r.sync) { var aR = null; try { aR = casParse(r.used); } catch (e) { aR = null; } if (aR) return { astR: aR, solO: r.solO, certO: r.certO }; }
+    }
+    return odeSolve0(res.s, res.indep, res.dep, constName);
+  }
   function deHook1(row, mode, res, constName) {
+    if (row._solwPend) return false;   // the first solver is still running in the worker
     if (mode !== "cart") return false;
-    var sol = DE.first(res.s, res.indep, res.dep, constName, makeScope(mode));
+    var sol = solwDE(row, mode, "first", [res.s, res.indep, res.dep, constName], res.s, [res.indep, res.dep]);
+    if (sol === SOLW_PEND) { row._solwPend = true; return false; }   // the numeric curve meanwhile (below), the closed form when the worker answers
     if (!sol) return false;
     var okA = deApply(row, mode, { dep: res.dep, ind: res.indep, order: 1 }, sol, [constName]);
     if (okA && !row.odeWork) { try { deFirstWork(row, res.s, res.indep, res.dep, constName, row.odeLatex); } catch (eFW) { } }
@@ -32027,6 +32044,129 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     } catch (eW2) { }
     return true;
   }
+  /* ---- background solver: the closed forms of ODE and integral rows are searched for in a Web Worker that runs this same
+     script (DOM stubbed), so typing never freezes the page on a hard equation. The row shows its numeric form (or "solving")
+     meanwhile and is read again when the answer arrives; the answer is the same code's answer, so results match the sync path.
+     Off on file:// pages and in the self-test page (both use the sync path). ---- */
+  var SOLW = { w: null, ok: null, ready: false, url: null, q: [], cur: null, cache: {}, nC: 0, wait: {}, inq: {}, n: 0, tReady: null };
+  var SOLW_PEND = { pending: true };
+  function SOLW_PRE() {
+    try { if (self.math && math.Unit && math.Unit.UNITS) Object.keys(math.Unit.UNITS).forEach(function (u) { delete math.Unit.UNITS[u]; }); } catch (e) { }
+    var U = function (nm) { var f = function () { };
+      return new Proxy(f, { get: function (t, k) { if (k === Symbol.toPrimitive) return function () { return 0; }; if (typeof k === "symbol") return undefined;
+        if (k === "length") return 0; if (k === "toString" || k === "valueOf") return function () { return ""; }; if (k === "then") return undefined; return U(nm + "." + k); },
+        set: function () { return true; }, has: function () { return true; }, apply: function () { return U(nm + "()"); }, construct: function () { return U("new " + nm); } }); };
+    var st = { getItem: function () { return null; }, setItem: function () { }, removeItem: function () { } };
+    self.window = self; self.document = U("document"); self.$ = self.jQuery = U("$"); self.MathQuill = { getInterface: function () { return U("MQ"); } };
+    self.localStorage = st; self.sessionStorage = st; self.requestAnimationFrame = function () { return 0; }; self.cancelAnimationFrame = function () { };
+    self.getComputedStyle = function () { return U("cs"); }; self.matchMedia = function () { return { matches: false, addEventListener: function () { }, addListener: function () { } }; };
+    self.innerWidth = 1200; self.innerHeight = 800; self.devicePixelRatio = 1; self.alert = self.confirm = self.prompt = function () { };
+    self.Image = function () { return U("img"); }; self.ResizeObserver = self.MutationObserver = self.IntersectionObserver = function () { return { observe: function () { }, disconnect: function () { } }; };
+    try { self.Worker = undefined; } catch (e) { } self.AudioContext = self.webkitAudioContext = undefined; self.TG_IN_SOLW = true;
+    self.__SOLW_EXPORT = function (o) { self.__SOLW = o; };
+  }
+  function SOLW_WORKER() {
+    var E = self.__SOLW;
+    self.onmessage = function (m) { var d = m.data, r = null, err = null; try { r = E.run(d); } catch (e) { err = String(e && e.message || e); } self.postMessage({ id: d.id, r: r, err: err }); };
+    self.postMessage({ ready: !!E });
+  }
+  if (typeof __SOLW_EXPORT === "function") __SOLW_EXPORT({ run: function (d) {
+    if (d.k === "ode0") { var o0 = odeSolve0(d.a[0], d.a[1], d.a[2], d.a[3]), J = JSON.parse(JSON.stringify({ solO: o0.solO, certO: o0.certO, used: o0.used }));
+      if (o0.solO && astToJs(J.solO.y, {}) !== astToJs(o0.solO.y, {})) return { sync: true }; return J; }
+    if (d.k === "first" || d.k === "second") { var sc = makeScope("cart");
+      var s = d.k === "first" ? DE.first(d.a[0], d.a[1], d.a[2], d.a[3], sc) : DE.second(d.a[0], d.a[1], d.a[2], sc); return s ? JSON.parse(JSON.stringify(s)) : null; }
+    if (d.k === "int") { S.cart.rows.length = 0; addRow("cart", d.latex, true, false); var r = S.cart.rows[S.cart.rows.length - 1];
+      if (!r || r.s !== d.s) return { sync: true };
+      return { odeLatex: r.odeLatex || null, odeNote: r.odeNote || null, odeText: r.odeText || null, odeNumFallback: r.odeNumFallback || null, _algNonElem: r._algNonElem || null,
+        _ellExact: r._ellExact ? JSON.parse(JSON.stringify(r._ellExact)) : null, exactAnti: r.exactAnti ? { src: r.exactAnti.ast.toString(), v: r.exactAnti.v, base: r.exactAnti.base } : null }; }
+    return null; } });
+  function solwSpawn() {
+    var w = new Worker(SOLW.url); SOLW.w = w; SOLW.ready = false; SOLW.cur = null;
+    clearTimeout(SOLW.tReady); SOLW.tReady = setTimeout(function () { if (SOLW.w === w && !SOLW.ready) solwFail(); }, 60000);
+    w.onmessage = function (m) { var d = m.data;
+      if (d && d.ready !== undefined && d.id === undefined) { if (!d.ready) return solwFail(); SOLW.ready = true; clearTimeout(SOLW.tReady); solwPump(); return; }
+      var j = SOLW.cur; if (!j || d.id !== j.id) return; clearTimeout(j.t); SOLW.cur = null; solwDone(j.key, d.err ? { sync: true } : d.r); solwPump(); };
+    w.onerror = function (e) { try { e.preventDefault(); } catch (e2) { } solwFail(); };
+  }
+  function solwFail() {   // worker unusable: everything waiting is read again on the sync path
+    SOLW.ok = false; SOLW.ready = false; try { SOLW.w && SOLW.w.terminate(); } catch (e) { } SOLW.w = null; SOLW.q = []; SOLW.cur = null; SOLW.inq = {};
+    var wt = SOLW.wait; SOLW.wait = {}; Object.keys(wt).forEach(function (k) { wt[k].forEach(function (f) { try { f(); } catch (e) { } }); });
+  }
+  function solwDone(key, r) {
+    if (++SOLW.nC > 400) { SOLW.cache = {}; SOLW.nC = 0; }
+    SOLW.cache[key] = r; delete SOLW.inq[key]; var fs = SOLW.wait[key] || []; delete SOLW.wait[key];
+    fs.forEach(function (f) { try { f(); } catch (e) { } });
+  }
+  function solwPump() {
+    if (!SOLW.ready || SOLW.cur || !SOLW.q.length) return;
+    var j = SOLW.cur = SOLW.q.shift(); j.id = ++SOLW.n; j.t0 = Date.now();
+    j.t = setTimeout(function () { if (SOLW.cur !== j) return;   // 2 minutes without an answer: no closed form from the worker; the row keeps its numeric form
+      try { SOLW.w.terminate(); } catch (e) { } solwSpawn(); solwDone(j.key, null); }, 120000);
+    SOLW.w.postMessage(Object.assign({ id: j.id }, j.msg));
+  }
+  function solwOn() {
+    if (SOLW.ok !== null) return SOLW.ok;
+    SOLW.ok = false;
+    try {
+      if (window.TG_IN_SOLW || window.TG_NO_SOLW || typeof Worker === "undefined" || typeof Blob === "undefined" || !/^https?:$/.test(location.protocol) || /selftest/i.test(location.pathname)) return false;
+      var scs = Array.prototype.slice.call(document.scripts);
+      var main = scs.filter(function (sc) { return sc.textContent.indexOf("/* ================= math runtime") >= 0; })[0];
+      var conv = scs.filter(function (sc) { return sc !== main && sc.textContent.indexOf("converter.js v2") >= 0; })[0];
+      var tag = scs.filter(function (sc) { return /mathjs|math(\.min)?\.js/.test(sc.src || ""); })[0];
+      if (!main || !conv || !tag) return false;
+      var t = main.textContent, b = t.lastIndexOf("(function boot() {"); if (b < 0) return false;
+      var src = "importScripts(" + JSON.stringify(new URL(tag.src, location.href).href) + ");\n" + SOLW_PRE.toString() + "\nSOLW_PRE();\n" + conv.textContent + "\n" + t.slice(0, b) +
+        "\nMAIN();\n" + SOLW_WORKER.toString() + "\nSOLW_WORKER();";
+      SOLW.url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+      solwSpawn(); SOLW.ok = true;
+    } catch (e) { SOLW.ok = false; }
+    return SOLW.ok;
+  }
+  // names in s other than the allowed variables, or functions a row defines, keep the job on the main thread (the worker has no rows)
+  function solwPure(s, allow, mode, row) {
+    if (row && (S[mode].rows || []).indexOf(row) < 0) return false;   // a copy made by another solver (steps, boundary values, …) needs its answer now
+    var user = {}; (S[mode].rows || []).forEach(function (r) { if (r.def && r.def.name) user[r.def.name] = 1; if (r.slider && r.slider.name) user[r.slider.name] = 1; if (r.ldef && r.ldef.name) user[r.ldef.name] = 1; });
+    var ok = true;
+    try { math.parse(String(s)).traverse(function (n, p, par) {
+      if (n.type === "FunctionNode" && n.fn && n.fn.name && user[n.fn.name]) ok = false;
+      if (n.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === n) && allow.indexOf(n.name) < 0 && !/^(pi|e|i|E|PI|Infinity|NaN|true|false)$/.test(n.name)) ok = false; }); }
+    catch (e) { ok = false; }
+    return ok;
+  }
+  // the cached answer, or SOLW_PEND after queuing the job (the row is read again when it is answered)
+  function solwAsk(key, msg, row, mode) {
+    if (SOLW.cache.hasOwnProperty(key)) return SOLW.cache[key];
+    var lat0 = row.latex;
+    if (row._solwLat !== lat0) { row._solwLat = lat0; row._solwN = 0; } if (++row._solwN > 8) return { sync: true };   // a row that keeps asking new questions: answered here
+    // read again: the row itself, and any row showing "solving" (a shadow solver may have asked on a copy of the row)
+    (SOLW.wait[key] = SOLW.wait[key] || []).push(function () { var rs = (S[mode].rows || []).filter(function (r) { return (r === row && r.latex === lat0) || r._solwPend || r._solwPendX || /^Solving in the background/.test(r.odeText || ""); });
+      rs.forEach(function (r) { try { parseRow(r, mode); syncRowUI(r, mode); } catch (e) { } }); if (rs.length) markDirty(mode, false); });
+    if (!SOLW.inq[key] && !(SOLW.cur && SOLW.cur.key === key)) {
+      SOLW.q = SOLW.q.filter(function (j) { if (j.row === row) { delete SOLW.inq[j.key]; delete SOLW.wait[j.key]; return false; } return true; });   // the row's older queued question
+      SOLW.inq[key] = 1; SOLW.q.push({ key: key, msg: msg, row: row });
+      // the row's own question still running for over 3 s while it was edited: restarted (a new worker costs a reload)
+      if (SOLW.cur && SOLW.cur.row === row && SOLW.cur.key !== key && Date.now() - SOLW.cur.t0 > 3000) { var c = SOLW.cur; clearTimeout(c.t); try { SOLW.w.terminate(); } catch (e) { }
+        delete SOLW.wait[c.key]; delete SOLW.inq[c.key]; solwSpawn(); }
+      solwPump();
+    }
+    return SOLW_PEND;
+  }
+  function solwDE(row, mode, kind, args, expr, allow) {   // DE.first / DE.second through the worker when that is possible
+    if (solwOn() && solwPure(expr, allow, mode, row)) { var r = solwAsk(kind + "|" + JSON.stringify(args), { k: kind, a: args }, row, mode); if (r === SOLW_PEND || !(r && r.sync)) return r; }
+    var sc = makeScope(mode); return kind === "first" ? DE.first(args[0], args[1], args[2], args[3], sc) : DE.second(args[0], args[1], args[2], sc);
+  }
+  function solwPendRow(row) { row.kind = "odeinfo"; row.odeOK = false; row.isOdeSolved = false; row.odeText = "Solving in the background\u2026 (the page stays usable; the answer appears here)"; return true; }
+  function solwExact(row, mode) {   // an integral row's exact form through the worker; true when handled here (answer applied, or pending)
+    if (row._ellSync || !/\bnint\(/.test(row.s || "") || !solwOn()) return false;
+    var all = row.s + "|" + (row.bank || []).join("|"); if (/\bap\(/.test(all)) return false;
+    var bound = ["x"]; String(row.s).replace(/"([A-Za-z]\w*)"/g, function (m0, v) { bound.push(v); return m0; });
+    if (!solwPure(row.s, bound, mode, row) || (row.bank || []).some(function (b) { return !solwPure(b, bound, mode); })) return false;
+    var r = solwAsk("int|" + row.latex + "|" + row.s, { k: "int", latex: row.latex, s: row.s }, row, mode);
+    if (r === SOLW_PEND) { row._solwPendX = true; return true; } if (!r || r.sync) return false;
+    ["odeLatex", "odeNote", "odeText", "odeNumFallback", "_algNonElem", "_ellExact"].forEach(function (k) { if (r[k] != null) row[k] = r[k]; });
+    if (r.exactAnti) { try { row.exactAnti = { ast: math.parse(r.exactAnti.src), v: r.exactAnti.v, base: r.exactAnti.base }; } catch (e) { } }
+    return true;
+  }
   function deHookN(row, mode, latC) {
     if (mode !== "cart") return false;
     var q = null; try { q = deEquation(latC); } catch (e) { q = null; }
@@ -32037,11 +32177,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (q.order === 1) {
       try { if (deSymLinN(row, mode, q, cN, scope)) return true; } catch (eS1) { }   // a y′ + b y = f, letters in a, b, f
       var F = DE.explicitTop(q.E, "yd1");
-      if (F) sol = DE.first(F, q.ind, "y", cN[0], scope);
+      if (F) { sol = solwDE(row, mode, "first", [F, q.ind, "y", cN[0]], F, [q.ind, "y"]); if (sol === SOLW_PEND) return solwPendRow(row); }
       if (sol && q.dep !== "y" && sol.y) sol.y = DE.sub(sol.y, { y: q.dep });
     } else if (q.order === 2) {
       if (deSymLin2(row, mode, q, cN, scope)) return true;
-      sol = DE.second(q.E, q.ind, cN, scope);
+      sol = solwDE(row, mode, "second", [q.E, q.ind, cN], q.E, [q.ind, "y", "yd1", "yd2"]); if (sol === SOLW_PEND) return solwPendRow(row);
     } else if (q.order <= 6) {
       try { if (deSymLinN(row, mode, q, cN, scope)) return true; } catch (eSN) { }
       try { if (deNumLinN(row, mode, q, cN, scope)) return true; } catch (eNN) { }
@@ -44144,8 +44284,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     return true;
   }
   function exactForm(row, mode) {
-    row._ellExact = null;
+    row._ellExact = null; row._solwPendX = false;
     if (mode !== "cart" || row.err || !row.s || row.odeLatex || row.odeText) return;
+    if (solwExact(row, mode)) return;
     // ∂/∂x (x²y) typed as an expression (read as the curve y = …): its exact value as well
     var mPD = row.kind === "plot" && row.sub === "implicit" && !/=|<|>|\\(le|ge|leq|geq|sim)(?![a-zA-Z])/.test(row.latex || "") ? /^\(y\)-\((.*nderiv\(.*)\)$/.exec(row.s) : null;
     if (mPD && /\\partial/.test(row.latex || "")) {
@@ -49781,6 +49922,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var isP = r.kind === "plot" && (r.sub === "value" || r.sub === "vec" || r.sub === "integral" || r.sub === "riemann");
       if (!isL && !isP) return;
       if (isP && r.sub === "vec" && r.vecDep) return;
+      if (isP && r._solwPendX) { r.valEl.innerHTML = "<span class=\"errEst\" style=\"font-size:11px;opacity:.6\" title=\"the exact value is being looked for in the background \u2014 the page stays usable\">computing\u2026</span>"; return; }
       // whole-number arithmetic past 2⁵³ (2¹⁰⁰ mod 7, gcd(2⁶⁴ − 1, 2⁴⁸ − 1), 3²⁰⁰ mod 13): done exactly in big integers
       if ((isP && r.sub === "value" && !(r.bank && r.bank.length)) || (isL && r.vsrc)) {
         var bi = null; try { bi = bigIntExact(isL ? r.vsrc : r.s, mode); } catch (eBi) { bi = null; }
