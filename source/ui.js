@@ -46,30 +46,45 @@ function put(id,x,y,rot,s=1,z){ // x,y: top left of the turned box, in stage px
   e.style.width=w+'px';e.style.height=h+'px';e.style.transform=`translate(${cx-w/2}px,${cy-h/2}px) rotate(${rot*90}deg) scale(${s})`;
   if(z!==undefined)e.style.zIndex=z;e._={x,y,s,rot};
 }
+const sideways=()=>innerWidth>=600&&innerWidth<960&&innerHeight<500; // a phone on its side
 function measure(){
-  const W=stage.clientWidth,wide=innerWidth>=600,rows=rowsAt(S.level);
-  const vh=innerHeight-stage.getBoundingClientRect().top-scrollY-12;
-  U=wide?Math.min(W/12.7,vh/13.9,62):Math.min(W/8.75,54);U=Math.max(U,wide?43:30);
-  const pad=.34*U,lid=(wide?1.62:1.25)*U,cw=COLS*U+2*pad,ch=rows*U+2*pad,x0=wide?Math.max(0,(W-12.5*U)/2):(W-cw)/2;
+  const W=stage.clientWidth,side=sideways(),wide=innerWidth>=600&&!side,rows=rowsAt(S.level),top=stage.getBoundingClientRect().top+scrollY,bar=$('#bar'),worn=Object.values(S.at).filter(p=>p.w==='me').length;
+  const vh=innerHeight-top-12,H=innerHeight-top;
+  let lid,x0,cw,ch,pad,by,bh,sy,mw,mx,my,bx,bw,bedH,bedL=0,wornAt;
+  const size=(u,l)=>{U=u;pad=.34*U;lid=l*U;cw=COLS*U+2*pad;ch=rows*U+2*pad};
+  if(wide){
+    size(Math.max(43,Math.min(W/12.7,vh/13.9,62)),1.62);x0=Math.max(0,(W-12.5*U)/2);by=lid+ch+.36*U;
+    Object.assign(bar.style,{left:x0+'px',width:cw+'px',top:by+'px'});bh=bar.offsetHeight;sy=by+bh+.35*U;
+    mw=3.3*U;mx=x0+cw+.35*U;my=lid-.75*U;bx=x0+.2*U;bw=(worn>(rows<5?0:3)?8.6:12.2)*U;bedH=Math.max(3.9*U,vh-sy);
+    wornAt={left:mx-.2*U+'px',width:mw+.4*U+'px',top:my+mw*2.27+8+'px'}
+  }else if(side){ // bag on the left; bed, passenger and buttons on the right
+    size(Math.max(26,Math.min((W-204)/8.75,(H-8)/(rows+1.75))),.95);x0=16;bedL=x0+cw+12;const R=W-bedL;
+    Object.assign(bar.style,{left:bedL+'px',width:R+'px',top:0});bh=bar.offsetHeight;by=H-bh-6;bar.style.top=by+'px';sy=8;bedH=Math.max(120,by-sy-10);
+    mw=Math.min(R*.36,(bedH-14)/2.27);mx=W-mw;my=sy+8;bx=bedL+4;bw=R-mw-12;wornAt={left:bedL+4+'px',width:R-4+'px',top:sy+bedH-36+'px'}
+  }else{ // upright phone: everything has to fit on one screen, so nothing needs scrolling
+    Object.assign(bar.style,{left:0,width:W+'px'});bh=bar.offsetHeight;
+    const fit=bed=>(H-bh-14-bed)/(rows+1.95),mB=Math.min(66,W*.17),a=Math.min(W/8.75,54,fit(Math.max(128,H*.3))),b=Math.min((W-mB-8)/8.75,fit(Math.max(92,H*.2))),beside=b>a*1.03;
+    size(Math.max(22,beside?b:a),.98);x0=beside?(W-cw-mB-8)/2:(W-cw)/2;by=lid+ch+.29*U;bar.style.top=by+'px';sy=by+bh+12;bedH=Math.max(beside?88:124,H-sy);
+    if(beside){mw=mB;mx=x0+cw+8;my=lid+ch-mw*2.27;bx=4;bw=W-8}
+    else{mw=Math.min(W*.25,(bedH-14)/2.27);mx=W-mw;my=sy+8;bx=2;bw=W-mw-12}
+    wornAt={left:0,width:bw+4+'px',top:sy+bedH-42+'px'}
+  }
   stage.style.setProperty('--u',U+'px');
   for(const e of[bagEl,$('#top')])Object.assign(e.style,{left:x0+'px',top:lid+'px',width:cw+'px',height:ch+'px'});
-  const bar=$('#bar'),by=lid+ch+.36*U;Object.assign(bar.style,wide?{left:x0+'px',width:cw+'px',top:by+'px'}:{left:0,width:W+'px',top:by+'px'});
-  const bh=bar.offsetHeight,sy=by+bh+(wide?.35*U:14);
-  let mw,mx,my,bx,bw,bedH;
-  if(wide){mw=3.3*U;mx=x0+cw+.35*U;my=lid-.75*U;bx=x0+.2*U;bw=(Object.values(S.at).filter(p=>p.w==='me').length>(rows<5?0:3)?8.6:12.2)*U;bedH=Math.max(3.9*U,vh-sy)}
-  else{mw=W*.25;mx=W-mw;my=sy+6;bx=4;bw=W-mw-14;bedH=Math.max(5.2*U,mw*2.27+16)+(S.level>=TRIP.wear?56:0)}
   Object.assign(meEl.style,{left:mx+'px',top:my+'px',width:mw+'px'});
-  Object.assign(bedEl.style,{top:sy-(wide?0:4)+'px',height:bedH+30+'px'});
-  stage.style.height=sy+bedH+'px';
+  Object.assign(bedEl.style,{left:bedL+'px',top:sy-(wide?0:4)+'px',height:bedH+(side?0:30)+'px'});
+  const tall=side?Math.max(lid+ch+6,by+bh):sy+bedH;stage.style.height=tall+'px';
+  document.documentElement.classList.toggle('fit',!wide&&tall<=H+1);
   if(bagEl._r!==rows+S.trip+TRIP.bag){bagEl._r=rows+S.trip+TRIP.bag;const k=$('#case');k.setAttribute('viewBox',`0 0 868 ${rows*100+68}`);k.innerHTML=dye(still(draw(casePlan(rows),63)))}
   Object.assign($('#win').style,{left:x0+cw+.05*U+'px',top:.1*U+'px',width:4.1*U+'px'});
-  Object.assign($('#kg').style,{left:x0+cw/2+'px',top:lid-(wide?.62:.5)*U+'px'});
-  Object.assign($('#worn').style,wide?{left:mx-.2*U+'px',width:mw+.4*U+'px',top:my+mw*2.27+8+'px'}:{left:0,width:W+'px',top:sy+bedH-50+'px'});
-  geo={wide,bag:{x:x0+pad,y:lid+pad},me:{x:mx,y:my,w:mw,h:mw*2.27},bed:{x:bx,y:sy+(wide?18:12),w:bw,h:bedH-(wide?30:22)-(!wide&&S.level>=TRIP.wear?56:0)},rows};
+  Object.assign($('#kg').style,{left:x0+cw/2+'px',top:lid-(wide?.62:.46)*U+'px'});
+  Object.assign($('#worn').style,wornAt);
+  geo={wide,bag:{x:x0+pad,y:lid+pad},me:{x:mx,y:my,w:mw,h:mw*2.27},bed:{x:bx,y:sy+(wide?18:10),w:bw,h:bedH-(wide?30:16)-(!wide&&worn?42:0)},rows};
 }
 function layBed(){
   const ids=S.order.filter(id=>S.at[id]?.w==='bed'&&id!==drag?.id),{x,y,w,h}=geo.bed;let best;
-  for(let s=geo.wide?.86:.82;s>=.3;s-=.03){const gap=.2*U,lines=[[]];let lw=0,H=0,ok=true;
+  if(!geo.wide){const tall=id=>turn(id,S.at[id].rot).h;ids.sort((a,b)=>tall(b)-tall(a))} // like heights share a row, so everything is drawn bigger
+  for(let s=geo.wide?.86:.9;s>=.3;s-=.03){const gap=(geo.wide?.2:.16)*U,lines=[[]];let lw=0,H=0,ok=true;
     for(const id of ids){const b=turn(id,S.at[id].rot),bw=b.w*U*s;if(bw>w){ok=false;break}
       if(lw+bw>w&&lines.at(-1).length){lines.push([]);lw=0}lines.at(-1).push([id,bw,b.h*U*s]);lw+=bw+gap}
     H=lines.reduce((a,l)=>a+Math.max(0,...l.map(i=>i[2]))+gap,-gap);best={s,lines,gap};if(ok&&H<=h)break}
@@ -77,7 +92,7 @@ function layBed(){
     for(const[id,bw,bh]of l){put(id,xx,yy+(lh-bh)/2,S.at[id].rot,best.s,id==='pouch'?2:3);xx+=bw+best.gap}yy+=lh+best.gap}
 }
 function render(){
-  const j=judge(S);measure();layBed();
+  const j=judge(S),phone=innerWidth<960;if(phone)drawRules(j);measure();layBed();
   for(const id in S.at){const p=S.at[id],e=els[id]||make(id);
     if(id===drag?.id)continue;
     if(p.w==='bag')put(id,geo.bag.x+p.c*U,geo.bag.y+p.r*U,p.rot,1,id==='pouch'?2:3);
@@ -94,7 +109,7 @@ function render(){
   $('#cells').innerHTML=ruleAt('full')?j[ruleAt('full')].map(k=>{const[r,c]=k.split(',');return`<i style="left:${c*U}px;top:${r*U}px"><svg viewBox="0 0 100 100">${AIR[(r*3+c)%4]}</svg></i>`}).join(''):'';
   const kg=weigh(S),lim=rule('kg',S.level),bal=rule('bal',S.level),k1=x=>x.toLocaleString(lang,{minimumFractionDigits:1}),two=bal&&sides(S);$('#kg').hidden=!lim&&!bal;$('#kg').classList.toggle('over',!!(lim&&kg>lim[1])||!!(bal&&Math.abs(kgOf(two[0]-two[1]))>bal[1]));
   $('#kg>span').innerHTML=lim?`<span>${t().weight}</span> <b>${k1(kg)}</b> / ${k1(lim[1]).replace(/[.,]0$/,'')} kg${bal?` (${k1(two[0])} + ${k1(two[1])})`:''}`:bal?`<span>${more().sides}</span> <b>${k1(two[0])}</b> / <b>${k1(two[1])}</b> kg`:'';
-  askMe(j);drawRules(j);frames();mood();const done=j.every(x=>!x||!x.length);$('#zip').classList.toggle('ready',done);
+  askMe(j);if(!phone)drawRules(j);frames();mood();const done=j.every(x=>!x||!x.length);$('#zip').classList.toggle('ready',done);
   if(done&&!shown.done){say(t().all,1)}shown.done=done;
   $('#undo').disabled=!past.length;
 }
@@ -120,9 +135,14 @@ function drawRules(j){
   post();if(S.level>=2)$('#guard').style.top=guardTop()-$('#app').getBoundingClientRect().top-scrollY+'px';
   // Too many notices for this window? Put the settled ones away behind their numbers.
   const R=$('#rules'),day=TRIP.daily?'today ':'';R.className=day;if(innerWidth>=960){const room=()=>innerHeight-box.getBoundingClientRect().top-10-($("#guard").hidden?0:Math.max(0,innerHeight-(guardTop()-scrollY))-65),over=()=>{box.style.maxHeight=room()+'px';return box.scrollHeight>box.clientHeight+1};
-    if(over()&&!day){R.className='dense';if(over())R.className='dense solo';over()}}else box.style.maxHeight='';
+    if(over()&&!day){R.className='dense';if(over())R.className='dense solo';over()}}else{box.style.maxHeight='';fitCard()}
   frames();
 }
+function fitCard(){ // on a phone the notice keeps one height, so the bag never jumps; long ones get smaller print
+  const a=$('#cards .cur');for(const x of $('#cards').children){x.style.removeProperty('--p');x.classList.remove('nopen')}if(!a||TRIP.daily)return;
+  const b=a.querySelector('.no+div'),room=()=>(sideways()?innerHeight-$('#cards').getBoundingClientRect().top-8:a.clientHeight)-parseFloat(getComputedStyle(a).paddingTop)*2;
+  const shrink=lo=>{for(let p=14.5;p>=lo;p-=.5){a.style.setProperty('--p',p+'px');if(b.offsetHeight<=room())return true}};
+  if(!shrink(12.5)){a.classList.add('nopen');shrink(11)}}
 function frames(){document.querySelectorAll('[data-fr]').forEach(frame)}
 /* the day goes by while you pack */
 const DAY=[,['#f8c74f','#9fd6e2'],['#f8c74f','#a6d9e0'],['#f9c556','#b5dcd8'],['#f8bf5a','#d3dcc0'],['#f6b661','#f3d59a'],['#f3aa6b','#f6b782'],['#eda27c','#e8928a'],['#e3a08f','#a77fa6'],['#d6a0a2','#5f5a93'],['#c9a3b3','#2f3566']];
@@ -159,7 +179,7 @@ function aim(){
   if(ITEMS[id].liquid&&S.at.pouch&&S.at.pouch.w!=='me'){const o=els.pouch._,P=turn('pouch',o.rot),s=U*o.s;
     if(cx>o.x-6&&cy>o.y-6&&cx<o.x+P.w*s+6&&cy<o.y+P.h*s+6){
       const h=near(id,rot,(cx-o.x)/s-b.w/2,(cy-o.y)/s-b.h/2,pouchHits);if(h)return{w:'pouch',...h,px:o.x+h.c*s,py:o.y+h.r*s,s:o.s}}}
-  const m=geo.me;if(cx>m.x-8&&cx<m.x+m.w+8&&cy>m.y&&cy<m.y+m.h)return{w:'me'};
+  const m=geo.me;const on=(px,py)=>px>m.x-8&&px<m.x+m.w+8&&py>m.y&&py<m.y+m.h;if(on(cx,cy)||(drag.touch&&on(drag.px,drag.py-U*.4)))return{w:'me'}; // a finger on the passenger counts, wherever the thing was picked up
   const gx=geo.bag.x,gy=geo.bag.y;
   if(cx>gx-.6*U&&cx<gx+(COLS+.6)*U&&cy>gy-.6*U&&cy<gy+(geo.rows+.6)*U){
     const h=near(id,rot,(x-gx)/U,(y-gy)/U,hits);return h?{w:'bag',...h,px:gx+h.c*U,py:gy+h.r*U,s:1}:{w:'none'}}
@@ -197,8 +217,13 @@ function shake(e){e.classList.remove('shake');void e.offsetWidth;e.classList.add
 
 /* ---------- pointer ---------- */
 const at=e=>{const b=stage.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
-layer.addEventListener('pointerdown',e=>{
-  const el=e.target.closest('.piece');if(!el||busy||drag||e.button)return;e.preventDefault();el.focus({preventScroll:true});
+const grab=e=>e.target.closest?.('.piece')||(e.pointerType==='touch'&&!e.target.closest('button')?closest(e.clientX,e.clientY):null);
+function closest(X,Y){let best=null,d=20;for(const id in els){if(S.at[id]?.w==='me')continue;const b=els[id].firstChild.getBoundingClientRect(),q=Math.hypot(Math.max(b.left-X,0,X-b.right),Math.max(b.top-Y,0,Y-b.bottom));if(q>0&&q<d){d=q;best=els[id]}}return best} // a finger may land just beside a small thing
+/* iPhones ignore touch-action on drawings, so the page is told directly not to scroll. */
+stage.addEventListener('touchstart',e=>{if(e.cancelable&&(drag||e.target.closest('.piece')))e.preventDefault()},{passive:false});
+document.addEventListener('touchmove',e=>{if(e.cancelable&&(drag||(document.documentElement.classList.contains('fit')&&!e.target.closest('#home,#board,#end'))))e.preventDefault()},{passive:false});
+stage.addEventListener('pointerdown',e=>{
+  const el=grab(e);if(!el||busy||drag||e.button)return;e.preventDefault();el.focus({preventScroll:true});
   const id=el.dataset.id,[x,y]=at(e),o=el._;
   drag={id,pid:e.pointerId,sx:x,sy:y,ox:(x-o.x)/o.s,oy:(y-o.y)/o.s,rot:S.at[id].rot,y0:e.clientY,live:false,touch:e.pointerType==='touch',px:x,py:y,turned:0};describe(id);
 });
@@ -212,7 +237,7 @@ addEventListener('pointermove',e=>{
   move();
 });
 setInterval(()=>{ // carry the page along when a piece is held near the screen edge
-  if(!drag?.live||!drag.e)return;const y=drag.e.clientY,d=y<70?-9:y>innerHeight-50&&y>drag.y0+12?9:0,b=scrollY;if(!d)return;scrollBy(0,d);if(scrollY!==b){[drag.px,drag.py]=at(drag.e);move()}
+  if(!drag?.live||!drag.e||document.documentElement.classList.contains('fit'))return;const y=drag.e.clientY,d=y<70?-9:y>innerHeight-50&&y>drag.y0+12?9:0,b=scrollY;if(!d)return;scrollBy(0,d);if(scrollY!==b){[drag.px,drag.py]=at(drag.e);move()}
 },16);
 function heldTurn(){if(!drag?.live)return;const n=turn(drag.id,drag.rot+1);if(drag.id==='pouch'){rotatePouchLoad();S.at.pouch.rot++}drag.rot++;drag.turned++;drag.ox=n.w*U/2;drag.oy=n.h*U/2;sfx.turn();move()}
 function release(e,cancel){
