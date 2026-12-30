@@ -6,10 +6,17 @@ for n in range(4):
     except Exception as e:print('R retry');time.sleep(8)
 d.set_window_size(1200,900);d.get('http://localhost:8080/');time.sleep(2)
 d.set_script_timeout(60)
-W="""window.__s=[];const O=URL.createObjectURL;URL.createObjectURL=b=>{const u=O.call(URL,b);__s.push([b.type,b.size,u]);if(/svg/.test(b.type))window.__svg=b;return u}"""
-d.execute_script(W)
-print('R',json.dumps(d.execute_async_script("""const cb=arguments[0],t=performance.now();const lim=setTimeout(()=>cb({hang:true,s:__s}),45000);
-__pic(false).then(b=>{clearTimeout(lim);cb({ok:b&&b.size,ms:Math.round(performance.now()-t)})},e=>{clearTimeout(lim);cb({err:String(e&&e.name||e)+' '+(e&&e.message||e&&e.type),ms:Math.round(performance.now()-t)})})""")))
-print('R xml',json.dumps(d.execute_async_script("""const cb=arguments[0];__svg.text().then(t=>{const x=new DOMParser().parseFromString(t,'image/svg+xml').querySelector('parsererror');cb({size:t.length,bad:x&&x.textContent.slice(0,200)})})""")))
-print('R dataurl',json.dumps(d.execute_async_script("""const cb=arguments[0],t0=performance.now();setTimeout(()=>cb('timeout'),30000);__svg.text().then(t=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=1080;c.getContext('2d').drawImage(i,0,0);let r;try{r=c.toDataURL('image/jpeg',.6).length}catch(e){r=e.name}cb({ms:Math.round(performance.now()-t0),r})};i.onerror=()=>cb('error');i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(t)})""")))
+d.execute_script("window.__s=[];const O=URL.createObjectURL;URL.createObjectURL=b=>{if(/svg/.test(b.type))window.__svg=b;return O.call(URL,b)}")
+d.execute_async_script("const cb=arguments[0];__pic(false).then(cb,cb)")
+J="""const cb=arguments[0];(async()=>{const o={};const t=await __svg.text();const load=async x=>{const i=new Image();i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(x);await new Promise((r,j)=>{i.onload=r;i.onerror=j});return i};
+const tryit=async(n,size,opt,f)=>{const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d',opt);await f(g,size);let l;try{l=c.toDataURL('image/png').length}catch(e){l=e.name}const b=await new Promise(r=>{try{c.toBlob(r,'image/png')}catch(e){r({size:e.name})}});o[n]=l+' / '+(b&&b.size)};
+const full=await load(t),nopat=await load(t.replace(/<path fill="url[^>]*>/g,'')),small=await load('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="90" height="90" fill="red"/></svg>');
+await tryit('plain rect',1080,{},g=>g.fillRect(9,9,99,99));await tryit('text',1080,{},g=>g.fillText('hi',9,99));await tryit('small svg',1080,{},g=>g.drawImage(small,0,0));
+await tryit('full',1080,{},g=>g.drawImage(full,0,0));await tryit('full software',1080,{willReadFrequently:true},g=>g.drawImage(full,0,0));await tryit('no grain',1080,{},g=>g.drawImage(nopat,0,0));await tryit('no grain software',1080,{willReadFrequently:true},g=>g.drawImage(nopat,0,0));await tryit('full sized args software',1080,{willReadFrequently:true},g=>g.drawImage(full,0,0,1080,1080));
+cb(o)})().catch(e=>cb(String(e)))"""
+print('R',json.dumps(d.execute_async_script(J)))
+b=d.execute_async_script("""const cb=arguments[0];__svg.text().then(async t=>{const i=new Image();i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(t);await new Promise(r=>i.onload=r);document.body.innerHTML='';document.body.append(i);i.style.width='700px';cb(1)})""");time.sleep(1.5)
+d.save_screenshot('s.png')
 d.quit()
+import subprocess;subprocess.run(['sips','-s','format','jpeg','-Z','900','s.png','--out','s.jpg'],capture_output=True)
+print('IMG',base64.b64encode(open('s.jpg','rb').read()).decode())
