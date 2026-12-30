@@ -1125,7 +1125,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.1</span>
     </div>
   </header>
 
@@ -28395,8 +28395,12 @@ function texCompact(tex) {
       var vars = Object.keys(syms(e)), pts = [], seed0 = SEED; SEED = 777; for (var t = 0; t < 80 && pts.length < 10; t++) { var env = {}; vars.forEach(function (k) { var m = 0.3 + 1.9 * rnd(); env[k] = t % 2 && rnd() < 0.5 ? -m : m; }); var v0 = ev(e, env); if (isFinite(v0)) pts.push([env, v0]); }
       SEED = seed0; if (pts.length < 3) return e;
       var same0 = function (c) { for (var i = 0; i < pts.length; i++) { var v = ev(c, pts[i][0]); if (!isFinite(v) || Math.abs(v - pts[i][1]) > 1e-9 * (1 + Math.abs(pts[i][1]))) return false; } return true; };
-      var cost = function (c) { return c.replace(/\s+/g, "").length; }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;
-      var add = function (c, next) { if (!c) return; var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * cost(e) + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
+      // cost: how the formula reads, not its text length: one per node, ½ more per power (a factored x(x + 1) beats x + x²), a little
+      // per character only to break ties
+      var costC = {}, cost = function (c) { var k = c.replace(/\s+/g, ""); if (costC[k] !== undefined) return costC[k]; var n = 0, pw = 0;
+        try { math.parse(c).traverse(function (z) { if (z.type === "ParenthesisNode") return; n++; if (z.type === "OperatorNode" && z.op === "^") pw++; }); } catch (eC) { n = k.length; }
+        return (costC[k] = n + 0.5 * pw + 0.01 * k.length); }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;
+      var add = function (c, next) { if (!c) return; var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * e.replace(/\s+/g, "").length + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
       var lastBest = cost(best), stale = 0;
       for (var step = 0; step < (opts.steps || 5) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
         beam.forEach(function (b, bi) { if (Date.now() - t0 > (opts.ms || 1500)) return; var tb; try { tb = math.parse(b); } catch (eP) { return; }
