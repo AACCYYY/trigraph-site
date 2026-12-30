@@ -1125,7 +1125,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.9</span>
     </div>
   </header>
 
@@ -57039,10 +57039,17 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var md = document.getElementById("helpModal");
     if (tab) helpTab(tab);
     md.classList.add("open");
+    helpReflow();
   }
   function helpTab(h) {
     document.querySelectorAll("#helpModal .helpTabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.h === h); });
     document.querySelectorAll("#helpModal .helpPane").forEach(function (p) { p.classList.toggle("on", p.dataset.h === h); });
+    helpReflow();
+  }
+  // brackets and roots are sized from their measured height, which is 0 while a pane is hidden
+  function helpReflow() {
+    if (!document.getElementById("helpModal").classList.contains("open")) return;
+    document.querySelectorAll("#helpModal .helpPane.on .hm").forEach(function (e) { try { var m = MQ(e); if (m && m.reflow) m.reflow(); } catch (eR) { } });
   }
   function wireHelp() {
     var md = document.getElementById("helpModal");
