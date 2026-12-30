@@ -1125,7 +1125,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.5</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 26.6</span>
     </div>
   </header>
 
@@ -19508,6 +19508,7 @@ function texCompact(tex) {
     // R(x, u^{p₁/q₁}, u^{p₂/q₂}, …) with one Möbius u = (ax + b)/(cx + d) (x itself, ax + b, (x + 1)/(x − 1)): u = t^L, L = lcm(qᵢ)
     // makes every root a power of t and x, dx rational in t (nested roots √(x + √x) become roots of polynomials in t)
     if (!r && !rischClosed.inSub && /sqrt\(|cbrt\(|nthRoot\(|\^/.test(body)) { try { r = powSubst(body, v); } catch (ePs) { r = null; } }
+    if (!r && !rischClosed.inSub && /sqrt\(/.test(body)) { try { r = conjRat(body, v); } catch (eCj) { r = null; } }
     // f(x, √(ax + b)): t = √(ax + b), x = (t² − b)/a, dx = (2t/a) dt makes it a function of t alone (special forms such as erf, Ei in t)
     if (!r && !rischClosed.inSub && /sqrt\(/.test(body)) { try { var lin = null, okL = true;
         math.parse(body).traverse(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "sqrt" && q.args.length === 1) { var rz0 = math.rationalize(q.args[0].toString(), {}, true); if (rz0.variables.length !== 1 || rz0.variables[0] !== v || rz0.denominator || !rz0.coefficients || rz0.coefficients.length !== 2) { okL = false; return; } var key = rz0.coefficients.join(","); if (lin && lin.key !== key) okL = false; lin = { key: key, b: rz0.coefficients[0], a: rz0.coefficients[1], s: q.args[0].toString() }; } });
@@ -19565,6 +19566,25 @@ function texCompact(tex) {
     if (test(Fx0)) Fx = Fx0; else if (test("(" + v + "/abs(" + v + "))*(" + Fx0 + ")")) Fx = "(" + v + "/abs(" + v + "))*(" + Fx0 + ")";   // x/|x| = sign x: √P(x) = |x|^{m/2}·√P̃ for x < 0
     if (!Fx) return null; var Fs = Fx; try { var s2 = DE.egSimp(Fx, { ms: 1200 }); if (s2) Fs = s2; } catch (eE) { }
     return { F: Fs, u: sym === 1 ? "x + 1/x" : "x − 1/x", plus: sym === 1 };
+  }
+  // N/(A ± B) with square roots in A, B: times the conjugate, (A ∓ B)/(A² − B²), when A² − B² has no root left (1/(√x + √(x + 1)) = √(x + 1) − √x)
+  function conjRat(body, v) {
+    var n = math.parse(body); while (n.type === "ParenthesisNode") n = n.content; if (!(n.type === "OperatorNode" && n.op === "/")) return null;
+    var den = n.args[1]; while (den.type === "ParenthesisNode") den = den.content; if (!(den.type === "OperatorNode" && (den.op === "+" || den.op === "-") && den.args.length === 2)) return null;
+    var A = den.args[0].toString(), B = (den.op === "-" ? "-" : "") + "(" + den.args[1].toString() + ")", hasR = function (z) { return /sqrt\(|nthroot\(|nthRoot\(|cbrt\(|\^\s*\(?\s*1\s*\/\s*2/.test(z); };
+    if (!hasR(A) && !hasR(B)) return null;
+    var sqr = function (z) { return math.simplify(math.parse("(" + z + ")^2"), ["(n1 * n2) ^ 2 -> n1 ^ 2 * n2 ^ 2", "(-n) ^ 2 -> n ^ 2", "sqrt(n) ^ 2 -> n", "(n ^ (1 / 2)) ^ 2 -> n"]).toString(); };
+    var D2 = DE.simp("(" + sqr(A) + ")-(" + sqr(B) + ")"); if (hasR(D2)) return null;
+    var g = "(" + n.args[0].toString() + ")*((" + A + ")-(" + B + "))/(" + D2 + ")";
+    var cg = math.compile(g), cb = math.compile(body), okE = [0.37, 1.3, 2.9, 5.1].every(function (x0) { var sc = {}; sc[v] = x0; var a1 = cg.evaluate(sc), b1 = cb.evaluate(sc); return typeof a1 !== "number" || typeof b1 !== "number" || Math.abs(a1 - b1) <= 1e-9 * (1 + Math.abs(b1)); }); if (!okE) return null;
+    // integrate term by term (linearity), each by the usual methods
+    var gs = DE.simp(g), terms = [], tn = math.parse(gs); (function fl(q, sg) { while (q.type === "ParenthesisNode") q = q.content; if (q.type === "OperatorNode" && (q.fn === "add" || q.fn === "subtract")) { fl(q.args[0], sg); fl(q.args[1], q.fn === "subtract" ? -sg : sg); } else if (q.type === "OperatorNode" && q.fn === "unaryMinus") fl(q.args[0], -sg); else terms.push((sg < 0 ? "-" : "") + "(" + q.toString() + ")"); })(tn, 1);
+    if (terms.length < 2) { var single = null; try { single = DE.anti(gs, v); } catch (e1) { } if (!single) return null; return { F: single, elem: true, sub: "multiplying by the conjugate " + DE.simp("(" + A + ")-(" + B + ")") }; }
+    var parts = []; for (var i = 0; i < terms.length; i++) { var Fi = null; try { Fi = DE.anti(terms[i], v); } catch (e2) { Fi = null; } if (Fi === null) { try { var pi = powSubst(terms[i], v); if (pi && pi.F) Fi = pi.F; } catch (e3) { } } if (Fi === null) return null; parts.push("(" + Fi + ")"); }
+    var F = parts.join("+"), cF = math.compile(F), ok = 0, bad = 0; [0.37, 0.83, 1.31, 1.97, 2.71, 3.6].forEach(function (x0) { var sc = {}, e = function (z) { sc[v] = z; var r0 = cF.evaluate(sc); return typeof r0 === "number" ? r0 : NaN; }, h = 1e-5 * (1 + x0), d = (e(x0 + h) - e(x0 - h)) / (2 * h); sc[v] = x0; var fv = cb.evaluate(sc);
+      if (typeof fv !== "number" || !isFinite(fv) || !isFinite(d)) return; if (Math.abs(d - fv) <= 1e-6 * (1 + Math.abs(fv))) ok++; else bad++; });
+    if (ok < 3 || bad) return null; var Fs = F; try { var s2 = DE.egSimp(F, { ms: 1000 }); if (s2) Fs = s2; } catch (eE) { }
+    return { F: Fs, elem: true, sub: "multiplying by the conjugate " + DE.simp("(" + A + ")-(" + B + ")") };
   }
   function powSubst(body, v) {
     var root = math.parse(body), rads = [], hasV = function (n) { var h = false; n.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) h = true; }); return h; };
@@ -28435,6 +28455,23 @@ function texCompact(tex) {
       return srt(math.parse(str0)).toString();
     }
     var EG_PC = {};
+    // √n for a whole number n with square factors: √8 → 2√2, √(1/2) → √2/2 (so 2/√8 can cancel to 1/√2)
+    // a constant part (no variables) with roots and fractions, as ±(p/q)·√r from its value (r square-free): 2/√8 → √2/2
+    function egConstFold(str0, form) { var done = function (q) { var w; try { w = Number(math.evaluate(q.toString())); } catch (e) { return null; } if (!isFinite(w) || w === 0) return null;
+          var rq = ratStr(w); if (rq) return rq; var w2 = ratStr(w * w); if (!w2) return null; var fr = math.fraction(w * w), nn = Number(fr.n) * Number(fr.d), dd = Number(fr.d), k = 1, rest = nn; if (nn > 1e9) return null;
+          for (var p = 2; p * p <= rest; p++) while (rest % (p * p) === 0) { rest /= p * p; k *= p; } var co = ratStr(k / dd), sg = w < 0 ? "-" : "";
+          // form 0: (p/q)·√r;  form 1: p/√m (√2/2 as 1/√2)
+          if (form === 1) { var inv = 1 / (w * w), fr2 = math.fraction(inv); if (Number(fr2.d) === 1) { var m2 = Number(fr2.n), k2 = 1, r2 = m2; for (var p2 = 2; p2 * p2 <= r2; p2++) while (r2 % (p2 * p2) === 0) { r2 /= p2 * p2; k2 *= p2; } return sg + (k2 === 1 ? "1" : "(1/" + k2 + ")") + "/sqrt(" + r2 + ")"; } }
+          return sg + (co === "1" ? "" : "(" + co + ")*") + "sqrt(" + rest + ")"; };
+      if (!Object.keys(syms(str0)).length) { var whole = done(math.parse(str0)); if (whole) return whole; }
+      return math.parse(str0).transform(function (q) { if (q.type === "ConstantNode" || q.type === "SymbolNode" || q.type === "ParenthesisNode") return q; if (Object.keys(syms(q.toString())).length) return q;
+          if (q.type === "FunctionNode" && q.fn.name === "sqrt") return q;   // a bare √n stays (its whole product is folded instead)
+          var hasR = false; q.traverse(function (z) { if (z.type === "FunctionNode" && z.fn.name === "sqrt") hasR = true; }); if (!hasR) return q; var c = done(q); return c ? math.parse("(" + c + ")") : q; }).toString(); }
+    function egRadNorm(str0) { return math.parse(str0).transform(function (q) { if (!(q.type === "FunctionNode" && q.fn && q.fn.name === "sqrt")) return q; var a = q.args[0]; while (a.type === "ParenthesisNode") a = a.content;
+        var vv = NaN; try { if (!Object.keys(syms(a.toString())).length) vv = Number(math.evaluate(a.toString())); } catch (e) { } if (!(vv > 0) || !isFinite(vv)) return q;
+        var fr = math.fraction(vv); if (Math.abs(Number(fr.n) / Number(fr.d) - vv) > 1e-12) return q; var nn = Number(fr.n) * Number(fr.d), dd = Number(fr.d);   // √(n/d) = √(n·d)/d
+        if (nn > 1e9) return q; var k = 1, rest = nn; for (var p = 2; p * p <= rest; p++) while (rest % (p * p) === 0) { rest /= p * p; k *= p; }
+        if (k === 1 && dd === 1) return q; return math.parse("(" + k + (dd === 1 ? "" : "/" + dd) + ")*sqrt(" + rest + ")"); }).toString(); }
     function egPairs(tree) {
       var out = [], rules = EG_C;
       var flat = function (n, op) { var L = []; (function f(q, sg) { while (q.type === "ParenthesisNode") q = q.content;
@@ -28447,7 +28484,11 @@ function texCompact(tex) {
       var visit = function (node, rebuild) {
         var chainL = null, chainOp = null;
         ["+", "*"].forEach(function (op) { var isOp = node.type === "OperatorNode" && (op === "+" ? (node.fn === "add" || node.fn === "subtract") : (node.fn === "multiply" || node.fn === "divide")); if (!isOp) return;
-          var L = flat(node, op); chainL = L; chainOp = op; if (L.length < 3 || L.length > 60) return;
+          var L = flat(node, op); chainL = L; chainOp = op;
+          // the constant factors of a product gathered and folded into one (x·2/√8 → x/√2)
+          if (op === "*" && L.length >= 2) { var cI = [], oI = []; L.forEach(function (t) { (Object.keys(syms(t.n.toString())).length ? oI : cI).push(t); });
+            if (cI.length >= 2 && oI.length) [0, 1].forEach(function (form) { try { var cs = egConstFold(join(cI, "*"), form); if (cs && !Object.keys(syms(cs)).length) out.push(rebuild("(" + cs + ")*(" + join(oI, "*") + ")")); } catch (eCf) { } }); }
+          if (L.length < 3 || L.length > 60) return;
           var head = function (q) { var h = null; q.traverse(function (z) { if (!h && z.type === "FunctionNode") h = z.fn.name; }); return h || (q.type === "OperatorNode" ? q.op : q.type); };
           var hs = L.map(function (t) { return head(t.n); }), nP = 0;
           for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) { if (L.length > 9 && (hs[i] !== hs[j] || /Node$|^[+\-*\/^]$/.test(hs[i]))) continue; if (++nP > 120) break; var pair = join([L[i], L[j]], op), pk = pair.replace(/\s+/g, "");
@@ -28477,14 +28518,23 @@ function texCompact(tex) {
       // cost: how the formula reads, not its text length: one per node, ½ more per power (a factored x(x + 1) beats x + x²), a little
       // per character only to break ties
       var costC = {}, cost = function (c) { var k = c.replace(/\s+/g, ""); if (costC[k] !== undefined) return costC[k]; var n = 0, pw = 0;
-        var fnN = 0, ordN = 0;
-        try { math.parse(c).traverse(function (z) { if (z.type === "ParenthesisNode") return; n++; if (z.type === "OperatorNode" && z.op === "^") pw++; if (z.type === "FunctionNode") fnN++;
+        var fnN = 0, ordN = 0, cMag = 0;
+        try { math.parse(c).traverse(function (z) { if (z.type === "ParenthesisNode") return; n++; if (z.type === "OperatorNode" && z.op === "^") pw++; if (z.type === "FunctionNode") fnN++; if (z.type === "ConstantNode") { var cv = Math.abs(Number(z.value)); if (isFinite(cv)) cMag += Math.log(1 + cv); }
           if (z.type === "OperatorNode" && (z.op === "+" || z.op === "-") && z.args.length === 2) { var a0 = z.args[0]; while (a0.type === "ParenthesisNode") a0 = a0.content; if (a0.type === "ConstantNode" || (a0.type === "OperatorNode" && a0.fn === "unaryMinus") || (a0.type === "SymbolNode" && /^[A-Z]$/.test(a0.name))) ordN++; } }); } catch (eC) { n = k.length; }
         // weights fitted on 56 pairs of (preferred, equivalent) forms — factored vs expanded, x² + 1 vs 1 + x², e^x + C vs C + e^x, cosh vs
         // exponentials, tan vs sin/cos, ∛x vs x^(1/3), … — 55 of 56 ranked right (the miss: ln x² is chosen over 2 ln|x|)
-        return (costC[k] = n + 0.25 * pw + 1 * fnN + 0.3 * ordN + 0.01 * k.length); }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;
+        return (costC[k] = n + 0.25 * pw + 1 * fnN + 0.3 * ordN + 0.01 * k.length + 0.01 * cMag); }, seen = {}, beam = [e], best = e, t0 = Date.now(); seen[e.replace(/\s+/g, "")] = 1;   // smaller constants break ties: 1/√2 over 2/√8
       var decOK = /\d\.\d{4,}/.test(e), add = function (c, next) { if (!c) return; if (!decOK && /\d\.\d{4,}/.test(c)) return;   // never trade an exact constant for a decimal
         var k = c.replace(/\s+/g, ""); if (seen[k]) return; seen[k] = 1; if (k.length > 2 * e.replace(/\s+/g, "").length + 40) return; if (!same0(c)) return; next.push(c); if (cost(c) < cost(best)) best = c; };
+      // pre-pass: the constant factors of every product folded together, bottom-up (x·2/√8 → x/√2 wherever it occurs)
+      try { var foldAll = function (n) { n = n.map(function (c) { return foldAll(c); }); var nn = n; while (nn.type === "ParenthesisNode") nn = nn.content;
+            if (!(nn.type === "OperatorNode" && (nn.op === "*" || nn.op === "/"))) return n; var L = [];
+            (function f(q, sg) { while (q.type === "ParenthesisNode") q = q.content; if (q.type === "OperatorNode" && (q.op === "*" || q.op === "/") && q.args.length === 2) { f(q.args[0], sg); f(q.args[1], q.op === "/" ? -sg : sg); } else L.push({ n: q, s: sg }); })(nn, 1);
+            var cI = L.filter(function (t) { return !Object.keys(syms(t.n.toString())).length; }), oI = L.filter(function (t) { return Object.keys(syms(t.n.toString())).length; }); if (cI.length < 2) return n;
+            var js = function (Ls) { return Ls.map(function (t, i) { return (i ? (t.s < 0 ? "/" : "*") : (t.s < 0 ? "1/" : "")) + "(" + t.n.toString() + ")"; }).join(""); };
+            var bestC = null; [0, 1].forEach(function (form) { var cs = null; try { cs = egConstFold(js(cI), form); } catch (e) { } if (cs && !Object.keys(syms(cs)).length && (!bestC || cs.length < bestC.length)) bestC = cs; });
+            if (!bestC) return n; return math.parse(oI.length ? "(" + bestC + ")*(" + js(oI) + ")" : bestC); };
+        var pre = foldAll(math.parse(best)).toString(); if (pre !== best && same0(pre) && (decOK || !/\d\.\d{4,}/.test(pre))) { best = pre; beam = [pre]; } } catch (ePre) { }
       var lastBest = cost(best), stale = 0;
       for (var step = 0; step < (opts.steps || 5) && Date.now() - t0 < (opts.ms || 1500); step++) { var next = [];
         beam.forEach(function (b, bi) { if (Date.now() - t0 > (opts.ms || 1500)) return; var tb; try { tb = math.parse(b); } catch (eP) { return; }
@@ -28494,6 +28544,8 @@ function texCompact(tex) {
           // order and grouping ignored: every sum and product flattened, the binary rules tried on each pair of its terms
           try { egPairs(tb).forEach(function (c) { add(c, next); }); } catch (eP2) { }
           if (bi < 3) { try { add(simp(b), next); } catch (eS2) { }
+            try { var rn = egRadNorm(b); if (rn !== b) { add(rn, next); add(simp(rn), next); } } catch (eRn) { }
+            [0, 1].forEach(function (form) { try { var cfd = egConstFold(b, form); if (cfd !== b) add(cfd, next); } catch (eCf) { } });
             try { var cb = egCanon(b); add(cb, next); add(math.simplify(cb).toString(), next); } catch (eS3) { } } });
         if (!next.length) break; next.sort(function (a, b) { return cost(a) - cost(b); }); beam = next.slice(0, 8);
         // two rounds without a shorter result: stop
@@ -44838,6 +44890,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
             if (!rz && /sqrt\(|cbrt\(|nth[rR]oot\(|\^\s*\(?\s*-?\s*\(?\s*\d+\s*\)?\s*\/\s*\(?\s*\d+/.test(body)) { try { var heR = SMHE.expAlg(body, mI[2]) || SMHE.logAlg(body, mI[2]) || SMHE.integrate(body, mI[2]) || SMHE.integrateSplit(body, mI[2]) || SMHE.integrateRoot(body, mI[2]) || SMHE.binomial(body, mI[2]) || SMHE.integrateMerged(body, mI[2]);
                 if (!heR) { try { var mgS = SMHE.mergeRoots(body), mgR = mgS ? SMHE.mergeRoots.last.slice() : null, mgF = mgS ? casAntideriv(mgS, mI[2]) : null; if (mgF) heR = { elem: true, F: SMHE.unmerge(mgF, mI[2], mgR), cert: false }; } catch (eMg) { } }
                 if (!heR) { try { var rcR = recipSubst(body, mI[2]); if (rcR && rcR.F) heR = { elem: true, F: rcR.F, cert: false, how: "f(1/x)·(−1/x²) = " + (rcR.plus ? "f(x)" : "−f(x)") + ", so u = " + rcR.u + " makes it a function of u alone" }; } catch (eRcR) { } }
+                if (!heR) { try { var cjR = conjRat(body, mI[2]); if (cjR && cjR.F) heR = { elem: true, F: cjR.F, cert: false, how: cjR.sub + " clears the roots from the denominator" }; } catch (eCjR) { } }
                 if (!heR) { try { var psR = powSubst(body, mI[2]); if (psR && psR.F && psR.elem) heR = { elem: true, F: psR.F, cert: false, how: "the substitution " + psR.sub + " makes it rational (or a simpler radical) in t" }; } catch (ePsR) { } }
                 if (heR) rz = heR.elem ? { elem: true, tower: { F: heR.F, rests: heR.ratPart ? [heR.ratPart] : [], cert: !!heR.cert }, alg: true, cheb: !!heR.cheb, how: heR.how || null } : { elem: false, why: heR.why, tower: true, alg: true }; } catch (eHe) { rz = null; } }
             if (!rz) { try { var twR = SMTW.integrateStr(body, mI[2], !!pR); if (twR) rz = twR.elem ? { elem: true, tower: twR } : { elem: false, why: twR.why, tower: true }; } catch (eTw) { rz = null; } }
