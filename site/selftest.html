@@ -1126,7 +1126,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     </nav>
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.1</span>
     </div>
   </header>
 
@@ -22007,7 +22007,8 @@ function texCompact(tex) {
         var qL = null;
         if (!solO && mode === "cart" && /[a-zA-Z]/.test(latC.replace(/\\[a-zA-Z]+|[xyd]/g, "")) && (qL = (function () { try { return deEquation(latC); } catch (eQ) { return null; } })()) && qL.order === 1 && (function () { try { return deSymLinN(row, mode, qL, [constName], makeScope(mode)); } catch (eL0) { return false; } })()) { /* linear, constant coefficients in letters: solved directly */ }
         else if (!solO && deHook1(row, mode, res, constName)) { /* solved by the textbook engine */ }
-        else if (!solO && !row._solwPend && mode === "cart" && (qI = (function () { try { return deEquation(latC); } catch (eQ) { return null; } })()) && qI.order === 1 && ((function () { try { return deSymLinN(row, mode, qI, [constName], makeScope(mode)); } catch (eL1) { return false; } })() || deIntForm(row, mode, qI, [constName], makeScope(mode)))) { /* exact: in the letters, else with an integral */ }
+        else if (!solO && !row._solwPend && mode === "cart" && (qI = (function () { try { return deEquation(latC); } catch (eQ) { return null; } })()) && qI.order === 1 && ((function () { try { return deSymLinN(row, mode, qI, [constName], makeScope(mode)); } catch (eL1) { return false; } })() || (function () { var fa = solwFall(row, mode, "A", res.s, [res.indep, res.dep], [res.s, res.indep, res.dep, constName], function () { return deIntForm(row, mode, qI, [constName], makeScope(mode)); });
+          if (fa === SOLW_PEND) { row._solwPend = true; return false; } return fa; })())) { /* exact: in the letters, else with an integral */ }
         else if (!solO) {
           row.kind = "odeinfo";
           row.odeOK = false;
@@ -30760,7 +30761,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (sol && !sol.series) { var wOK = false; try { wOK = DE.egWorkerOK(); } catch (eWk) { wOK = false; }
       ["y", "G"].forEach(function (k) { var v0 = sol[k]; if (!v0 || String(v0).length < 80) return;
         if (EG_DONE[v0]) { sol = Object.assign({}, sol); sol[k] = EG_DONE[v0]; return; }
-        try { var vs = DE.egSimp(v0, { ms: wOK ? 300 : 1500 }); if (vs && vs.length < 0.9 * String(v0).length) { sol = Object.assign({}, sol); sol[k] = vs; } } catch (eEg) { }
+        try { var msE = wOK || window.TG_IN_SOLW ? 300 : 1500, vs = solwCall("eg", [v0, msE], [v0], [q.ind, "x", "y"].concat(cN || []), row, mode, null, function () { return DE.egSimp(v0, { ms: msE }); }, solwId, solwId, null); if (vs === SOLW_PEND) vs = null; if (vs && vs.length < 0.9 * String(v0).length) { sol = Object.assign({}, sol); sol[k] = vs; } } catch (eEg) { }
         if (wOK && !EG_ASK[v0]) { EG_ASK[v0] = 1; var lat0 = row.latex, quick = sol[k];
           DE.egSimpAsync(v0, { ms: 4000 }, function (res) { if (!res || String(res).length >= 0.9 * String(quick).length) return; EG_DONE[v0] = res;
             if (row.latex === lat0 && (S[mode].rows || []).indexOf(row) >= 0) { try { parseRow(row, mode); syncRowUI(row, mode); markDirty(mode, false); } catch (eRp) { } } }); } }); }
@@ -31138,12 +31139,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     return { astR: astR, solO: solO, certO: certO, used: used };
   }
   function solwOde0(row, mode, res, constName) {   // odeSolve0 through the worker when the right side is self-contained
-    if (mode === "cart" && solwOn() && !(res.bank && res.bank.length) && solwPure(res.s, [res.indep, res.dep], mode, row)) {
-      var r = solwAsk("ode0|" + JSON.stringify([res.s, res.indep, res.dep, constName]), { k: "ode0", a: [res.s, res.indep, res.dep, constName] }, row, mode);
-      if (r === SOLW_PEND) { row._solwPend = true; return { astR: null, solO: null, certO: null }; }
-      if (r && !r.sync) { var aR = null; try { aR = casParse(r.used); } catch (e) { aR = null; } if (aR) return { astR: aR, solO: r.solO, certO: r.certO }; }
-    }
-    return odeSolve0(res.s, res.indep, res.dep, constName);
+    var cmp = function () { return odeSolve0(res.s, res.indep, res.dep, constName); };
+    if (res.bank && res.bank.length) return cmp();
+    var r = solwCall("ode0", [res.s, res.indep, res.dep, constName], [res.s], [res.indep, res.dep], row, mode, null, cmp,
+      function (v) { if (!v) return null; var J = JSON.parse(JSON.stringify({ solO: v.solO, certO: v.certO, used: v.used }));
+        if (v.solO && astToJs(J.solO.y, {}) !== astToJs(v.solO.y, {})) return { sync: true }; return J; },
+      function (c) { var aR = null; try { aR = c && casParse(c.used); } catch (e) { aR = null; } return aR ? { astR: aR, solO: c.solO, certO: c.certO } : cmp(); },
+      { astR: null, solO: null, certO: null });
+    if (r === SOLW_PEND) { row._solwPend = true; return { astR: null, solO: null, certO: null }; }
+    return r;
   }
   function deHook1(row, mode, res, constName) {
     if (row._solwPend) return false;   // the first solver is still running in the worker
@@ -32045,12 +32049,14 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     } catch (eW2) { }
     return true;
   }
-  /* ---- background solver: the closed forms of ODE and integral rows are searched for in a Web Worker that runs this same
-     script (DOM stubbed), so typing never freezes the page on a hard equation. The row shows its numeric form (or "solving")
-     meanwhile and is read again when the answer arrives; the answer is the same code's answer, so results match the sync path.
+  /* ---- background solver: the closed forms of ODE, system and integral rows are searched for in a Web Worker that runs this
+     same script (DOM stubbed). The worker parses the row the way the page would (with the slider and function rows it uses)
+     and records every solver answer it computed, keyed by the solver call and the rows that call depends on; the page reads
+     the row again and takes those answers instead of computing them, so results are the same code's results and typing never
+     freezes the page on a hard equation. The row shows its numeric form (or "solving") meanwhile.
      Off on file:// pages and in the self-test page (both use the sync path). ---- */
-  var SOLW = { w: null, ok: null, ready: false, url: null, q: [], cur: null, cache: {}, nC: 0, wait: {}, inq: {}, n: 0, tReady: null };
-  var SOLW_PEND = { pending: true };
+  var SOLW = { w: null, ok: null, ready: false, url: null, q: [], cur: null, cache: {}, nC: 0, wait: {}, inq: {}, done: {}, n: 0, tReady: null };
+  var SOLW_PEND = { pending: true }, SOLW_REC = null;
   function SOLW_PRE() {
     try { if (self.math && math.Unit && math.Unit.UNITS) Object.keys(math.Unit.UNITS).forEach(function (u) { delete math.Unit.UNITS[u]; }); } catch (e) { }
     var U = function (nm) { var f = function () { };
@@ -32071,38 +32077,48 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     self.onmessage = function (m) { var d = m.data, r = null, err = null; try { r = E.run(d); } catch (e) { err = String(e && e.message || e); } self.postMessage({ id: d.id, r: r, err: err }); };
     self.postMessage({ ready: !!E });
   }
+  var SOLW_ENVW = null;   // (worker) the latex of the slider/function rows currently loaded
   if (typeof __SOLW_EXPORT === "function") __SOLW_EXPORT({ run: function (d) {
-    if (d.k === "ode0") { var o0 = odeSolve0(d.a[0], d.a[1], d.a[2], d.a[3]), J = JSON.parse(JSON.stringify({ solO: o0.solO, certO: o0.certO, used: o0.used }));
-      if (o0.solO && astToJs(J.solO.y, {}) !== astToJs(o0.solO.y, {})) return { sync: true }; return J; }
-    if (d.k === "first" || d.k === "second") { var sc = makeScope("cart");
-      var s = d.k === "first" ? DE.first(d.a[0], d.a[1], d.a[2], d.a[3], sc) : DE.second(d.a[0], d.a[1], d.a[2], sc); return s ? JSON.parse(JSON.stringify(s)) : null; }
-    if (d.k === "int") { S.cart.rows.length = 0; addRow("cart", d.latex, true, false); var r = S.cart.rows[S.cart.rows.length - 1];
-      if (!r || r.s !== d.s) return { sync: true };
-      return { odeLatex: r.odeLatex || null, odeNote: r.odeNote || null, odeText: r.odeText || null, odeNumFallback: r.odeNumFallback || null, _algNonElem: r._algNonElem || null,
-        _ellExact: r._ellExact ? JSON.parse(JSON.stringify(r._ellExact)) : null, exactAnti: r.exactAnti ? { src: r.exactAnti.ast.toString(), v: r.exactAnti.v, base: r.exactAnti.base } : null }; }
-    return null; } });
+    if (d.k !== "row") return null;
+    SOLW_REC = null;
+    var sig = JSON.stringify(d.env || []);
+    if (sig !== SOLW_ENVW) { S.cart.rows.length = 0; (d.env || []).forEach(function (l) { try { addRow("cart", l, true, false); } catch (e) { } }); SOLW_ENVW = sig; }
+    try { SYS.cache = {}; } catch (e) { }
+    var n0 = S.cart.rows.length, rec = {}; SOLW_REC = rec;
+    try {
+      d.lat.forEach(function (l) { try { addRow("cart", l, true, false); } catch (e) { } });
+      S.cart.rows.slice(n0).forEach(function (r) {
+        if (!r.s || !/\bnint\(/.test(r.s)) return;
+        var env = solwEnvOf([r.s].concat(r.bank || []), "cart", [r], ["x"].concat(solwBound(r.s))); if (!env) return;
+        rec["int|" + JSON.stringify([r.latex, r.s]) + "|" + JSON.stringify(env)] = { odeLatex: r.odeLatex || null, odeNote: r.odeNote || null, odeText: r.odeText || null,
+          odeNumFallback: r.odeNumFallback || null, _algNonElem: r._algNonElem || null, _ellExact: r._ellExact ? JSON.parse(JSON.stringify(r._ellExact)) : null,
+          exactAnti: r.exactAnti ? { src: r.exactAnti.ast.toString(), v: r.exactAnti.v, base: r.exactAnti.base } : null };
+      });
+    } finally { SOLW_REC = null; S.cart.rows.splice(n0); }
+    return rec; } });
   function solwSpawn() {
     var w = new Worker(SOLW.url); SOLW.w = w; SOLW.ready = false; SOLW.cur = null;
     clearTimeout(SOLW.tReady); SOLW.tReady = setTimeout(function () { if (SOLW.w === w && !SOLW.ready) solwFail(); }, 60000);
     w.onmessage = function (m) { var d = m.data;
       if (d && d.ready !== undefined && d.id === undefined) { if (!d.ready) return solwFail(); SOLW.ready = true; clearTimeout(SOLW.tReady); solwPump(); return; }
-      var j = SOLW.cur; if (!j || d.id !== j.id) return; clearTimeout(j.t); SOLW.cur = null; solwDone(j.key, d.err ? { sync: true } : d.r); solwPump(); };
+      var j = SOLW.cur; if (!j || d.id !== j.id) return; clearTimeout(j.t); SOLW.cur = null; solwDone(j.jk, d.err ? {} : (d.r || {}), d.err ? "err" : "ok"); solwPump(); };
     w.onerror = function (e) { try { e.preventDefault(); } catch (e2) { } solwFail(); };
   }
+  function solwRun(fs) { fs.forEach(function (f) { try { f(); } catch (e) { } }); }
   function solwFail() {   // worker unusable: everything waiting is read again on the sync path
     SOLW.ok = false; SOLW.ready = false; try { SOLW.w && SOLW.w.terminate(); } catch (e) { } SOLW.w = null; SOLW.q = []; SOLW.cur = null; SOLW.inq = {};
-    var wt = SOLW.wait; SOLW.wait = {}; Object.keys(wt).forEach(function (k) { wt[k].forEach(function (f) { try { f(); } catch (e) { } }); });
+    var wt = SOLW.wait; SOLW.wait = {}; Object.keys(wt).forEach(function (k) { solwRun(wt[k]); });
   }
-  function solwDone(key, r) {
-    if (++SOLW.nC > 400) { SOLW.cache = {}; SOLW.nC = 0; }
-    SOLW.cache[key] = r; delete SOLW.inq[key]; var fs = SOLW.wait[key] || []; delete SOLW.wait[key];
-    fs.forEach(function (f) { try { f(); } catch (e) { } });
+  function solwDone(jk, rec, how) {
+    if (++SOLW.nC > 60) { SOLW.cache = {}; SOLW.done = {}; SOLW.nC = 0; }
+    Object.keys(rec).forEach(function (k) { SOLW.cache[k] = rec[k]; });
+    SOLW.done[jk] = how; delete SOLW.inq[jk]; var fs = SOLW.wait[jk] || []; delete SOLW.wait[jk]; solwRun(fs);
   }
   function solwPump() {
     if (!SOLW.ready || SOLW.cur || !SOLW.q.length) return;
     var j = SOLW.cur = SOLW.q.shift(); j.id = ++SOLW.n; j.t0 = Date.now();
-    j.t = setTimeout(function () { if (SOLW.cur !== j) return;   // 2 minutes without an answer: no closed form from the worker; the row keeps its numeric form
-      try { SOLW.w.terminate(); } catch (e) { } solwSpawn(); solwDone(j.key, null); }, 120000);
+    j.t = setTimeout(function () { if (SOLW.cur !== j) return;   // 2 minutes without an answer: no closed form from these solvers; the row keeps its numeric form
+      try { SOLW.w.terminate(); } catch (e) { } solwSpawn(); SOLW.cur = null; solwDone(j.jk, {}, "timeout"); }, 120000);
     SOLW.w.postMessage(Object.assign({ id: j.id }, j.msg));
   }
   function solwOn() {
@@ -32123,47 +32139,80 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     } catch (e) { SOLW.ok = false; }
     return SOLW.ok;
   }
-  // names in s other than the allowed variables, or functions a row defines, keep the job on the main thread (the worker has no rows)
-  function solwPure(s, allow, mode, row) {
-    if (row && (S[mode].rows || []).indexOf(row) < 0) return false;   // a copy made by another solver (steps, boundary values, …) needs its answer now
-    var user = {}; (S[mode].rows || []).forEach(function (r) { if (r.def && r.def.name) user[r.def.name] = 1; if (r.slider && r.slider.name) user[r.slider.name] = 1; if (r.ldef && r.ldef.name) user[r.ldef.name] = 1; });
-    var ok = true;
-    try { math.parse(String(s)).traverse(function (n, p, par) {
-      if (n.type === "FunctionNode" && n.fn && n.fn.name && user[n.fn.name]) ok = false;
-      if (n.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === n) && allow.indexOf(n.name) < 0 && !/^(pi|e|i|E|PI|Infinity|NaN|true|false)$/.test(n.name)) ok = false; }); }
-    catch (e) { ok = false; }
-    return ok;
+  function solwBound(s) { var b = []; String(s || "").replace(/"([A-Za-z]\w*)"/g, function (m0, v) { b.push(v); return m0; }); return b; }
+  function solwRowName(r) { return r.kind === "slider" && r.slider ? r.slider.name : r.kind === "def" && r.def ? r.def.name : r.kind === "listdef" && r.ldef ? r.ldef.name : null; }
+  function solwEnvRow(r) { return !(r.isOdeSolved || r._sysKey || r.odeLatex || r.err || (r.kind === "def" && /\bnint\(|nodec\(/.test(r.s || ""))); }
+  // the latex of the slider / function rows the expressions use (and those rows use), or null when a name comes from a row the worker
+  // can't rebuild (an ODE solution, a regression, a table…); the same rule runs in the worker, so both sides key an answer alike
+  function solwEnvOf(exprs, mode, excl, allow) {
+    var rows = (S[mode].rows || []).filter(function (r) { return excl.indexOf(r) < 0; }), byN = {};
+    rows.forEach(function (r) { var nm = solwRowName(r); if (nm) byN[nm] = r; });
+    var scope = null, used = [], seen = {}, todo = [], bad = false;
+    var names = function (s, al) { try { math.parse(String(s)).traverse(function (n, p, par) {
+        var nm = n.type === "FunctionNode" && n.fn && n.fn.name ? n.fn.name : n.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === n) ? n.name : null;
+        if (!nm || al.indexOf(nm) >= 0 || /^(pi|e|i|E|PI|Infinity|NaN|true|false)$/.test(nm)) return;
+        if (byN[nm]) { if (!seen[nm]) { seen[nm] = 1; todo.push(byN[nm]); } return; }
+        if (n.type === "SymbolNode") { scope = scope || makeScope(mode); if (Object.prototype.hasOwnProperty.call(scope, nm) && typeof scope[nm] !== "function") bad = true; } }); }
+      catch (e) { bad = true; } };
+    exprs.forEach(function (s) { if (s != null) names(s, allow); });
+    while (todo.length && !bad) { var r = todo.shift(); if (!solwEnvRow(r)) { bad = true; break; } used.push(r);
+      var al = (r.def && r.def.params || []).concat(solwBound(r.s)); [r.s].concat(r.bank || []).forEach(function (s) { if (s) names(s, al); }); }
+    if (bad) return null;
+    return rows.filter(function (r) { return used.indexOf(r) >= 0; }).map(function (r) { return r.latex; });
   }
-  // the cached answer, or SOLW_PEND after queuing the job (the row is read again when it is answered)
-  function solwAsk(key, msg, row, mode) {
-    if (SOLW.cache.hasOwnProperty(key)) return SOLW.cache[key];
-    var lat0 = row.latex;
-    if (row._solwLat !== lat0) { row._solwLat = lat0; row._solwN = 0; } if (++row._solwN > 8) return { sync: true };   // a row that keeps asking new questions: answered here
-    // read again: the row itself, and any row showing "solving" (a shadow solver may have asked on a copy of the row)
-    (SOLW.wait[key] = SOLW.wait[key] || []).push(function () { var rs = (S[mode].rows || []).filter(function (r) { return (r === row && r.latex === lat0) || r._solwPend || r._solwPendX || /^Solving in the background/.test(r.odeText || ""); });
+  // the env sent with a job: every slider / function row the worker could need (most jobs need none of them)
+  function solwJobEnv(mode, targets) { return (S[mode].rows || []).filter(function (r) { return targets.indexOf(r) < 0 && solwRowName(r) && solwEnvRow(r); }).map(function (r) { return r.latex; }); }
+  // queue a parse of the target rows in the worker; SOLW_PEND, or "done"/"timeout"/"err" if that parse already ran
+  function solwAsk(targets, mode) {
+    var lat = targets.map(function (r) { return r.latex; }), env = solwJobEnv(mode, targets), jk = JSON.stringify([lat, env]);
+    if (SOLW.done[jk]) return SOLW.done[jk];
+    var row = targets[0];
+    if (row._solwLat !== jk) { row._solwLat = jk; row._solwN = 0; } if (++row._solwN > 12) return "err";   // a row that keeps asking: answered here
+    // read again: the rows themselves, and any row showing "solving"
+    (SOLW.wait[jk] = SOLW.wait[jk] || []).push(function () { var rs = (S[mode].rows || []).filter(function (r) { return (targets.indexOf(r) >= 0 && lat.indexOf(r.latex) >= 0) || r._solwPend || r._solwPendX || r._solwPendS ||
+        /^Solving in the background/.test(r.odeText || ""); });
       rs.forEach(function (r) { try { parseRow(r, mode); syncRowUI(r, mode); } catch (e) { } }); if (rs.length) markDirty(mode, false); });
-    if (!SOLW.inq[key] && !(SOLW.cur && SOLW.cur.key === key)) {
-      SOLW.q = SOLW.q.filter(function (j) { if (j.row === row) { delete SOLW.inq[j.key]; delete SOLW.wait[j.key]; return false; } return true; });   // the row's older queued question
-      SOLW.inq[key] = 1; SOLW.q.push({ key: key, msg: msg, row: row });
-      // the row's own question still running for over 3 s while it was edited: restarted (a new worker costs a reload)
-      if (SOLW.cur && SOLW.cur.row === row && SOLW.cur.key !== key && Date.now() - SOLW.cur.t0 > 3000) { var c = SOLW.cur; clearTimeout(c.t); try { SOLW.w.terminate(); } catch (e) { }
-        delete SOLW.wait[c.key]; delete SOLW.inq[c.key]; solwSpawn(); }
+    if (!SOLW.inq[jk] && !(SOLW.cur && SOLW.cur.jk === jk)) {
+      SOLW.q = SOLW.q.filter(function (j) { if (j.rows.some(function (r) { return targets.indexOf(r) >= 0; })) { delete SOLW.inq[j.jk]; delete SOLW.wait[j.jk]; return false; } return true; });   // the row's older queued question
+      SOLW.inq[jk] = 1; SOLW.q.push({ jk: jk, msg: { k: "row", lat: lat, env: env }, rows: targets });
+      // the row's own question still running for over 3 s while it was edited: restarted (a new worker loads in well under a second)
+      var c = SOLW.cur; if (c && c.jk !== jk && c.rows.some(function (r) { return targets.indexOf(r) >= 0; }) && Date.now() - c.t0 > 3000) { clearTimeout(c.t); try { SOLW.w.terminate(); } catch (e) { }
+        delete SOLW.wait[c.jk]; delete SOLW.inq[c.jk]; solwSpawn(); }
       solwPump();
     }
     return SOLW_PEND;
   }
-  function solwDE(row, mode, kind, args, expr, allow) {   // DE.first / DE.second through the worker when that is possible
-    if (solwOn() && solwPure(expr, allow, mode, row)) { var r = solwAsk(kind + "|" + JSON.stringify(args), { k: kind, a: args }, row, mode); if (r === SOLW_PEND || !(r && r.sync)) return r; }
-    var sc = makeScope(mode); return kind === "first" ? DE.first(args[0], args[1], args[2], args[3], sc) : DE.second(args[0], args[1], args[2], sc);
+  // one solver call: in the worker it is computed and recorded; on the page it is taken from the worker's record when there is one,
+  // SOLW_PEND while the worker works on it, else computed here. none = the answer when the worker ran out of time
+  function solwCall(kind, args, exprs, allow, row, mode, targets, compute, ser, de, none) {
+    var excl = targets || [row];
+    if (SOLW_REC) { var v = compute(); try { var e0 = solwEnvOf(exprs, "cart", excl, allow); if (e0) SOLW_REC[kind + "|" + JSON.stringify(args) + "|" + JSON.stringify(e0)] = ser(v); } catch (e) { } return v; }
+    if (mode !== "cart" || !solwOn()) return compute();
+    var env = solwEnvOf(exprs, mode, excl, allow); if (!env) return compute();
+    var key = kind + "|" + JSON.stringify(args) + "|" + JSON.stringify(env);
+    if (SOLW.cache.hasOwnProperty(key)) { var c = SOLW.cache[key]; return c && c.sync ? compute() : de(c); }
+    if (!targets && (S[mode].rows || []).indexOf(row) >= 0) targets = [row];
+    if (!targets) return compute();   // a copy made by another solver (steps, boundary values, …): answered now
+    var r = solwAsk(targets, mode);
+    return r === SOLW_PEND ? SOLW_PEND : r === "timeout" ? none : compute();
+  }
+  var solwJ = function (v) { return v == null ? null : JSON.parse(JSON.stringify(v)); }, solwId = function (v) { return v; };
+  function solwDE(row, mode, kind, args, expr, allow) {   // DE.first / DE.second
+    return solwCall(kind, args, [expr], allow, row, mode, null, function () { var sc = makeScope(mode);
+      return kind === "first" ? DE.first(args[0], args[1], args[2], args[3], sc) : DE.second(args[0], args[1], args[2], sc); }, solwJ, solwId, null);
+  }
+  function solwFall(row, mode, site, expr, allow, args, compute) {   // a slower fallback (integral form, branches): skipped when the worker found it fails
+    var r = solwCall("fall" + site, args, [expr], allow, row, mode, null, function () { return { hit: !!compute(), here: true }; }, function (v) { return { hit: !!(v && v.hit) }; }, solwId, { hit: false });
+    if (r === SOLW_PEND) return SOLW_PEND;
+    return r && r.hit ? (r.here ? true : compute()) : false;
   }
   function solwPendRow(row) { row.kind = "odeinfo"; row.odeOK = false; row.isOdeSolved = false; row.odeText = "Solving in the background\u2026 (the page stays usable; the answer appears here)"; return true; }
-  function solwExact(row, mode) {   // an integral row's exact form through the worker; true when handled here (answer applied, or pending)
-    if (row._ellSync || !/\bnint\(/.test(row.s || "") || !solwOn()) return false;
+  function solwExact(row, mode) {   // an integral row's exact form from the worker's parse of it; true when handled here (applied, or pending)
+    if (row._ellSync || !/\bnint\(/.test(row.s || "") || mode !== "cart" || !solwOn() || (S[mode].rows || []).indexOf(row) < 0) return false;
     var all = row.s + "|" + (row.bank || []).join("|"); if (/\bap\(/.test(all)) return false;
-    var bound = ["x"]; String(row.s).replace(/"([A-Za-z]\w*)"/g, function (m0, v) { bound.push(v); return m0; });
-    if (!solwPure(row.s, bound, mode, row) || (row.bank || []).some(function (b) { return !solwPure(b, bound, mode); })) return false;
-    var r = solwAsk("int|" + row.latex + "|" + row.s, { k: "int", latex: row.latex, s: row.s }, row, mode);
-    if (r === SOLW_PEND) { row._solwPendX = true; return true; } if (!r || r.sync) return false;
+    var env = solwEnvOf([row.s].concat(row.bank || []), mode, [row], ["x"].concat(solwBound(row.s))); if (!env) return false;
+    var key = "int|" + JSON.stringify([row.latex, row.s]) + "|" + JSON.stringify(env), r = SOLW.cache[key];
+    if (!SOLW.cache.hasOwnProperty(key)) { var a = solwAsk([row], mode); if (a === SOLW_PEND) { row._solwPendX = true; return true; } return a === "timeout"; }
     ["odeLatex", "odeNote", "odeText", "odeNumFallback", "_algNonElem", "_ellExact"].forEach(function (k) { if (r[k] != null) row[k] = r[k]; });
     if (r.exactAnti) { try { row.exactAnti = { ast: math.parse(r.exactAnti.src), v: r.exactAnti.v, base: r.exactAnti.base }; } catch (e) { } }
     return true;
@@ -32188,8 +32237,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       try { if (deNumLinN(row, mode, q, cN, scope)) return true; } catch (eNN) { }
     }
     if (sol && deApply(row, mode, q, sol, cN)) return true;
-    if (deIntForm(row, mode, q, cN, scope)) return true;
-    return deBranches(row, mode, q, cN, scope);
+    var fb = solwFall(row, mode, "B", q.E, [q.ind, "y", "yd1", "yd2", "yd3", "yd4", "yd5", "yd6"], [q.E, q.ind, cN], function () { return deIntForm(row, mode, q, cN, scope) || deBranches(row, mode, q, cN, scope); });
+    if (fb === SOLW_PEND) return solwPendRow(row);
+    return fb;
   }
   // ---- an equation where the highest derivative sits inside an operation ((y′)² = y, sin y′ = x, y′/y + y = x/y, …):
   // solve for it first (every branch), solve each branch, keep each solution only where it satisfies the original equation
@@ -38077,6 +38127,12 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     }
     return null;
   }
+  function solwSysEx(B, L, mode, g) {   // sysExact through the worker (its parse of the system's rows)
+    var Bs = Object.assign({}, B, { sliders: Array.from(B.sliders || []) }), al = [B.ind].concat(B.state.map(function (s0) { return s0.z; }));
+    var ex = [].concat(B.F || [], B.X0 || [], [].concat.apply([], L.A || []), L.f || []);
+    var r = solwCall("sysx", [Bs, L], ex, al, g.rows[0], mode, g.rows, function () { return sysExact(B, L, mode); }, solwJ, solwId, null);
+    return r;
+  }
   function sysSolve(g, mode) {
     var B = sysBuild(g, mode);
     if (B.err) return { err: B.err };
@@ -38086,7 +38142,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var L = null; try { L = B.volt ? null : sysLinear(B); } catch (eL) { L = null; }
     R.L = L;
     var ex = null;
-    if (L && L.constC) { try { ex = sysExact(B, L, mode); } catch (eX) { ex = null; } }
+    if (L && L.constC) { try { ex = solwSysEx(B, L, mode, g); } catch (eX) { ex = null; } }
+    if (ex === SOLW_PEND) { ex = null; R.pend = true; }
     if (B.multi) {
       var solvedC = null;
       if (ex && !ex.tmpL.length && ex.comps.every(function (c) { return c && c.raw; })) { try { solvedC = sysSolveConds(B, ex); } catch (eC) { solvedC = null; } }
@@ -38094,11 +38151,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (solvedC) {
         B.X0 = solvedC.X0; R.C = sysCompile(B);
         Object.keys(B.params).forEach(function (z) { if (B.params[z].init && B.general.indexOf(z) < 0) delete B.params[z]; });
-        try { ex = sysExact(B, L, mode); } catch (eX2) { ex = null; }
+        try { ex = solwSysEx(B, L, mode, g); } catch (eX2) { ex = null; } if (ex === SOLW_PEND) { ex = null; R.pend = true; }
         R.condWork = solvedC.work;
       } else { ex = null; R.shoot = true; Object.keys(B.params).forEach(function (z) { if (B.params[z].init) delete B.params[z]; }); B.general = []; }
     }
-    if (L && L.constC && B.state.length === 2 && L.f.every(function (f0) { return f0 === "0"; }) && (!ex || ex.tmpL.length) &&
+    if (!R.pend && L && L.constC && B.state.length === 2 && L.f.every(function (f0) { return f0 === "0"; }) && (!ex || ex.tmpL.length) &&
         L.A.some(function (rw) { return rw.some(function (q) { var v = NaN; try { v = math.evaluate(q); } catch (eV) { } return !(typeof v === "number" && isFinite(v)); }); })) {
       try { var e2 = sysExact2L(B, L); if (e2) { R.ex2 = e2; ex = null; } } catch (eE2) { }
     }
@@ -38146,6 +38203,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (ex.tmpL.length) notes.push("(no formula in the letters was found for one step, so the letters were given values there)");
       notes.push(R.ok ? "✓ checked: substituting back satisfies every equation and starting value" : "exact formulas from the characteristic polynomial (the check by substitution didn't confirm them — the graph is computed independently)");
       notes.push("linear with constant coefficients: characteristic polynomial and Cayley–Hamilton");
+    } else if (R.pend) {
+      notes.push("solving in the background\u2026 shown numerically (adaptive Runge\u2013Kutta) meanwhile; the exact formulas appear here");
     } else {
       notes.push(L && L.constC ? "no closed form found: solved numerically (adaptive Runge–Kutta)" : L ? "linear, with coefficients that depend on " + B.ind + ": solved numerically (adaptive Runge–Kutta)" : "nonlinear: solved numerically (adaptive Runge–Kutta, Dormand–Prince 5(4))");
     }
@@ -38154,15 +38213,24 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     R.namesTxt = namesTxt;
     return R;
   }
+  function solwEqNote(R, row, scope) {   // equilibria and cycles (can take a second): from the worker's parse of the system's rows
+    var md = S.cart.rows.indexOf(row) >= 0 ? "cart" : "threed", B = R.B, tg = (R._rows || [row]).filter(function (r) { return S[md].rows.indexOf(r) >= 0; });
+    if (!B || !tg.length) return sysEqNote(R, scope);
+    var Bs = Object.assign({}, B, { sliders: Array.from(B.sliders || []) }), al = [B.ind].concat(B.state.map(function (s0) { return s0.z; }));
+    var r = solwCall("eqn", [Bs, !!R.shoot, !!R.ex, R.lat || null, !!R.auto, !!R.phase], [].concat(B.F || [], B.X0 || []), al, row, md, tg, function () { return sysEqNote(R, scope); }, solwId, solwId, "");
+    if (r === SOLW_PEND) { R._eqPend = true; return ""; }
+    return r;
+  }
   function sysNote(R, row, scope) {
     var hasAux = R.B && R.B.deps.some(function (d) { return d.aux; }), eqn = "";
-    if (!hasAux && !(R.B && R.B.volt)) { try { eqn = sysEqNote(R, scope); } catch (e) { eqn = ""; } }   // equilibria of the enlarged system mean little for an integral equation
+    if (!hasAux && !(R.B && R.B.volt)) { try { eqn = solwEqNote(R, row, scope); } catch (e) { eqn = ""; } }   // equilibria of the enlarged system mean little for an integral equation
     R._eqNote = eqn;
     var vis = R.B ? R.B.deps.filter(function (d) { return !d.aux; }) : [];
     var view = R.phase && row.style && row.style.sysView === "t" ? "each unknown drawn against $" + R.B.ind + "$" : (vis.length === 1 && !R.phase ? "$" + texPlain(vis[0].lat) + "$ drawn against $" + R.B.ind + "$" : R.view);
     return R.baseNote + (eqn ? " · " + eqn : "") + " · " + view;
   }
   function sysApply(g, R, mode, cur) {
+    try { R._rows = g.rows; } catch (eR0) { }
     var lead = g.rows[0], key = g.key;
     g.rows.forEach(function (r, ix) {
       if (r !== cur) {
@@ -38216,7 +38284,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (!g) { if (oldKey) { row._sysKey = null; row._sys = null; sysRefreshSoon(mode); } return p && mode === "cart" ? sysSingle(row, mode, p) : false; }
     var ck = g.key + "#" + Array.from(sliderNames(mode, null)).sort().join(",");
     var R = SYS.cache[ck];
-    if (!R) { try { R = sysSolve(g, mode); } catch (eS) { R = { err: "Couldn't solve this system: " + ((eS && eS.message) || eS) }; } SYS.cache[ck] = R; var ks = Object.keys(SYS.cache); if (ks.length > 40) delete SYS.cache[ks[0]]; }
+    if (!R) { try { R = sysSolve(g, mode); } catch (eS) { R = { err: "Couldn't solve this system: " + ((eS && eS.message) || eS) }; } if (!R.pend) SYS.cache[ck] = R; var ks = Object.keys(SYS.cache); if (ks.length > 40) delete SYS.cache[ks[0]]; }
+    g.rows.forEach(function (r) { r._solwPendS = !!R.pend; });
     sysApply(g, R, mode, row);
     if (mode === "threed") sys3Curve(g, R, mode);
     if (oldKey && oldKey !== g.key) sysRefreshSoon(mode);
@@ -43868,7 +43937,14 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   // exactly: −sin x/cos x → −tan x, −1/(x²(1 + 1/x²)) → −1/(x² + 1), sin²x/(1 − cos x) → 1 + cos x.
   // The form is found by least squares over a list of usual pieces (at most two terms, small rational coefficients),
   // then checked against the answer's own formula at 40 points, and kept only if its LaTeX is shorter.
+  // the tidier form of a row's answer, taken from the worker's parse when it made the same answer (it can take a few hundred ms)
   function niceAnswer(row, mode) {
+    if (mode !== "cart" || !row.odeLatex || row.err) return niceAnswer0(row, mode);
+    var r = solwCall("nice", [row.latex, row.odeLatex, row.odeNote || null], [row.s || "0"].concat(row.bank || []), ["x", "y"].concat(solwBound(row.s)), row, mode, null,
+      function () { niceAnswer0(row, mode); return { l: row.odeLatex, n: row.odeNote || null }; }, solwJ, solwId, null);
+    if (r && r !== SOLW_PEND) { row.odeLatex = r.l; row.odeNote = r.n; }
+  }
+  function niceAnswer0(row, mode) {
     // ∇f drawn as a field: its formula as well, (∂f/∂x, ∂f/∂y)
     if (mode === "cart" && !row.err && row.kind === "plot" && row.sub === "field" && !row.odeLatex) {
       var mN = /^\s*\\nabla\s*\\left\(([\s\S]*)\\right\)\s*$/.exec(row.latex || "") || /^\s*\\nabla\s*([\s\S]+)$/.exec(row.latex || "");
