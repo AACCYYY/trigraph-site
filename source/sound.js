@@ -68,7 +68,8 @@ AGENTVOICE.forEach(([f,n],i)=>RECIPES['agent'+i]=s=>babble(f,n,s*5+i));
 const PEAK={belt:.26,scan:.26,ding:.42,purr:.3,plane:.4,pick:.3,turn:.28,no:.42,meow:.4,mrrp:.35,zip:.5,zipq:.5,foam:.4,brush:.3,squirt:.4};
 const render=(n,seed=1)=>level(RECIPES[n](seed*11),PEAK[n]||(n.startsWith('agent')?.4:.62));
 const VOICE={tees:'soft',jeans:'soft',jacket:'soft',sun:'tooth'};
-const voiceOf=id=>id.startsWith('sock')?'soft':VOICE[id]||id;
+for(const[k,v]of Object.entries({globe:'pickles mirror frame helmet cubes',shoes:'boots mboots rocks rock coal',umbrella:'broom wand flag candle whisk saw thermos pan keys fork',laptop:'robot fan jet laser headset',shampoo:'oil sauce juice coffee pops ball',pouch:'hanky carton fakeid cards plane',book:'manual half1 half2 borek crayons cheese dino garlic plant carrots fish tophat pcap'}))for(const i of v.split(' '))VOICE[i]=k;
+const voiceOf=id=>VOICE[id]||(RECIPES[id]?id:ITEMS[id]?.soft?'soft':'book');
 
 /* Hold music. Eight bars in F, plucked strings, and one more instrument every rule or two. */
 const SONG={ // chord tones (guitar), bass root + fifth, and the tune in eighth notes (0 = rest)

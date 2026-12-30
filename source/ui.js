@@ -3,11 +3,24 @@ const $=s=>document.querySelector(s),KEY='onebag.v1',calm=matchMedia('(prefers-r
 const wait=ms=>new Promise(r=>setTimeout(r,calm?Math.min(ms,60):ms));
 const stage=$('#stage'),bagEl=$('#bag'),bedEl=$('#bed'),meEl=$('#me'),layer=$('#layer'),ghost=$('#ghost'),plate=$('#plate');
 let S,lang='en',mute=0,U=50,geo={},busy=false,drag=null,past=[],els={},focusRule=0,hintFor=null,catNo=0,msgT,shown=[],tick=Date.now();
-const t=()=>TEXT[lang],nameOf=id=>t().names[id.startsWith('sock')?'sock':id];
+const t=()=>TEXT[lang],nameOf=id=>t().names[ITEMS[id].opt?id.slice(0,-1):id],more=()=>t().more,tale=()=>TALES[lang][TRIP.who||S.trip],art=id=>ART[id]??=draw(PLANS[id],ALL.indexOf(id)+1);
+let BOOK={saves:{},done:{},day:{}}; // half-packed bags, stars, and the daily streak
 const copy=o=>JSON.parse(JSON.stringify(o));
-const fresh=()=>({level:1,cat:null,at:arrive({},1),fails:0,hints:0,ms:0,end:0,order:IDS.filter(i=>ITEMS[i].from===1)});
+const pickTrip=(k,n)=>useTrip(k==='daily'?makeDaily(n):Object.assign(TRIPS[k],{key:k}));
+const fresh=(k=S?.trip||'you',n=today())=>{pickTrip(k,n);const l=TRIP.daily?LAST:1;return{trip:k,n:TRIP.daily,level:l,cat:TRIP.cat||null,at:arrive({},1),fails:0,hints:0,ms:0,end:0,order:IDS.filter(i=>ITEMS[i].from===1)}};
+const today=()=>{const d=new Date();return Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,11,29))/864e5)};
+/* What the rule cards, agents and passengers say, whoever is flying. */
+function says(i){
+  if(TRIP.daily){const[k,a,b]=TRIP.rules[i-1],one=x=>nameOf([x].flat()[0]),D=more().D,q=k==='all'?D.all():k==='edge'?D.edge(one(a),b):k==='near'||k==='apart'?D[k](one(a),one(b)):k==='block'?D.block(one(b)):D[k](one(a));return{h:q[0],p:q[1],pen:'',fail:q[2]}}
+  if(S.trip==='you'){const R=t().rules[i],A=t().agents[i]||[];return{h:R[0],p:R[1],pen:R[2],fail:t().fail[i],line:A[1],reply:A[2]}}
+  const R=tale().rules[i-1];return{h:R[0],p:R[1],pen:R[2],fail:R[3]||t().fail[1],line:R[4],reply:R[5]}}
+const agentOf=l=>S.trip==='you'?l:(l-2+Object.keys(TRIPS).indexOf(S.trip)*4)%9+2; // who is on shift
+const ruleAt=k=>{for(let i=Math.min(S.level,LAST)-1;i>=0;i--)if(TRIP.rules[i][0]===k)return i+1;return 0};
+const span=()=>{const[a,b]=TRIP.day;return LAST>1?Math.round(a+(b-a)*(S.level-1)/(LAST-1)):a};
+const allDone=()=>Object.keys(TRIPS).filter(k=>k!=='pilot'&&!BOOK.done[k]).length;
 function arrive(at,l){for(const id of IDS)if(ITEMS[id].from===l)at[id]={w:'bed',rot:0};return at}
-function valid(s){return s&&s.level>=1&&s.level<=LAST&&s.at&&IDS.every(i=>(ITEMS[i].from<=s.level)===!!s.at[i])&&(s.level<7||s.cat)&&Array.isArray(s.order)}
+function valid(s){if(!s||!s.at||!Array.isArray(s.order))return false;s.trip??='you';if(s.trip==='daily'?s.n!==today():!TRIPS[s.trip])return false;pickTrip(s.trip,s.n);const b=TRIP.rules.findIndex(R=>R[0]==='block')+1;
+  return s.level>=1&&s.level<=LAST&&Object.keys(s.at).every(i=>IDS.includes(i))&&IDS.every(i=>(ITEMS[i].from<=s.level)===!!s.at[i])&&(!b||s.level<b||!!s.cat)}
 
 /* ---------- sound: see JAZZ ---------- */
 const P=(n,o)=>JAZZ.play(n,o),sfx={pick:()=>P('pick'),drop:id=>P(voiceOf(id)),turn:()=>P('turn'),bed:()=>P('bed'),no:()=>P('no'),zip:snag=>P(snag?'zip':'zipq',{rate:1}),shut:()=>P('shut'),stamp:()=>P('stamp'),
@@ -21,7 +34,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)JAZZ.stop()
 function make(id){
   const h=ITEMS[id].shape.length,w=ITEMS[id].shape[0].length,e=document.createElement('button');
   e.className='piece '+id;e.type='button';e.dataset.id=id;
-  e.innerHTML=`<svg viewBox="0 0 ${w*100} ${h*100}" aria-hidden="true">${ART[id]}<g class="hit">${TURNS[id][0].cells.map(([r,c])=>`<rect x="${c*100}" y="${r*100}" width="100" height="100"/>`).join('')}</g></svg>`;
+  e.innerHTML=`<svg viewBox="0 0 ${w*100} ${h*100}" aria-hidden="true">${art(id)}<g class="hit">${TURNS[id][0].cells.map(([r,c])=>`<rect x="${c*100}" y="${r*100}" width="100" height="100"/>`).join('')}</g></svg>`;
   layer.append(e);return els[id]=e;
 }
 function put(id,x,y,rot,s=1,z){ // x,y: top left of the turned box, in stage px
@@ -39,16 +52,16 @@ function measure(){
   const bar=$('#bar'),by=lid+ch+.36*U;Object.assign(bar.style,wide?{left:x0+'px',width:cw+'px',top:by+'px'}:{left:0,width:W+'px',top:by+'px'});
   const bh=bar.offsetHeight,sy=by+bh+(wide?.35*U:14);
   let mw,mx,my,bx,bw,bedH;
-  if(wide){mw=3.3*U;mx=x0+cw+.35*U;my=lid-.75*U;bx=x0+.2*U;bw=(Object.values(S.at).filter(p=>p.w==='me').length>3?8.6:12.2)*U;bedH=Math.max(3.9*U,vh-sy)}
-  else{mw=W*.25;mx=W-mw;my=sy+6;bx=4;bw=W-mw-14;bedH=Math.max(5.2*U,mw*2.27+16)+(S.level>=5?56:0)}
+  if(wide){mw=3.3*U;mx=x0+cw+.35*U;my=lid-.75*U;bx=x0+.2*U;bw=(Object.values(S.at).filter(p=>p.w==='me').length>(rows<5?0:3)?8.6:12.2)*U;bedH=Math.max(3.9*U,vh-sy)}
+  else{mw=W*.25;mx=W-mw;my=sy+6;bx=4;bw=W-mw-14;bedH=Math.max(5.2*U,mw*2.27+16)+(S.level>=TRIP.wear?56:0)}
   Object.assign(meEl.style,{left:mx+'px',top:my+'px',width:mw+'px'});
   Object.assign(bedEl.style,{top:sy-(wide?0:4)+'px',height:bedH+30+'px'});
   stage.style.height=sy+bedH+'px';
-  if(bagEl._r!==rows){bagEl._r=rows;const k=$('#case');k.setAttribute('viewBox',`0 0 868 ${rows*100+68}`);k.innerHTML=still(draw(casePlan(rows),63))}
+  if(bagEl._r!==rows+S.trip+TRIP.bag){bagEl._r=rows+S.trip+TRIP.bag;const k=$('#case');k.setAttribute('viewBox',`0 0 868 ${rows*100+68}`);k.innerHTML=dye(still(draw(casePlan(rows),63)))}
   Object.assign($('#win').style,{left:x0+cw+.05*U+'px',top:.1*U+'px',width:4.1*U+'px'});
   Object.assign($('#kg').style,{left:x0+cw/2+'px',top:lid-(wide?.62:.5)*U+'px'});
   Object.assign($('#worn').style,wide?{left:mx-.2*U+'px',width:mw+.4*U+'px',top:my+mw*2.27+8+'px'}:{left:0,width:W+'px',top:sy+bedH-50+'px'});
-  geo={wide,bag:{x:x0+pad,y:lid+pad},me:{x:mx,y:my,w:mw,h:mw*2.27},bed:{x:bx,y:sy+(wide?18:12),w:bw,h:bedH-(wide?30:22)-(!wide&&S.level>=5?56:0)},rows};
+  geo={wide,bag:{x:x0+pad,y:lid+pad},me:{x:mx,y:my,w:mw,h:mw*2.27},bed:{x:bx,y:sy+(wide?18:12),w:bw,h:bedH-(wide?30:22)-(!wide&&S.level>=TRIP.wear?56:0)},rows};
 }
 function layBed(){
   const ids=S.order.filter(id=>S.at[id]?.w==='bed'&&id!==drag?.id),{x,y,w,h}=geo.bed;let best;
@@ -72,11 +85,11 @@ function render(){
   for(const id in els)if(!S.at[id]){els[id].remove();delete els[id]}
   $('#meSvg').setAttribute('class',Object.keys(S.at).filter(i=>S.at[i].w==='me').join(' ')+(j.every(x=>!x||!x.length)?' happy':'')+(dozing?' doze':''));
   const w=Object.keys(S.at).filter(i=>S.at[i].w==='me');
-  $('#worn').innerHTML=w.map(i=>{const b=TURNS[i][0];return`<button type="button" data-fr="dot" data-off="${i}" title="${nameOf(i)}" aria-label="${t().out(nameOf(i))}"><svg viewBox="0 0 ${b.w*100} ${b.h*100}" aria-hidden="true">${still(ART[i])}</svg><b aria-hidden="true">×</b></button>`}).join('');
+  $('#worn').innerHTML=w.map(i=>{const b=TURNS[i][0];return`<button type="button" data-fr="dot" data-off="${i}" title="${nameOf(i)}" aria-label="${t().out(nameOf(i))}"><svg viewBox="0 0 ${b.w*100} ${b.h*100}" aria-hidden="true">${still(art(i))}</svg><b aria-hidden="true">×</b></button>`}).join('');
   $('#cells').style.setProperty('--rows',geo.rows);
-  $('#cells').innerHTML=S.level>=10?j[10].map(k=>{const[r,c]=k.split(',');return`<i style="left:${c*U}px;top:${r*U}px"><svg viewBox="0 0 100 100">${AIR[(r*3+c)%4]}</svg></i>`}).join(''):'';
-  const kg=weigh(S);$('#kg').hidden=S.level<5;$('#kg').classList.toggle('over',kg>LIMIT);
-  $('#kg>span').innerHTML=`<span>${t().weight}</span> <b>${kg.toLocaleString(lang,{minimumFractionDigits:1})}</b> / ${LIMIT} kg`;
+  $('#cells').innerHTML=ruleAt('full')?j[ruleAt('full')].map(k=>{const[r,c]=k.split(',');return`<i style="left:${c*U}px;top:${r*U}px"><svg viewBox="0 0 100 100">${AIR[(r*3+c)%4]}</svg></i>`}).join(''):'';
+  const kg=weigh(S),lim=rule('kg',S.level),bal=rule('bal',S.level),k1=x=>x.toLocaleString(lang,{minimumFractionDigits:1}),two=bal&&sides(S);$('#kg').hidden=!lim&&!bal;$('#kg').classList.toggle('over',!!(lim&&kg>lim[1])||!!(bal&&Math.abs(kgOf(two[0]-two[1]))>bal[1]));
+  $('#kg>span').innerHTML=lim?`<span>${t().weight}</span> <b>${k1(kg)}</b> / ${k1(lim[1]).replace(/[.,]0$/,'')} kg${bal?` (${k1(two[0])} + ${k1(two[1])})`:''}`:bal?`<span>${more().sides}</span> <b>${k1(two[0])}</b> / <b>${k1(two[1])}</b> kg`:'';
   askMe(j);drawRules(j);frames();mood();const done=j.every(x=>!x||!x.length);$('#zip').classList.toggle('ready',done);
   if(done&&!shown.done){say(t().all,1)}shown.done=done;
   $('#undo').disabled=!past.length;
@@ -84,6 +97,7 @@ function render(){
 function askMe(j){ // the passenger offers the way out, because "everything" and "7 kg" sound impossible together
   const T=t().ask,e=$('#ask'),d=drag?.live?drag.id:null;let m='';
   if(d){if(usable(d,S.level))m=T[ITEMS[d].wear?2:3]}
+  else if(S.trip!=='you'){j=j||judge(S);const kgR=ruleAt('kg'),onR=ruleAt('on'),worn=Object.keys(S.at).filter(i=>S.at[i].w==='me').length,mx=rule('max',S.level)?.[1]??9;if(S.level>=TRIP.wear&&!busy&&((kgR&&j[kgR].length)||(onR&&j[onR].length)||(!worn&&worn<mx&&Object.keys(S.at).some(i=>ITEMS[i].wear&&S.at[i].w==='bed'))))m=tale().ask}
   else if(S.level>=5&&!busy){j=j||judge(S);const wet=S.level>=9&&(j[9].length||Object.keys(S.at).some(i=>ITEMS[i].liquid&&S.at[i].w==='bed'));const worn=Object.keys(S.at).some(i=>ITEMS[i].wear&&S.at[i].w==='me'),spare=Object.keys(S.at).some(i=>ITEMS[i].wear&&S.at[i].w==='bed'&&!(i==='shoes'&&S.level>=6));if(j[5].length||(spare&&!worn))m=T[0];else if(wet&&S.at.shampoo.w!=='me')m=T[1]}
   e.hidden=!m;if(m){$('#ask span').textContent=m;const W=stage.clientWidth,mid=geo.me.x+geo.me.w/2;e.style.top=geo.me.y+geo.me.h*.6+'px';const w=e.offsetWidth;e.style.left=Math.max(0,Math.min(W-w,mid-w/2))+'px';frame(e,3)}
   meEl.classList.toggle('offer',!!m);
@@ -92,27 +106,27 @@ function riders(o,p){for(const id in S.at){const q=S.at[id];if(q.w!=='pouch'||id
 function drawRules(j){
   const L=S.level,bad=[];for(let i=L;i>=1;i--)if(j[i]?.length)bad.push(i);
   const cur=focusRule&&focusRule<=L?focusRule:L;
-  const chips=$('#chips');if(!chips.children.length)chips.innerHTML=Array.from({length:LAST},(_,i)=>`<button type="button" data-fr="dot" data-rule="${i+1}">${i+1}</button>`).join('');
+  const chips=$('#chips');if(chips.children.length!==LAST)chips.innerHTML=Array.from({length:LAST},(_,i)=>`<button type="button" data-fr="dot" data-rule="${i+1}">${i+1}</button>`).join('');
   [...chips.children].forEach((b,k)=>{const i=k+1;b.className=(i>L?'later':j[i]?.length?'bad':'good')+(i===cur?' cur':'');b.disabled=i>L;b.setAttribute('aria-label',t().rule+' '+i)});
   const box=$('#cards'),order=[];for(let i=L;i>=1;i--)order.push(i);
-  if(+box.dataset.l!==L||box.dataset.g!==lang){box.dataset.l=L;box.dataset.g=lang;
-    box.innerHTML=order.map(i=>{const R=i===1&&L>=5?t().rule1b:t().rules[i],old=i<=2&&L>i,p=R[1].replace(/~(.+?)~/,old?`<s>$1</s>`:'$1');
-      return`<article data-fr="paper" data-rule="${i}"><i class="tape"></i><div class="no"><svg viewBox="0 0 42 42">${RING[i%3]}</svg>${i}</div><div><h2>${R[0]}</h2><p><span>${p} </span>${i>2||old?`<em class="pen">${R[2]}</em>`:''}</p></div><svg class="mk" viewBox="0 0 30 30" aria-hidden="true"><g class="my">${MARK.ok}</g><g class="mn">${MARK.no}</g></svg></article>`}).join('')}
-  for(const a of box.children){const i=+a.dataset.rule;a.className=(j[i]?.length?'bad':'good')+(i===cur?' cur':'')+(i===L?' new':'')}
+  const tag=lang+S.trip+(S.n||'');if(+box.dataset.l!==L||box.dataset.g!==tag){box.dataset.l=L;box.dataset.g=tag;
+    box.innerHTML=order.map(i=>{const W=says(i),R=i===1&&L>=TRIP.wear?t().rule1b:[W.h,W.p,W.pen],old=S.trip==='you'&&i<=2&&L>i,p=R[1].replace(/~(.+?)~/,old?`<s>$1</s>`:'$1');
+      return`<article data-fr="paper" data-rule="${i}"><i class="tape"></i><div class="no"><svg viewBox="0 0 42 42">${RING[i%3]}</svg>${i}</div><div><h2>${R[0]}</h2><p><span>${p} </span>${R[2]&&(S.trip!=='you'||i>2||old)?`<em class="pen">${R[2]}</em>`:''}</p></div><svg class="mk" viewBox="0 0 30 30" aria-hidden="true"><g class="my">${MARK.ok}</g><g class="mn">${MARK.no}</g></svg></article>`}).join('')}
+  for(const a of box.children){const i=+a.dataset.rule;a.className=(j[i]?.length?'bad':'good')+(i===cur?' cur':'')+(i===L||TRIP.daily?' new':'')}
   post();if(S.level>=2)$('#guard').style.top=guardTop()-$('#app').getBoundingClientRect().top-scrollY+'px';
   // Too many notices for this window? Put the settled ones away behind their numbers.
-  const R=$('#rules');R.className='';if(innerWidth>=960){const room=()=>innerHeight-box.getBoundingClientRect().top-10-(S.level>=2?Math.max(0,innerHeight-(guardTop()-scrollY))-65:0),over=()=>{box.style.maxHeight=room()+'px';return box.scrollHeight>box.clientHeight+1};
-    if(over()){R.className='dense';if(over())R.className='dense solo';over()}}else box.style.maxHeight='';
+  const R=$('#rules'),day=TRIP.daily?'today ':'';R.className=day;if(innerWidth>=960){const room=()=>innerHeight-box.getBoundingClientRect().top-10-($("#guard").hidden?0:Math.max(0,innerHeight-(guardTop()-scrollY))-65),over=()=>{box.style.maxHeight=room()+'px';return box.scrollHeight>box.clientHeight+1};
+    if(over()&&!day){R.className='dense';if(over())R.className='dense solo';over()}}else box.style.maxHeight='';
   frames();
 }
 function frames(){document.querySelectorAll('[data-fr]').forEach(frame)}
 /* the day goes by while you pack */
 const DAY=[,['#f8c74f','#9fd6e2'],['#f8c74f','#a6d9e0'],['#f9c556','#b5dcd8'],['#f8bf5a','#d3dcc0'],['#f6b661','#f3d59a'],['#f3aa6b','#f6b782'],['#eda27c','#e8928a'],['#e3a08f','#a77fa6'],['#d6a0a2','#5f5a93'],['#c9a3b3','#2f3566']];
-function mood(){const r=document.documentElement,[w,k]=DAY[S.level];r.style.setProperty('--wall',w);r.style.setProperty('--sky',k);r.style.setProperty('--d',S.level);r.classList.toggle('night',S.level>=8);r.classList.toggle('wilt',S.level>=5);JAZZ.level=S.level}
+function mood(){const r=document.documentElement,L=span(),[w,k]=DAY[L];r.style.setProperty('--wall',w);r.style.setProperty('--sky',k);r.style.setProperty('--d',L);r.classList.toggle('night',L>=8);r.classList.toggle('wilt',L>=5);JAZZ.level=S.trip==='you'?S.level:TRIP.daily?1+TRIP.daily%9:Math.min(10,2+Math.round(S.level*1.3))}
 const tagsOf=id=>{const i=ITEMS[id],g=t().tags;return[i.liquid&&g.liquid,i.elec&&g.elec,i.soft?g.soft:g.hard,i.kg.toLocaleString(lang)+' kg',i.opt&&g.opt].filter(Boolean).join(', ')};
 function say(m,ok){clearTimeout(msgT);plate.textContent=m;plate.className=ok?'ok':'loud';msgT=setTimeout(()=>{plate.className='';plate.textContent=t().how},4200)}
 function describe(id){clearTimeout(msgT);plate.className='';plate.textContent=nameOf(id)+' · '+tagsOf(id)}
-function save(){try{localStorage[KEY]=JSON.stringify({S,lang,mute})}catch{}}
+function save(){try{localStorage[KEY]=JSON.stringify({S,lang,mute,BOOK})}catch{}}
 function remember(){past.push(copy(S.at));if(past.length>60)past.shift()}
 function commit(){clearHint();save();render()}
 function toBed(id){S.at[id]={w:'bed',rot:S.at[id]?.rot||0};S.order=S.order.filter(x=>x!==id).concat(id)}
@@ -157,8 +171,8 @@ function showGhost(g){
 }
 function drop(id,g,rot){
   if(g.w==='none'){sfx.no();return false}
-  if(g.w==='me'&&!usable(id,S.level)){say(id==='globe'?t().noglobe:S.level<5&&(ITEMS[id].wear||ITEMS[id].liquid)?t().early:t().nowear(nameOf(id)));sfx.no();return false}
-  tally('rule',1);remember();(g.out||[]).forEach(toBed);
+  if(g.w==='me'&&!usable(id,S.level)){say(TRIP.daily?more().nowear:id===TRIP.nouse?t().noglobe:S.level<TRIP.wear&&(ITEMS[id].wear||(TRIP.use&&ITEMS[id].liquid))?t().early:t().nowear(nameOf(id)));sfx.no();return false}
+  began();remember();(g.out||[]).forEach(toBed);
   if(g.w==='bed'){S.at[id]={w:'bed',rot};S.order.includes(id)||S.order.push(id);sfx.bed()}
   else if(g.w==='me'){S.at[id]={w:'me',rot:0};sfx.wear(id);meEl.classList.remove('hop');void meEl.offsetWidth;meEl.classList.add('hop')}
   else{S.at[id]={w:g.w,r:g.r,c:g.c,rot:g.rot};sfx.drop(id);const e=els[id],c=ITEMS[id].soft?'plop':'clunk';e.classList.remove('plop','clunk');void e.offsetWidth;e.classList.add(c)}
@@ -190,7 +204,7 @@ function move(){ // place the held piece under the pointer
 }
 addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.pid)return;[drag.px,drag.py]=at(e);drag.e={clientX:e.clientX,clientY:e.clientY};
-  if(!drag.live){if(Math.hypot(drag.px-drag.sx,drag.py-drag.sy)<6)return;drag.live=true;els[drag.id].classList.add('held');stage.classList.add('dragging');clearHint(1);sfx.pick();askMe()}
+  if(!drag.live){if(Math.hypot(drag.px-drag.sx,drag.py-drag.sy)<6)return;drag.live=true;els[drag.id].classList.remove('arrive');els[drag.id].classList.add('held');stage.classList.add('dragging');clearHint(1);sfx.pick();askMe()}
   move();
 });
 setInterval(()=>{ // carry the page along when a piece is held near the screen edge
@@ -211,8 +225,8 @@ addEventListener('pointerdown',e=>{if(drag?.live&&e.pointerId!==drag.pid)heldTur
 addEventListener('contextmenu',e=>{if(drag||e.target.closest('#layer')){e.preventDefault();heldTurn()}});
 addEventListener('wheel',e=>{if(drag?.live){e.preventDefault();if(Date.now()-(drag.w||0)>160){drag.w=Date.now();heldTurn()}}},{passive:false});
 layer.addEventListener('pointerover',e=>{const p=e.target.closest('.piece');if(p&&!drag&&e.pointerType==='mouse'&&!plate.className)describe(p.dataset.id)});
-$('#cat').addEventListener('click',()=>{const c=$('#cat');c.classList.add('peek');setTimeout(()=>c.classList.remove('peek'),1300);say(t().cat[catNo%4]);catNo++%4===2?sfx.meow():sfx.mrrp()});
-let purrAt=0;$('#cat').addEventListener('pointerenter',()=>{if(Date.now()-purrAt>3200&&JAZZ.ac&&!drag){purrAt=Date.now();P('purr',{g:1.2})}});
+$('#cat').addEventListener('click',()=>{const c=$('#cat');c.classList.add('peek');setTimeout(()=>c.classList.remove('peek'),1300);const G=guest();say((G==='cat'?t().cat:more()[G])[catNo%4]);const n=catNo++%4;G==='cat'?n===2?sfx.meow():sfx.mrrp():P(G==='lobster'?'umbrella':'turn')});
+let purrAt=0;$('#cat').addEventListener('pointerenter',()=>{if(Date.now()-purrAt>3200&&JAZZ.ac&&!drag&&guest()==='cat'){purrAt=Date.now();P('purr',{g:1.2})}});
 /* ---------- the passenger watches what you're doing, or nods off ---------- */
 let dozing=false,idle=Date.now(),lookT=0;
 addEventListener('pointermove',e=>{idle=Date.now();if(dozing){dozing=false;$('#meSvg').classList.remove('doze')}if(lookT||calm)return;lookT=requestAnimationFrame(()=>{lookT=0;for(const l of document.querySelectorAll('#guard .look,#agent .look')){const q=l.ownerSVGElement.getBoundingClientRect(),X=e.clientX-q.left-q.width/2,Y=e.clientY-q.top-q.height*.5,D=Math.hypot(X,Y)||1,K=Math.min(1,D/160);l.style.transform=`translate(${X/D*5*K}px,${Y/D*5*K}px)`}const l=$('#meSvg .look');if(!l)return;const b=meEl.getBoundingClientRect(),dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height*.2,h=Math.hypot(dx,dy)||1,k=Math.min(1,h/160);l.style.transform=`translate(${dx/h*6*k}px,${dy/h*6*k}px)`})});
@@ -244,11 +258,15 @@ addEventListener('keydown',e=>{
 /* ---------- hints: a real solver, keeping as much of your packing as it can ---------- */
 function clearHint(soft){if(!hintFor)return;hintFor=null;$('#tip').toggleAttribute('hidden',true);meEl.classList.remove('want');for(const i in els)els[i].classList.remove('hinted');if(!soft)shown.done=false}
 function fallback(){ // checked in advance for every spot the cat can choose
-  if(!S.cat)return null;const o={};IDS.filter(i=>!ITEMS[i].opt).forEach((id,i)=>{const v=SOLVED[S.cat.r+','+S.cat.c].split(' ')[i];o[id]=v==='me'?{w:'me',rot:0}:{w:v[0]==='p'?'pouch':'bag',r:+v[1],c:+v[2],rot:+v[3]}});
-  for(const id in o)if(!S.at[id])delete o[id];return o}
+  if(TRIP.daily)return copy(TRIP.sol);
+  if(S.trip!=='you'){const x=SOLS[S.trip],v=(x[S.cat?S.cat.r+','+S.cat.c:'-']||{})[S.level];return v?socks(decode(IDS.filter(i=>ITEMS[i].from<=S.level&&!ITEMS[i].opt),v)):null}
+  if(!S.cat)return null;const o=decode(IDS.filter(i=>!ITEMS[i].opt),SOLVED[S.cat.r+','+S.cat.c]);
+  for(const id in o)if(!S.at[id])delete o[id];return socks(o)}
+function socks(o){ // fill what's left with the loose bits, if this rule wants no gaps
+  if(!ruleAt('full'))return o;const s={level:S.level,cat:S.cat,at:o},m=topMap(s),k=IDS.filter(i=>ITEMS[i].opt);let n=0;for(let r=0;r<rowsAt(S.level);r++)for(let c=0;c<COLS;c++)if(!m[r+','+c]&&k[n])o[k[n++]]={w:'bag',r,c,rot:0};return o}
 function plan(){
   const mine={};for(const id in S.at)if(S.at[id].w!=='bed'&&!ITEMS[id].opt)mine[id]=S.at[id];
-  const j=judge(S),bad=new Set(j.flatMap((x,i)=>x&&i!==10?x:[])),keys=Object.keys(mine),tries=[keys.filter(k=>!bad.has(k)&&!(k==='globe'&&bad.size))];
+  const j=judge(S),bad=new Set(j.flatMap((x,i)=>x&&i!==ruleAt('full')?x:[])),keys=Object.keys(mine),tries=[keys.filter(k=>!bad.has(k)&&!((k==='globe'||k==='ball')&&bad.size))];
   const end=Date.now()+900,base=tries[0];
   for(const k of base)tries.push(base.filter(x=>x!==k));
   for(let i=0;i<base.length;i++)for(let q=i+1;q<base.length;q++)tries.push(base.filter((_,n)=>n!==i&&n!==q));
@@ -260,12 +278,12 @@ function hint(){
   if(busy||S.end)return;clearHint();if(passes(S)){say(t().good,1);return}
   const sol=plan();if(!sol){say(t().noidea);return}
   // Socks: any will do, so match the squares that need one.
-  if(S.level>=10){const want=Object.keys(sol).filter(i=>ITEMS[i].opt).map(i=>sol[i]),socks=IDS.filter(i=>ITEMS[i].opt),free=new Set(socks);socks.forEach(i=>delete sol[i]);
+  if(ruleAt('full')){const want=Object.keys(sol).filter(i=>ITEMS[i].opt).map(i=>sol[i]),socks=IDS.filter(i=>ITEMS[i].opt),free=new Set(socks);socks.forEach(i=>delete sol[i]);
     const rest=want.filter(w=>{const m=[...free].find(i=>S.at[i].w==='bag'&&S.at[i].r===w.r&&S.at[i].c===w.c);if(m){sol[m]=S.at[m];free.delete(m)}return!m});
     for(const w of rest){const m=[...free][0];sol[m]=w;free.delete(m)}for(const i of free)sol[i]={w:'bed',rot:0}}
   const diff=Object.keys(S.at).filter(id=>sol[id]&&!same(id,S.at[id],sol[id])),rank=id=>sol[id].w==='me'?0:id==='pouch'?1:sol[id].w==='pouch'?2:ITEMS[id].opt?9:5-area(id)/9;
   diff.sort((a,b)=>rank(a)-rank(b));const id=diff[0];if(!id){say(t().noidea);return}
-  S.hints++;tally('hint',S.level);save();const g=sol[id];hintFor=id;els[id].classList.add('hinted');sfx.pick();
+  S.hints++;if(S.trip==='you')tally('hint',S.level);save();const g=sol[id];hintFor=id;els[id].classList.remove('arrive');els[id].classList.add('hinted');sfx.pick();
   if(g.w==='me'){meEl.classList.add('want');say((ITEMS[id].wear?t().wear:t().use)(nameOf(id)),1);return}
   if(g.w==='bed'){say(t().out(nameOf(id)),1);return}
   const b=turn(id,g.rot),o=g.w==='pouch'?els.pouch._:{x:geo.bag.x,y:geo.bag.y,s:1},tip=$('#tip');say(t().place(nameOf(id)),1);
@@ -274,30 +292,31 @@ function hint(){
 }
 
 /* ---------- the conveyor, the X-ray of what you really packed, and whoever is on shift ---------- */
-const AG={},agentArt=n=>AG[n]??=draw(AGENTS[n],200+n);
+const AG={},agentArt=n=>AG[n]??=draw(AGENTS[n],200+n),guest=()=>rule('block')?.[1]||'cat';
+const dye=s=>{const[a,b,c]=TRIP.bag||[];return a?s.replaceAll(C.teal,a).replaceAll(C.dteal,b).replaceAll('#2fa3a0',c):s};
 function xray(){ // same drawings, printed the way a scanner sees them: cloth orange, hard things green, electronics blue
   const R=rowsAt(S.level),tone=id=>id==='cat'?['#ff9d3c','#7a3300']:ITEMS[id].elec?['#4d8df0','#0c2a66']:ITEMS[id].soft||ITEMS[id].liquid?['#ffab4f','#8a4200']:['#5fc46d','#0f4a22'];
   const tint=(g,id)=>{const[a,b]=tone(id);return still(g).replace(/<path fill="url[^>]*>/g,'').replace(/fill="(#[0-9a-f]+)"/gi,(m,c)=>`fill="${c.toLowerCase()===INK?b:a}" fill-opacity="${c.toLowerCase()===INK?.95:.42}"`)};
-  const B=inBag(S),put=(id,r,c,rot)=>{const h=ITEMS[id].shape.length*100,w=ITEMS[id].shape[0].length*100,b=turn(id,rot);return`<g transform="translate(${(c+b.w/2)*100} ${(r+b.h/2)*100}) rotate(${rot%4*90}) translate(${-w/2} ${-h/2})">${tint(ART[id],id)}</g>`};
+  const B=inBag(S),put=(id,r,c,rot)=>{const h=ITEMS[id].shape.length*100,w=ITEMS[id].shape[0].length*100,b=turn(id,rot);return`<g transform="translate(${(c+b.w/2)*100} ${(r+b.h/2)*100}) rotate(${rot%4*90}) translate(${-w/2} ${-h/2})">${tint(art(id),id)}</g>`};
   let o='';for(const id of Object.keys(B).sort((a,b)=>(b==='pouch')-(a==='pouch'))){const p=S.at[id],q=p.w==='pouch'?S.at.pouch:{r:0,c:0};o+=put(id,p.r+q.r,p.c+q.c,p.rot)}
-  if(S.cat)o+=`<g transform="translate(${S.cat.c*100} ${S.cat.r*100})">${tint(draw(CATPLAN,40).replace(/<g class="open">[\s\S]*?<\/g>/,''),'cat')}<path d="M70 150L150 150M85 138L92 162M103 136L109 164M121 138L127 162M150 150L172 134M150 150L172 166" stroke="#fff" stroke-width="7" stroke-linecap="round"/></g>`; // lunch
+  if(S.cat)o+=`<g transform="translate(${S.cat.c*100} ${S.cat.r*100})">${tint(draw(GUESTS[guest()],40).replace(/<g class="open">[\s\S]*?<\/g>/,''),'cat')}${guest()!=='cat'?'':'<path d="M70 150L150 150M85 138L92 162M103 136L109 164M121 138L127 162M150 150L172 134M150 150L172 166" stroke="#fff" stroke-width="7" stroke-linecap="round"/>'}</g>`; // lunch
   return`<svg x="388" y="254" width="224" height="154" viewBox="-20 -20 840 ${R*100+40}">${o}</svg>`;
 }
 let skip=null;
 async function ride(next){ // next = the rule being delivered, 0 = nobody left to stop you
-  const box=$('#scan'),T=t(),narrow=innerWidth/innerHeight<.95;let hurry=calm;const w=ms=>hurry?Promise.resolve():new Promise(r=>{const i=setTimeout(done,ms);function done(){clearTimeout(i);skip=null;r()}skip=()=>{hurry=true;box.classList.add('now');done()}});
-  $('#hall').setAttribute('viewBox',(top=>narrow?`240 ${top} 520 ${640-top}`:`0 ${top} 1000 ${640-top}`)(next===4?-78:-36));
-  $('#hall').innerHTML=still(draw(HALLPLAN,101))+still(draw(BELTPLAN,102))+`<g id="rolls">${still(draw(ROLLPLAN,103))}</g><g id="ride" style="transform:translate(-3000px,0);transition:none"><g transform="translate(0 316) scale(.27)">${still(draw(lidPlan,64))}<g transform="translate(300 170) rotate(-12 125 60) scale(1.3)">${still(draw(STAMPPLAN,66))}</g></g></g><g class="flap">${still(draw(flap(326),105))}</g><g class="flap">${still(draw(flap(640),106))}</g>${next?`<g id="agent">${agentArt(next)}</g>`:''}${still(draw(SCANPLAN,104))}<rect x="386" y="252" width="228" height="158" fill="#eaf6ef"/><g id="ray">${xray()}</g><g id="beam"><rect x="386" y="252" width="9" height="158" fill="#d23a24"/></g><circle id="lamp" cx="500" cy="204" r="13" fill="#ff3b1f" stroke="${INK}" stroke-width="5"/>`;
-  if(next){const R=T.rules[next],A=T.agents[next];$('#order .no').innerHTML=`<svg viewBox="0 0 42 42">${RING[next%3]}</svg>${next}`;$('#orderT').textContent=R[0];$('#order p').textContent=R[1].replace(/~/g,'');$('#speech span').textContent=A[1];$('#reply span').textContent=A[2]}
+  const who=next&&agentOf(next),box=$('#scan'),T=t(),narrow=innerWidth/innerHeight<.95;let hurry=calm;const quick=S.trip==='you'?1:.6,w=ms=>hurry?Promise.resolve():new Promise(r=>{const i=setTimeout(done,ms*quick);function done(){clearTimeout(i);skip=null;r()}skip=()=>{hurry=true;box.classList.add('now');done()}});
+  $('#hall').setAttribute('viewBox',(top=>narrow?`240 ${top} 520 ${640-top}`:`0 ${top} 1000 ${640-top}`)(who===4?-78:-36));
+  $('#hall').innerHTML=still(draw(HALLPLAN,101))+still(draw(BELTPLAN,102))+`<g id="rolls">${still(draw(ROLLPLAN,103))}</g><g id="ride" style="transform:translate(-3000px,0);transition:none"><g transform="translate(0 316) scale(.27)">${dye(still(draw(lidPlan,64)))}<g transform="translate(300 170) rotate(-12 125 60) scale(1.3)">${still(draw(STAMPPLAN,66))}</g></g></g><g class="flap">${still(draw(flap(326),105))}</g><g class="flap">${still(draw(flap(640),106))}</g>${next?`<g id="agent" data-who="${who}">${agentArt(who)}</g>`:''}${still(draw(SCANPLAN,104))}<rect x="386" y="252" width="228" height="158" fill="#eaf6ef"/><g id="ray">${xray()}</g><g id="beam"><rect x="386" y="252" width="9" height="158" fill="#d23a24"/></g><circle id="lamp" cx="500" cy="204" r="13" fill="#ff3b1f" stroke="${INK}" stroke-width="5"/>`;
+  if(next){const Q=says(next),R=[Q.h,Q.p],A=[0,Q.line,Q.reply];$('#order .no').innerHTML=`<svg viewBox="0 0 42 42">${RING[next%3]}</svg>${next}`;$('#orderT').textContent=R[0];$('#order p').textContent=R[1].replace(/~/g,'');$('#speech span').textContent=A[1];$('#reply span').textContent=A[2]}
   box.className=hurry?'now':'';box.hidden=false;frames();
   const k=$('#hall').getScreenCTM().a,half=innerWidth/2/k,from=500-half-260,out=500+half+30,bag=$('#ride');bag.style.transform=`translate(${from}px,0)`;bag.getBoundingClientRect();bag.style.transition='';
-  $('#speech').style.translate='';if(next){const top={3:-46,4:-68,5:66,8:-32,9:-24}[next]??-16,m=$('#hall').getScreenCTM(),b=$('#speech').getBoundingClientRect();$('#speech').style.translate='0 '+Math.max(0,m.f+top*m.d-b.bottom-12)+'px'} // keep the bubble by the mouth it belongs to
+  $('#speech').style.translate='';if(next){const top={3:-46,4:-68,5:66,8:-32,9:-24}[who]??-16,m=$('#hall').getScreenCTM(),b=$('#speech').getBoundingClientRect();$('#speech').style.translate='0 '+Math.max(0,m.f+top*m.d-b.bottom-12)+'px'} // keep the bubble by the mouth it belongs to
 
-  const slide=(x,ms)=>{const r=$('#ride');r.style.transitionDuration=ms+'ms';r.style.transform=`translate(${x}px,0)`};
+  const slide=(x,ms)=>{const r=$('#ride');r.style.transitionDuration=ms*quick+'ms';r.style.transform=`translate(${x}px,0)`};
   await w(380);box.classList.add('rolling');if(!hurry)P('belt');slide(383,Math.min(1700,(383-from)*1.7));await w(Math.min(1700,(383-from)*1.7));box.classList.remove('rolling');box.classList.add('seen');if(!hurry)P('scan',{rate:1});await w(1050);
   box.classList.add('rolling');if(!hurry)P('belt');slide(out,Math.min(1900,(out-383)*1.7));
   if(!next){await w(1300);return()=>{box.hidden=true}}
-  await w(420);box.classList.add('told');P('turn');P('agent'+next,{at:.25});frames();$('#reply').focus({preventScroll:true});
+  await w(420);box.classList.add('told');P('turn');P('agent'+who,{at:.25});frames();$('#reply').focus({preventScroll:true});
   setTimeout(()=>box.classList.remove('rolling'),hurry?0:1500);
   await new Promise(r=>{skip=r});skip=null;sfx.pick();box.classList.remove('now');box.classList.add('off');
   return async()=>{await wait(400);box.hidden=true}
@@ -305,8 +324,8 @@ async function ride(next){ // next = the rule being delivered, 0 = nobody left t
 $('#scan').addEventListener('click',()=>skip?.());
 addEventListener('keydown',e=>{if(!$('#scan').hidden&&/^(Enter| |Escape)$/.test(e.key)){e.preventDefault();if(!e.repeat)skip?.()}});
 function post(){ // the agent stays to watch
-  const g=$('#guard'),on=S.level>=2;g.hidden=!on;$('#poster').hidden=on;if(!on)return;
-  if(+g.dataset.n!==S.level){g.dataset.n=S.level;g.innerHTML=`<svg viewBox="0 -60 240 300">${agentArt(S.level)}</svg>`}
+  const g=$('#guard'),on=S.level>=2&&!TRIP.daily;g.hidden=!on;$('#poster').hidden=on;if(!on)return;
+  const n=agentOf(S.level);if(+g.dataset.n!==n){g.dataset.n=n;g.innerHTML=`<svg viewBox="0 -60 240 300">${agentArt(n)}</svg>`}
 }
 const guardTop=()=>bedEl.getBoundingClientRect().top+scrollY-GUARDH,GUARDH=235;
 
@@ -319,24 +338,24 @@ function catSpot(){ // straight onto the softest thing you own
   best.sort((a,b)=>b[0]-a[0]);return{r:best[0][1],c:best[0][2]};
 }
 async function zip(){
-  if(busy||S.end)return;busy=true;clearHint();tally('rule',1);const j=judge(S),bad=[];for(let i=S.level;i>=1;i--)if(j[i]?.length)bad.push(i);
-  if(bad.length){S.fails++;save();bagEl.classList.add('burst');sfx.no();const i=bad[0];focusRule=i;drawRules(j);say(t().fail[i]);
+  if(busy||S.end)return;busy=true;clearHint();began();const j=judge(S),bad=[];for(let i=S.level;i>=1;i--)if(j[i]?.length)bad.push(i);
+  if(bad.length){S.fails++;save();bagEl.classList.add('burst');sfx.no();const i=bad[0];focusRule=i;drawRules(j);say(says(i).fail);
     const c=$(`#cards [data-rule="${i}"]`);shake(c);c.scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'});$('#meSvg').classList.add('sad');
     for(const id of j[i])if(els[id])shake(els[id]);
     await wait(900);bagEl.classList.remove('burst');$('#meSvg').classList.remove('sad');busy=false;return}
   const snag=S.level%3===0;focusRule=0;stage.classList.add('closing');bagEl.classList.toggle('snag',snag);bagEl.classList.add('shut');await wait(430);sfx.shut();await wait(110);bagEl.classList.add('zipped');sfx.zip(snag);await wait(snag?620:760);if(snag){$('#meSvg').classList.add('sad');await wait(840);$('#meSvg').classList.remove('sad')}
   bagEl.classList.add('stamped');sfx.stamp();await wait(720);
-  const last=S.level===LAST;if(last){S.end=1;save()}
+  const last=S.level===LAST;if(last){S.end=1;prize();save()}
   const scene=ride(last?0:S.level+1);await wait(430);bagEl.classList.remove('zipped','shut','stamped');stage.classList.remove('closing');const leave=await scene;
   if(last){leave();finish(true);busy=false;return}
   leave();S.level++;focusRule=S.level;past=[];
-  if(S.level===4)for(const id in S.at)if(S.at[id].w==='bag'&&cellsOf(id,S.at[id]).some(([r])=>r>=5))toBed(id);
+  const now=TRIP.rules[S.level-1][0];if(now==='rows')for(const id in S.at)if(S.at[id].w==='bag'&&cellsOf(id,S.at[id]).some(([r])=>r>=rowsAt(S.level)))toBed(id);
   for(const id of IDS)if(ITEMS[id].from===S.level)S.order.push(id);
   arrive(S.at,S.level);
   bagEl.classList.remove('shut','stamped');stage.classList.remove('closing');shown.done=false;
   for(const id of IDS)if(ITEMS[id].from===S.level){const e=els[id]||make(id);e.style.transition='none';render();e.style.setProperty('--dl',Math.random()*.25+'s');e.classList.add('arrive')}
-  if(S.level===7){const p=catSpot();S.cat=p;for(const id in S.at)if(S.at[id].w==='bag'&&cellsOf(id,S.at[id]).some(([r,c])=>r>=p.r&&r<p.r+2&&c>=p.c&&c<p.c+2))toBed(id);setTimeout(sfx.meow,350)}
-  tally('rule',S.level);save();render();sfx.ding();if(scrollY>0)scrollTo({top:0,behavior:calm?'auto':'smooth'});$('#cards').scrollTop=0;clearTimeout(msgT);plate.className='';plate.textContent=t().how;
+  if(now==='block'){const q=TRIP.spots&&TRIP.spots[Math.random()*TRIP.spots.length|0].split(',').map(Number),p=q?{r:q[0],c:q[1]}:catSpot();S.cat=p;for(const id in S.at)if(S.at[id].w==='bag'&&cellsOf(id,S.at[id]).some(([r,c])=>r>=p.r&&r<p.r+2&&c>=p.c&&c<p.c+2))toBed(id);if(guest()==='cat')setTimeout(sfx.meow,350)}
+  if(S.trip==='you')tally('rule',S.level);save();render();sfx.ding();if(scrollY>0)scrollTo({top:0,behavior:calm?'auto':'smooth'});$('#cards').scrollTop=0;clearTimeout(msgT);plate.className='';plate.textContent=t().how;
   await wait(30);for(const id in els)els[id].style.transition='';busy=false;askMe();
 }
 const clock=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
@@ -347,7 +366,7 @@ async function picture(won){
   const show=worn.map(i=>`.g.${i}`).join(','),css=`.t1,.t2{visibility:hidden}.g,.lids,.m0,.m1,.m2,.open{display:none}${show?show+'{display:inline}':''}.${won?'m2':'m1'}{display:inline}`;
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}" viewBox="0 0 ${n} ${n}"><style>${css}</style><defs>${$('#grain').outerHTML}</defs><rect width="${n}" height="${n}" fill="#f8c74f"/>${k(draw([pencil('#ffffff30',30,30,520,220,8,34,.1),pencil('#ffffff28',560,240,490,300,9,34,.1),pencil('#8a4a0014',40,640,560,260,8,34,.1)],74))}
 <g transform="translate(46 40) scale(1.3)">${k(draw(TITLEPLAN,62))}</g>
-<g transform="translate(738 196) scale(1.46)">${k(draw(MEPLAN,50))}</g>
+<g transform="translate(738 196) scale(1.46)">${k(draw(person().plan,50))}</g>
 ${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 42,750! z',9)],120))}<rect x="64" y="318" width="634" height="414" fill="#eaf6ef"/><g transform="translate(64 318) scale(${634/224} ${414/154}) translate(-388 -254)">${xray()}</g>
 <rect y="968" width="${n}" height="112" fill="${INK}"/>${k(draw([L('0,966 300,970 600,964 1080,968',9)],121))}</svg>`;
   const img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
@@ -356,14 +375,14 @@ ${k(draw([both('#3b3346','44,300! 372,294! 716,298! 720,520! 716,752! 370,756! 4
   await Promise.all(['700 60px "Barlow Condensed"','500 30px "Shantell Sans"','700 30px "Shantell Sans"'].map(f=>document.fonts.load(f,'aşğİ')));
   const pen='"Shantell Sans","Comic Sans MS",cursive',sign='"Barlow Condensed","Arial Narrow",sans-serif';
   const put=(s,x,y,size,font,color,max,w=700,al='left')=>{let z=size;do{g.font=`${w} ${z}px ${font}`;z-=2}while(g.measureText(s).width>max&&z>14);g.fillStyle=color;g.textAlign=al;g.fillText(s,x,y)};
-  put(T.saw,58,272,38,pen,INK,560);put(T.got(S.level,won),54,850,104,sign,INK,650);
-  put(T.line(clock(S.ms),S.fails,worn.length).slice(0,2).join(' · '),58,900,29,pen,'#1d4fa3',660);put(T.line(clock(S.ms),S.fails,worn.length)[2],58,941,29,pen,'#1d4fa3',660);
-  g.save();g.translate(470,684);g.rotate(-.1);g.font=`700 80px ${sign}`;const m=g.measureText(T.stamp(won)).width;g.globalAlpha=.9;g.strokeStyle=g.fillStyle='#c93420';g.lineWidth=9;g.strokeRect(-m/2-26,-50,m+52,97);g.textAlign='center';g.fillText(T.stamp(won),0,27);g.restore();
+  put(T.saw,58,272,38,pen,INK,560);put(gotText(won),54,850,104,sign,INK,650);
+  put(T.line(clock(S.ms),S.fails,worn.length).slice(0,2).join(' · '),58,900,29,pen,'#1d4fa3',660);put(T.line(clock(S.ms),S.fails,worn.length)[2]||(S.trip==='you'?t().pyj:''),58,941,29,pen,'#1d4fa3',660);
+  g.save();g.translate(470,684);g.rotate(-.1);g.font=`700 80px ${sign}`;const m=g.measureText(stampText(won)).width;g.globalAlpha=.9;g.strokeStyle=g.fillStyle='#c93420';g.lineWidth=9;g.strokeRect(-m/2-26,-50,m+52,97);g.textAlign='center';g.fillText(stampText(won),0,27);g.restore();
   put(T.dare,54,1040,42,pen,'#f9bd3a',430);put('playonebag.pages.dev'+(lang==='tr'?'/tr':''),n-54,1040,42,pen,'#fff',520,700,'right');
   return new Promise(r=>c.toBlob(r,'image/png'));
 }
 async function drawPicture(won){
-  const T=t().pic,b=$('#save'),i=$('#picI'),w=$('#picW'),mine=shot={};b.disabled=true;i.hidden=true;w.hidden=false;w.textContent=T.busy;b.querySelector('span').textContent=T.save;i.alt=T.alt+': '+[T.got(S.level,won),...T.line(clock(S.ms),S.fails,Object.keys(S.at).filter(q=>S.at[q].w==='me').length)].join(', ');
+  const T=t().pic,b=$('#save'),i=$('#picI'),w=$('#picW'),mine=shot={};b.disabled=true;i.hidden=true;w.hidden=false;w.textContent=T.busy;b.querySelector('span').textContent=T.save;i.alt=T.alt+': '+[gotText(won),...T.line(clock(S.ms),S.fails,Object.keys(S.at).filter(q=>S.at[q].w==='me').length)].filter(Boolean).join(', ');
   try{const blob=await picture(won);if(shot!==mine)return;if(!blob)throw 0;mine.file=new File([blob],'one-bag.png',{type:'image/png'});i.src=mine.url=URL.createObjectURL(blob);i.hidden=false;w.hidden=true;b.disabled=false}catch{if(shot===mine){$('#pic').hidden=true;b.hidden=true}}
 }
 $('#save').onclick=async()=>{const f=shot?.file;if(!f)return;const text=$('#share').textContent;
@@ -371,39 +390,70 @@ $('#save').onclick=async()=>{const f=shot?.file;if(!f)return;const text=$('#shar
   const a=document.createElement('a');a.href=shot.url;a.download='one-bag.png';a.click();$('#save>span').textContent=t().pic.saved};
 /* ---------- which rule people reach: one plain number per rule, nothing about who ---------- */
 function tally(e,n=0){if(!/(^|\.)playonebag\.pages\.dev$/.test(location.hostname)||navigator.webdriver||/(^|; )notrack=1(;|$)/.test(document.cookie))return;S.told=S.told||{};const k=e+n;if(S.told[k])return;S.told[k]=1;save();try{fetch('/hit',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({e,n})}).catch(()=>{})}catch{}}
+/* ---------- stars, streaks and who is next ---------- */
+const person=()=>PEOPLE[TRIP.who||S.trip],gotText=won=>TRIP.daily?more().daily+' '+S.n:more().got(S.level,LAST,won),stampText=won=>won?(TRIP.daily?more().dStamp:S.trip==='pilot'?tale().stamp:t().pic.stamp(true)):t().pic.stamp(false);
+function began(){const k=Object.keys(TRIPS).indexOf(S.trip);TRIP.daily?tally('day',1):k?tally('trip',k):tally('rule',1)}
+function prize(){const m=[1,+!S.fails,+!S.hints];
+  if(TRIP.daily){const d=BOOK.day;if(d.last!==S.n){d.run=d.last===S.n-1?(d.run||0)+1:1;d.best=Math.max(d.best||0,d.run);d.last=S.n;d.total=(d.total||0)+1;d.m=m}}
+  else BOOK.done[S.trip]=(BOOK.done[S.trip]||[0,0,0]).map((x,i)=>x|m[i])}
+const stars=m=>`<span class="marks3" role="img" aria-label="${m.filter(Boolean).length} / 3">${m.map(x=>STAR[+!!x]).join('')}</span>`;
 function finish(won){
-  const T=t(),w=Object.keys(S.at).filter(i=>S.at[i].w==='me').length;$('#end').hidden=false;$('#end').className=won?'won':'lost';
-  const word=won?T.win:T.lose;$('#flap').innerHTML=[...word].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join('');$('#flap').setAttribute('aria-label',word);
-  $('#endT').textContent=won?T.winT:T.loseT(S.level);$('#endP').textContent=won?T.winP:S.cat?T.loseP:T.losePn;
-  $('#pic').hidden=false;$('#save').hidden=/claude/.test(location.hostname);drawPicture(won);tally(won?'won':'left',S.level);
-  for(const k of['copy','retry','back'])$('#'+k+'>span').textContent=T[k];$('#back').hidden=won;$('#share').textContent=T.share(S.level,clock(S.ms),won)+(/\.pages\.dev$/.test(location.hostname)?' playonebag.pages.dev'+(lang==='tr'?'/tr':''):'');$('#maker').textContent=T.maker;$('#maker').href='https://adayasar.pages.dev/'+(lang==='tr'?'tr/':'');
-  JAZZ.stop();if(won){P('ding',{at:.5,rate:1});P('no',{at:1.9,g:.7})}else P('plane');frames();
+  const T=t(),M=more(),day=TRIP.daily,you=S.trip==='you',w=Object.keys(S.at).filter(i=>S.at[i].w==='me').length;$('#end').hidden=false;$('#end').className=won?'won':'lost';
+  const word=!won?T.lose:day?M.dWin:tale().word||T.win;$('#flap').innerHTML=[...word].map((c,i)=>`<b style="--i:${i}">${c}</b>`).join('');$('#flap').setAttribute('aria-label',word);
+  $('#endT').textContent=!won?T.loseT(S.level):day?M.dWinT:tale().winT||T.winT;$('#endP').textContent=!won?(S.cat&&guest()==='cat'?T.loseP:T.losePn):day?M.dWinP(BOOK.day.run||1):you?T.winP:tale().win;$('#endS').innerHTML=won?stars([1,!S.fails,!S.hints]):'';$('#endS').title=M.marks.join(', ');
+  $('#pic').hidden=false;$('#save').hidden=/claude/.test(location.hostname);drawPicture(won);const k=Object.keys(TRIPS).indexOf(S.trip);if(day){if(won)tally('day',2)}else if(k){if(won)tally('pack',k)}else tally(won?'won':'left',S.level);
+  for(const k of['copy','retry','back'])$('#'+k+'>span').textContent=T[k];$('#next>span').textContent=M[won?'next':'board'];$('#back').hidden=won;$('#retry').hidden=!won;const who=TALES[lang][TRIP.who||S.trip].name;
+  $('#share').textContent=(day&&won?M.shareDay(S.n,clock(S.ms),S.fails):you?T.share(S.level,clock(S.ms),won):won?M.shareWin(who,clock(S.ms)):M.shareLose(who,S.level,LAST))+(/\.pages\.dev$/.test(location.hostname)?' playonebag.pages.dev'+(lang==='tr'?'/tr':''):'');$('#maker').textContent=T.maker;$('#maker').href='https://adayasar.pages.dev/'+(lang==='tr'?'tr/':'');
+  JAZZ.stop();if(won){P('ding',{at:.5,rate:1});if(!day&&S.trip!=='pilot')P('no',{at:1.9,g:.7});if(S.trip==='pilot')P('plane',{at:1.6})}else P('plane');frames();
   $('#endT').focus();
 }
+/* The departures board: everyone who still needs a hand. */
+const midway=k=>k===S.trip&&!S.end?S:BOOK.saves[k];
+function board(){
+  const T=t(),M=more(),el=$('#board'),left=allDone(),d=BOOK.day,n=today(),doneDay=d.last===n,run=d.last>=n-1?d.run:0;
+  $('#boardT').textContent=M.boardT;$('#boardP').textContent=M.boardP;$('#stay>span').textContent=M.give;$('#stay').hidden=!!S.end||!!TRIP.daily;$('#close>span').textContent=M.close;$('#legend').innerHTML=M.marks.map(x=>`<span>${STAR[1]}${x}</span>`).join('');
+  const face=k=>`<svg class="face" viewBox="${PEOPLE[k].crop}" aria-hidden="true">${still(draw(PEOPLE[k].plan,50))}</svg>`;
+  $('#daily').innerHTML=`<div class="cal"><small>${M.dailyNo(n)}</small><b>${new Date().getDate()}</b></div><div><h3>${M.daily}</h3><p>${doneDay?M.dailyDone:M.dailyP}</p></div>${run?`<em>${doneDay&&d.m?stars(d.m):''}<span>${M.streak(run)}</span></em>`:''}`;
+  $('#rows').innerHTML=Object.keys(TRIPS).map(k=>{const A=TALES[lang][k],lock=k==='pilot'&&left>0,m=BOOK.done[k],s=midway(k),N=TRIPS[k].rules.length;
+    return`<button type="button" data-go="${k}" class="${lock?'lock':''}${k===S.trip?' cur':''}"${lock?' aria-disabled="true"':''}>${face(k)}<span class="nm"><b>${lock?'???':A.name}</b><i>${lock?M.st.lock:A.to}</i></span><span class="st">${m?stars(m):lock?'':`<i>${s&&s.level>1?M.st.mid(s.level,N):M.st.new}</i>`}<small>${lock?'':M.flight+' '+A.no}</small></span></button>`}).join('');
+  el.hidden=false;frames();$('#close').focus({preventScroll:true});
+}
+function shutBoard(){$('#board').hidden=true}
+function travel(k){ // put this bag aside and pick up another
+  if(busy)return;if(k===S.trip&&!S.end&&(k!=='daily'||S.n===today())){shutBoard();$('#end').hidden=true;hearing();return}
+  clearHint();if(!S.end)BOOK.saves[S.trip]=S;else delete BOOK.saves[S.trip];
+  const o=BOOK.saves[k];delete BOOK.saves[k];S=o&&valid(o)&&!o.end?o:fresh(k);load();shutBoard()}
+function load(){past=[];focusRule=0;shown={};layer.textContent='';els={};bagEl.className='';stage.classList.remove('closing','live');$('#end').hidden=true;$('#chips').textContent='';catNo=0;dress();words();hearing();save();render();requestAnimationFrame(()=>requestAnimationFrame(()=>stage.classList.add('live')));if(scrollY)scrollTo(0,0)}
+function dress(){ // the right person, the right lodger, the right suitcase
+  const k=TRIP.who||S.trip;if($('#meArt').dataset.k!==k){$('#meArt').dataset.k=k;$('#meArt').innerHTML=`<svg id="meSvg" viewBox="-6 -12 232 526" aria-hidden="true">${draw(PEOPLE[k].plan,50)}</svg>`}
+  $('#cat').innerHTML=`<svg viewBox="0 0 200 200">${draw(GUESTS[guest()],40)}</svg>`;const G=guest(),nm=G==='cat'?t().names.cat:more().who[G];$('#cat').setAttribute('aria-label',nm);$('#cat').title=nm;
+  const lid=(p,s,x='')=>`<svg viewBox="0 0 868 568" preserveAspectRatio="none">${dye(still(draw(p,s)))}${x}</svg>`,z='<rect x="17" y="17" width="834" height="534" rx="46" pathLength="1" ',key=TRIP.bag+'';if(dress.bag===key)return;dress.bag=key;
+  $('.lid .in').innerHTML=lid(liningPlan,65);$('.lid .out').innerHTML=lid(lidPlan,64,`<mask id="zm" maskUnits="userSpaceOnUse" x="0" y="0" width="868" height="568">${z}class="m" fill="none"/></mask><rect class="z" mask="url(#zm)" x="17" y="17" width="834" height="534" rx="46"/>`).replace('<mask','<g id="teeth"><mask').replace('</svg>','</g></svg>')+`<div id="stamp"><svg viewBox="0 0 250 126">${still(draw(STAMPPLAN,66))}</svg></div>`;
+}
 function undo(){if(!past.length||busy)return;S.at=past.pop();sfx.turn();commit()}
-function restart(){clearHint();S=fresh();past=[];focusRule=0;shown={};layer.textContent='';els={};bagEl.className='';stage.classList.remove('closing');$('#end').hidden=true;hearing();save();render();plate.textContent=t().how}
+function restart(){clearHint();S=fresh(S.trip,S.n||today());load()}
 function words(){
-  document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t()[e.dataset.t];
+  document.documentElement.lang=lang;for(const e of document.querySelectorAll('[data-t]'))e.textContent=t()[e.dataset.t];$('#boardB').textContent=more().board;
+  $('#sub').textContent=TRIP.daily?`${more().daily}, ${more().dailyNo(S.n)}`:S.trip==='you'?t().sub:[tale().name,more().flight+' '+tale().no,tale().to].join(' · ');
   for(const e of document.querySelectorAll('[data-a]')){e.setAttribute('aria-label',t()[e.dataset.a]);e.title=t()[e.dataset.a]}
   $('#langB').innerHTML=`<span class="long">${t().lang}</span><span class="short">${lang==='en'?'TR':'EN'}</span>`;$('#langB').lang=lang==='en'?'tr':'en';$('#langB').setAttribute('aria-label',t().lang);const b=$('#soundB');b.dataset.s=mute;b.setAttribute('aria-label',t().sounds[mute]);b.title=t().sounds[mute];plate.className='';plate.textContent=t().how;
 }
 $('#zip').onclick=zip;$('#hint').onclick=hint;$('#undo').onclick=undo;
 let sure=0;$('#again').onclick=()=>{if(busy)return;if(Date.now()-sure<4000){sure=0;restart()}else{sure=Date.now();say(t().reset)}};
-$('#stay').onclick=()=>{if(!busy)finish(false)};$('#retry').onclick=restart;$('#back').onclick=()=>{$('#end').hidden=true;hearing()};
+$('#stay').onclick=()=>{if(!busy){shutBoard();finish(false)}};$('#boardB').onclick=()=>{if(!busy)board()};$('#next').onclick=board;$('#close').onclick=shutBoard;$('#daily').onclick=()=>travel('daily');
+$('#rows').onclick=e=>{const b=e.target.closest('[data-go]');if(!b)return;if(b.classList.contains('lock')){b.querySelector('.nm i').textContent=more().lockT(allDone());shake(b);sfx.no();return}sfx.pick();travel(b.dataset.go)};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#board').hidden)shutBoard()});$('#retry').onclick=restart;$('#back').onclick=()=>{$('#end').hidden=true;hearing()};
 $('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#share').textContent);$('#copy>span').textContent=t().copied}catch{getSelection().selectAllChildren($('#share'))}};
-$('#soundB').onclick=()=>{mute=(mute+1)%3;hearing();words();save();say(t().sounds[mute],1);sfx.pick()};$('#langB').onclick=()=>{lang=lang==='en'?'tr':'en';words();save();if(!$('#end').hidden)finish(!!S.end);render()};
+$('#soundB').onclick=()=>{mute=(mute+1)%3;hearing();words();save();say(t().sounds[mute],1);sfx.pick()};$('#langB').onclick=()=>{lang=lang==='en'?'tr':'en';words();dress();save();if(!$('#board').hidden)board();if(!$('#end').hidden)finish(!!S.end);render()};
 $('#worn').onclick=e=>{const b=e.target.closest('[data-off]');if(b&&!busy){remember();toBed(b.dataset.off);sfx.bed();commit()}};
 $('#rules').addEventListener('click',e=>{const b=e.target.closest('[data-rule]');if(b&&!b.disabled){focusRule=+b.dataset.rule;drawRules(judge(S))}});
-setInterval(()=>{const n=Date.now();if(S&&!S.end&&$('#end').hidden&&!document.hidden&&n-tick<3000)S.ms+=n-tick;tick=n},1000);
+setInterval(()=>{const n=Date.now();if(S&&!S.end&&$('#end').hidden&&$('#board').hidden&&!document.hidden&&n-tick<3000)S.ms+=n-tick;tick=n},1000);
 addEventListener('pagehide',()=>S&&save());
 function studio(){ // draw everything once
   const r=dice(9),specks=(n,c,a,m)=>Array.from({length:n},()=>`<circle cx="${n1(r()*160)}" cy="${n1(r()*160)}" r="${n1(.4+r()**3*m)}" fill="${c}" opacity="${n1(a*(.4+r()*.6))}"/>`).join('');
   document.body.insertAdjacentHTML('beforeend',`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><pattern id="grain" width="160" height="160" patternUnits="userSpaceOnUse">${specks(150,'#fff',.6,2.4)}${specks(60,'#2a1a2e',.3,1.6)}</pattern><pattern id="copy" width="160" height="160" patternUnits="userSpaceOnUse">${specks(46,'#2a1a2e',.35,1)}</pattern></svg>`);
-  IDS.forEach((id,i)=>ART[id]=draw(PLANS[id],i+1));
-  $('#cat').innerHTML=`<svg viewBox="0 0 200 200">${draw(CATPLAN,40)}</svg>`;$('#meArt').innerHTML=`<svg id="meSvg" viewBox="-6 -12 232 526" aria-hidden="true">${draw(MEPLAN,50)}</svg>`;
+  document.head.insertAdjacentHTML('beforeend',`<style>${ALL.filter(i=>ITEMS[i].wear||i==='shampoo'||i==='tooth'||i==='sun').map(i=>`#meSvg.${i} .g.${i}`).join()}{display:inline!important}</style>`);
   $('#logo').innerHTML=`<svg viewBox="4 6 390 108" aria-hidden="true">${draw(TITLEPLAN,62)}</svg>`;$('#win').innerHTML=`<svg viewBox="-12 0 390 404">${still(draw(WINDOWPLAN,60))}</svg>`;$('#poster').innerHTML=`<svg viewBox="0 -10 205 270">${still(draw(POSTERPLAN,61))}</svg>`;
-  const lid=(p,s,x='')=>`<svg viewBox="0 0 868 568" preserveAspectRatio="none">${still(draw(p,s))}${x}</svg>`,z='<rect x="17" y="17" width="834" height="534" rx="46" pathLength="1" ';
-  $('.lid .in').innerHTML=lid(liningPlan,65);$('.lid .out').innerHTML=lid(lidPlan,64,`<mask id="zm" maskUnits="userSpaceOnUse" x="0" y="0" width="868" height="568">${z}class="m" fill="none"/></mask><rect class="z" mask="url(#zm)" x="17" y="17" width="834" height="534" rx="46"/>`).replace('<mask','<g id="teeth"><mask').replace('</svg>','</g></svg>')+`<div id="stamp"><svg viewBox="0 0 250 126">${still(draw(STAMPPLAN,66))}</svg></div>`;
   $('#undo').innerHTML=`<svg viewBox="0 0 30 30" aria-hidden="true">${still(draw([L('12,5! 4,13 12,21!',4),L('5,13 18,12 26,18 22,26 13,27',4)],70))}</svg>`;
   const spk=L('4,11! 9,11! 16,4! 16,26! 9,19! 4,19! z',3.500);$('#soundB').innerHTML=`<svg viewBox="0 0 34 30" aria-hidden="true">${still(draw([spk,raw('<g class="s0">'),L('22,22! 22,7! 31,5! 31,19!',3),L('22,22 19,24 18,21 22,20',4),L('31,19 28,21 27,18 31,17',4),raw('</g><g class="s1">'),L('21,10 24,15 21,20',3.500),L('26,7 30,15 26,23',3.500),raw('</g><g class="s2">'),L('22,11 31,20',3.500),L('31,11 22,20',3.500),raw('</g>')],71))}</svg>`;
   $('#bed').innerHTML=`<svg viewBox="0 0 2400 24" preserveAspectRatio="none">${still(draw([F('#fffdf4','0,4 300,1 600,5 900,2 1200,4 1500,1 1800,5 2100,2 2400,4! 2400,22! 1800,20 1200,23 600,20 0,22! z',[0,0]),L('0,22 300,20 600,22 900,20 1200,23 1500,20 1800,22 2100,20 2400,22',3)],72))}</svg>`;
@@ -411,14 +461,16 @@ function studio(){ // draw everything once
   root.setProperty('--strike',url(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 11" preserveAspectRatio="none">${still(draw([L('1,6 60,4 130,7 199,4',3,'#1d4fa3'),L('8,8 90,7 190,8',2,'#1d4fa3')],73))}</svg>`));
   document.body.style.backgroundImage=url(`<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500" viewBox="0 0 700 500">${still(draw([pencil('#ffffff26',20,30,300,190,9,26,.1),pencil('#ffffff1e',360,20,320,210,10,24,.1),pencil('#8a4a0010',60,270,330,200,9,26,.1),pencil('#ffffff22',420,280,260,190,8,28,.1)],74))}</svg>`);
 }
+const STAR=['#ffffff00',C.yel].map((c,i)=>`<svg class="star" viewBox="0 0 40 40" aria-hidden="true">${still(draw([both(c,'20,3! 25,15! 38,16! 28,24! 32,37! 20,29! 8,37! 12,24! 2,16! 15,15! z',3,[1,1])],95+i)).replaceAll(INK,i?INK:'currentColor')}</svg>`);
 const AIR=[1,2,3,4].map(i=>still(draw([pencil('#d23a2499',10,10,80,80,7,5,.4)],80+i))),RING=[1,2,3].map(i=>still(draw([L('24,3 8,7 3,22 10,37 26,39 38,29 38,12 24,4 14,6',2.600,'currentColor')],90+i)).replace(/<path/g,'<path style="fill:currentColor"'));
 function start(d){
   let o=d?.S?d:null;if(!o)try{o=JSON.parse(localStorage[KEY])}catch{}
   if(o){lang=o.lang==='tr'?'tr':'en';mute=o.mute===true?2:+o.mute||0}else if(/^tr/.test(navigator.language))lang='tr';
   if(/^\/tr(\/|$)/.test(location.pathname))lang='tr';
-  S=valid(o?.S)&&!o.S.end?o.S:fresh();studio();hearing();words();render();
+  if(o?.BOOK)BOOK={saves:{},done:{},day:{},...o.BOOK};if(o?.S?.end&&!o.S.trip){BOOK.done.you??=[1,+!o.S.fails,+!o.S.hints]}
+  S=valid(o?.S)&&!o.S.end?o.S:fresh(TRIPS[o?.S?.trip]?o.S.trip:'you');studio();dress();hearing();words();render();
   let last=stage.clientWidth;const ro=new ResizeObserver(()=>{if(!drag&&stage.clientWidth!==last){last=stage.clientWidth;render()}});ro.observe(stage);
   addEventListener('resize',()=>drag||render());document.fonts?.ready.then(()=>drag||render());document.fonts?.addEventListener?.('loadingdone',()=>drag||busy||render());requestAnimationFrame(()=>requestAnimationFrame(()=>stage.classList.add('live')));
 }
-const hot=window.claude?.hot;hot?.snapshot?.(()=>({S,lang,mute}));hot?.ready?hot.ready(start):start(hot?.data);
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S,lang,mute,BOOK}));hot?.ready?hot.ready(start):start(hot?.data);
 }

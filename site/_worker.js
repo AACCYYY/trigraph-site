@@ -1,7 +1,8 @@
 // The website's small server part: it counts how many games reach each rule. Nothing about the player is kept:
 // no address, no device, no cookie, just "one more" added to a number for that day.
 // Needs a D1 database bound as COUNTS. Without it the game works the same and nothing is counted.
-const EVENTS = { rule: [1, 10], hint: [1, 10], left: [1, 10], won: [10, 10] };
+const EVENTS = { rule: [1, 10], hint: [1, 10], left: [1, 10], won: [10, 10], trip: [1, 9], pack: [1, 9], day: [1, 2] };
+const WHO = ['', 'Nana Nuran', 'Mert', 'The snowman', 'Chef Colette', 'Baron Viktor', 'Commander Deniz', 'Osman', 'The three cats', 'The pilot'];
 
 export default {
   async fetch(request, env) {
@@ -43,6 +44,7 @@ async function stats(env) {
   const body = `<h1>One Bag numbers</h1><p class="big"><b>${games}</b> game${games === 1 ? '' : 's'} started, <b>${won}</b> finished</p>` +
     (worst ? `<p>Most people stop at <b>rule ${worst}</b>: ${drop} got there and no further.</p>` : '<p>No games counted yet.</p>') +
     `<div class="t">${rows.map(x => `<div${x.n === worst ? ' class="w"' : ''}><span>Rule ${x.n}</span><i><u style="width:${Math.min(100, pc(x.got))}%"></u></i><b>${x.got}</b><small>${x.lost ? x.lost + ' stopped' : ''}</small></div>`).join('')}</div>` +
+    `<h2>Other passengers</h2><p>${WHO.slice(1).map((w, i) => `${w}: <b>${get('trip', i + 1)}</b> started, <b>${get('pack', i + 1)}</b> packed`).join('<br>')}</p><h2>Bag of the day</h2><p><b>${get('day', 1)}</b> started, <b>${get('day', 2)}</b> packed</p>` +
     `<h2>Games started each day</h2><p>${d.results.map(x => `${x.day}: <b>${x.total}</b>`).join('<br>') || 'None yet'}</p><p class="s">Counts games, not people. Someone who is still playing shows as stopped. Browsers that opened /me aren’t counted. Days are in UTC.</p>`;
   return new Response(page('One Bag numbers', body), { headers: HTML });
 }
