@@ -1152,7 +1152,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.7</span>
     </div>
   </header>
 
@@ -19936,7 +19936,7 @@ function texCompact(tex) {
   var SOLW_TOP = null;
   function parseRow(row, mode, noCascade) {
     if (SOLW_TOP || !S[mode] || (S[mode].rows || []).indexOf(row) < 0) return parseRowS(row, mode, noCascade);
-    SOLW_TOP = row; try { return parseRowS(row, mode, noCascade); } finally { SOLW_TOP = null; }
+    SOLW_TOP = row; row._solwPend = false; try { return parseRowS(row, mode, noCascade); } finally { SOLW_TOP = null; }
   }
   function parseRowS(row, mode, noCascade) {
     var kind0 = row.kind;
@@ -19965,7 +19965,7 @@ function texCompact(tex) {
       return out1;
     }
     finally {
-      if (mode === "cart" && !SYS.busy && row.kind !== "def" && row.kind !== "plot" && /^\s*y'=/.test(row.latex || "")) { try { if (riccatiRescue(row, mode) && row.el) syncRowUI(row, mode); } catch (eRR) { } }
+      if (mode === "cart" && !SYS.busy && row.kind !== "def" && row.kind !== "plot" && /^\s*y'=/.test(row.latex || "")) { try { var rrH = solwFall(row, mode, "RR", "0", [], [row.latex], function () { return riccatiRescue(row, mode); }); if (rrH === SOLW_PEND) row._solwPend = true; else if (rrH && row.el) syncRowUI(row, mode); } catch (eRR) { } }
       if (mode === "cart" && !SYS.busy) { try { deFirstWorkRow(row); if (row.odeWork && row.el) syncRowUI(row, mode); } catch (eFW) { } }
       try { odeParamDefaults(row, mode); } catch (eOPD) { }
       try { odeMarkBaked(row, mode); } catch (eOMB) { }
@@ -30813,7 +30813,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (sol && sol.y && cN && cN[0] && q.order === 1) { try { var cRe = new RegExp("(^|[^A-Za-z0-9_])" + cN[0] + "(?![A-Za-z0-9_])", "g"), cnt = function (z) { return (String(z).match(cRe) || []).length; };
         if (cnt(sol.y) > 1) { var nY = math.parse(sol.y), negY = false; while (nY.type === "ParenthesisNode") nY = nY.content; if (nY.type === "OperatorNode" && nY.fn === "unaryMinus") { negY = true; nY = nY.args[0]; while (nY.type === "ParenthesisNode") nY = nY.content; }
           if (nY.type === "OperatorNode" && nY.op === "/") { var mC = {}; mC[cN[0]] = "(1/" + cN[0] + ")"; var yI = "(" + DE.simp(cN[0] + "*(" + DE.sub(nY.args[0].toString(), mC) + ")") + ")/(" + DE.simp(cN[0] + "*(" + DE.sub(nY.args[1].toString(), mC) + ")") + ")";
-            yI = DE.simp((negY ? "-" : "") + "(" + yI + ")"); if (cnt(yI) === 1) { try { var yE = DE.egSimp(yI, { ms: 800 }); if (yE && cnt(yE) === 1) yI = yE; } catch (eE) { } sol = Object.assign({}, sol, { y: yI }); } } } } catch (eRp) { } }
+            yI = DE.simp((negY ? "-" : "") + "(" + yI + ")"); if (cnt(yI) === 1) { try { var yE = solwCall("eg", [yI, 800], [yI], [q.ind, "x", "y"].concat(cN || []), row, mode, null, function () { return DE.egSimp(yI, { ms: 800 }); }, solwId, solwId, null); if (yE === SOLW_PEND) yE = null; if (yE && cnt(yE) === 1) yI = yE; } catch (eE) { } sol = Object.assign({}, sol, { y: yI }); } } } } catch (eRp) { } }
     var scope = makeScope(mode);
     row.odeDep = q.dep; row.odeIndep = q.ind;
     if (sol.y) {
@@ -31551,7 +31551,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   // three-case pair of deSymLin2. A factorization that isn't found → false (the numeric-value solver takes over)
   // order 3–6 with letter coefficients that have values (sliders): the numeric-coefficient solver with those values;
   // the row is solved again when a slider moves (odeMarkBaked)
-  function deNumLinN(row, mode, q, cN, scope) {
+  function deNumLinN(row, mode, q, cN, scope) { return solwGate("deNumLinN", row, mode, q, cN, function () { return deNumLinN0(row, mode, q, cN, scope); }); }
+  function deNumLinN0(row, mode, q, cN, scope) {
     var x = q.ind, n = q.order, LP = DE.linearParts(q.E, n);
     if (!LP || !LP.a.every(function (a) { return DE.isConstIn(a, x); })) return false;
     var e0 = Object.assign({}, scope); e0[x] = 0.37;
@@ -31637,7 +31638,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     }
     return DE.simp("sqrt(" + us + ")");
   }
-  function deSymLinN(row, mode, q, cN, scope) {
+  function deSymLinN(row, mode, q, cN, scope) { return solwGate("deSymLinN", row, mode, q, cN, function () { return deSymLinN0(row, mode, q, cN, scope); }); }
+  function deSymLinN0(row, mode, q, cN, scope) {
     var x = q.ind, n = q.order, LP = DE.linearParts(q.E, n);
     if (!LP || DE.same(LP.a[n], "0")) return false;
     if (!LP.a.every(function (a) { return DE.isConstIn(a, x); })) return false;
@@ -31996,7 +31998,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var ypJ = astToJs(casSimp(zero)), yJ = astToJs(yAst), yhJ = DE.simp("(" + yJ + ")-(" + ypJ + ")");
     deLinWork(row, { ind: x, dep: res.dep }, a, steps, DE.same(ypJ, "0") ? casToLatex(yAst) : DE.lat(yhJ), ypJ, icStep);
   }
-  function deSymLin2(row, mode, q, cN, scope) {
+  function deSymLin2(row, mode, q, cN, scope) { return solwGate("deSymLin2", row, mode, q, cN, function () { return deSymLin20(row, mode, q, cN, scope); }); }
+  function deSymLin20(row, mode, q, cN, scope) {
     var x = q.ind, LP = DE.linearParts(q.E, 2);
     if (!LP || DE.same(LP.a[2], "0")) return false;
     if (!LP.a.every(function (a) { return DE.isConstIn(a, x); })) return false;
@@ -32295,6 +32298,13 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var r = solwCall("fall" + site, args, [expr], allow, row, mode, null, function () { return { hit: !!compute(), here: true }; }, function (v) { return { hit: !!(v && v.hit) }; }, solwId, { hit: false });
     if (r === SOLW_PEND) return SOLW_PEND;
     return r && r.hit ? (r.here ? true : compute()) : false;
+  }
+  // a textbook method that mostly finds nothing (letters as constants, a numeric linear solve): skipped on the page when the worker's
+  // parse of the row found nothing with it, run here when it found the answer (it fills the row)
+  function solwGate(site, row, mode, q, cN, compute) {
+    var r = solwFall(row, mode, site, q.E, [q.ind, "y", "yd1", "yd2", "yd3", "yd4", "yd5", "yd6"], [q.E, q.ind, cN], compute);
+    if (r === SOLW_PEND) { row._solwPend = true; return false; }
+    return r;
   }
   function solwPendRow(row) { row.kind = "odeinfo"; row.odeOK = false; row.isOdeSolved = false; row.odeText = "Solving in the background\u2026 (the page stays usable; the answer appears here)"; return true; }
   function solwExact(row, mode) {   // an integral row's exact form from the worker's parse of it; true when handled here (applied, or pending)
@@ -39150,6 +39160,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     // a closed form (Kovacic's algorithm, reduction of order, …) before a power series
     { var origO = row.latex; SER.skip = true;
       try { parseRow0core(row, mode, true); } catch (eO) { } finally { SER.skip = false; row.latex = origO; }
+      if (row._solwPend) return true;   // the closed form is being looked for in the background: no series until it answers (read again then)
       if (row.kind === "def" && !row.err && !/power series|⚠|No closed form|numerical/.test(row.odeNote || "") && !/\\int|\\frac\{\d{8,}\}/.test(row.odeLatex || "") && (row.odeLatex || "").length <= 400) return true; }
     return serOrdinary(row, pc, X0, ics);
   }
