@@ -1163,7 +1163,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.2</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.3</span>
     </div>
   </header>
 
@@ -44659,7 +44659,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     [0.31, 0.57, 0.83, 1.37, 0.12].forEach(function (t) { var o = Object.assign({}, sc), h = 1e-5 * (1 + t); var ev = function (c, z) { o[v] = z; var r = c.evaluate(o); return typeof r === "number" ? r : NaN; };
       try { var d = (ev(cF, t + h) - ev(cF, t - h)) / (2 * h), fv = ev(cf, t); if (isFinite(d) && isFinite(fv) && Math.abs(d - fv) < 1e-6 * (1 + Math.abs(fv))) ok++; else if (isFinite(fv)) ok = -99; } catch (e) { } });
     if (ok < 3) return;
-    var best = null; [function () { return specNorm(F); }, function () { return DE.simp(F); }, function () { return F; }].forEach(function (g) { try { var t = DE.lat(g()); if (t && !/undefined|NaN/.test(t) && (best === null || t.length < best.length)) best = t; } catch (e) { } });
+    var needAbs = /\babs\(/.test(F);   // ln|x| stays ln|x| (a simplifier that drops the bars is only right for x > 0)
+    var latA = function (str) { var z = String(str).replace(new RegExp("abs\\(\\s*(?:\\(\\s*" + v + "\\s*\\)|" + v + ")\\s*\\)", "g"), "AbsQ__"); return DE.lat(z).replace(/\\mathrm\{AbsQ\\_\\_\}|AbsQ\\_\\_|AbsQ__/g, "\\left|" + v + "\\right|").replace(/\\ln\\left\(\s*(\\left\|[^|]*\\right\|)\s*\\right\)/g, "\\ln$1"); };   // |x| kept through the formatter
+    var best = null; [function () { return specNorm(F); }, function () { return DE.simp(F); }, function () { return F; }].forEach(function (g) { try { var t = latA(g()); if (t && !/undefined|NaN|AbsQ|mpolylog|\blog\(|\*/.test(t) && (!needAbs || /\\left\|/.test(t)) && (best === null || t.length < best.length)) best = t; } catch (e) { } });
     if (!best) return;
     row.odeLatex = "=" + best + "+C"; row._antiS = F; row.odeText = null; row.odeNumFallback = false;
     row.odeNote = "not elementary (Risch) \u2014 in closed form with the dilogarithm: \u222b ln(a + bx)/x dx = ln a \u00b7 ln|x| \u2212 Li\u2082(\u2212bx/a) \u00b7 F\u2032 = f checked";
@@ -44691,7 +44693,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var c; try { c = g(); } catch (e) { return; } if (!c) return;
       var vv = NaN; try { var z = math.evaluate(c, sc); vv = typeof z === "number" ? z : (z && Math.abs(z.im) < 1e-12 ? z.re : NaN); } catch (e) { }
       if (!isFinite(vv) || Math.abs(vv - num) > 1e-8 * (1 + Math.abs(num))) return;
-      var t; try { t = DE.lat(c); } catch (e) { return; } if (!t || /\d\.\d{4,}|\d{9,}/.test(t)) return;
+      var t; try { t = DE.lat(c); } catch (e) { return; } if (!t || /\d\.\d{4,}|\d{9,}|operatorname\{ap\}/.test(t)) return;   // (Γ read back as a user function: not a tidier form)
       if (t.length < (best || lat0).length) best = t; });
     if (best) row.odeLatex = "=" + best;
   }
@@ -44714,12 +44716,25 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   // ln(3 + 2√2) = 2 ln(1 + √2); null when the number isn't of that shape (or is already ε itself)
   function surdLog(a) {
     var ds = {}; String(a).replace(/sqrt\(\s*(\d+)\s*\)/g, function (m0, d0) { ds[d0] = 1; return m0; });
-    var dk = Object.keys(ds); if (dk.length !== 1) return null;
-    if (/[a-zA-Z]/.test(String(a).replace(/sqrt/g, "").replace(/\bpi\b|\be\b/g, "#"))) return null;   // only numbers and √d
-    if (/#/.test(String(a).replace(/sqrt/g, "").replace(/\bpi\b|\be\b/g, "#"))) return null;
-    var d = +dk[0], sd = Math.sqrt(d); if (Math.round(sd) * Math.round(sd) === d || d < 2) return null;
-    var X, Xc; try { X = Number(math.evaluate(a)); Xc = Number(math.evaluate(String(a).split("sqrt(" + dk[0] + ")").join("(-sqrt(" + dk[0] + "))"))); } catch (e) { return null; }
-    if (!(X > 0) || !isFinite(Xc) || Math.abs(X - Xc) < 1e-12 * X) return null;   // rational, or not real-positive
+    var dk = Object.keys(ds); if (dk.length < 1 || dk.length > 2) return null;
+    if (/[a-zA-Z#]/.test(String(a).replace(/sqrt/g, "").replace(/\bpi\b|\be\b/g, "#"))) return null;   // only numbers and square roots
+    var ev = function (str) { try { return Number(math.evaluate(str)); } catch (e) { return NaN; } };
+    var flip = function (str, d0) { return String(str).split("sqrt(" + d0 + ")").join("(-sqrt(" + d0 + "))"); };
+    var sqf = function (n) { var o = 1; for (var p = 2; p * p <= n; p++) while (n % (p * p) === 0) n /= p * p; return n; };
+    var X = ev(a); if (!(X > 0)) return null;
+    if (dk.length === 1) {
+      var d = +dk[0]; if (sqf(d) !== d || d < 2) return null;
+      return surdLogNum(X, ev(flip(a, dk[0])), d, 1);
+    }
+    // two roots (√2 + √3): X² lies in ℚ(√(d₁d₂)) when flipping both roots gives ±X; ln X = ½ ln X²
+    var d1 = +dk[0], d2 = +dk[1], Xb = ev(flip(flip(a, dk[0]), dk[1])); if (!(Math.abs(Math.abs(Xb) - X) < 1e-10 * X)) return null;
+    var Xs = ev(flip(a, dk[0])), D = sqf(d1 * d2);
+    if (D === 1) { var fr = null; try { fr = math.fraction(X * X); } catch (e) { } return fr && fr.d < 1e6 && Math.abs(fr.valueOf() - X * X) < 1e-12 * X * X ? "log(" + fr.n + "/" + fr.d + ")/2" : null; }
+    var r2 = surdLogNum(X * X, Xs * Xs, D, 2); return r2;
+  }
+  // X = c·εᵏ in ℚ(√d) (Xc its conjugate): "k·ln ε + ln c", divided by div (X = Y^(1/div)); null when not that shape
+  function surdLogNum(X, Xc, d, div) {
+    var sd = Math.sqrt(d); if (!(X > 0) || !isFinite(Xc) || Math.abs(X - Xc) < 1e-12 * X) return null;
     var r = 0, s1 = 0; for (var s0 = 1; s0 <= 400 && !r; s0++) { [1, -1].forEach(function (sg) { var rr = Math.round(Math.sqrt(d * s0 * s0 + sg)); if (!r && rr > 0 && rr * rr - d * s0 * s0 === sg) { r = rr; s1 = s0; } }); }
     if (!r) return null;
     var e1 = r + s1 * sd, e2 = r - s1 * sd;
@@ -44728,10 +44743,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (!(c > 0) || Math.abs(c - cc) > 1e-10 * c) continue;
       var fr; try { fr = math.fraction(c); } catch (e) { continue; } if (fr.d > 1e6 || Math.abs(fr.valueOf() - c) > 1e-12 * c) continue;
       var cS = fr.d === 1 ? String(fr.n) : fr.n + "/" + fr.d;
-      if (k === 1 && cS === "1") return null;   // already ε
-      if (k === 0) return null;   // rational after all
-      var eS = "(" + r + "+" + s1 + "*sqrt(" + d + "))";
-      return (k === 1 ? "" : "(" + k + ")*") + "log" + eS + (cS === "1" ? "" : "+log(" + cS + ")");
+      if (div === 1 && (k === 1 && cS === "1" || k === 0)) return null;   // already ε, or rational
+      var eS = "(" + r + "+" + (s1 === 1 ? "" : s1 + "*") + "sqrt(" + d + "))", body = (k === 1 ? "" : "(" + k + ")*") + "log" + eS + (cS === "1" ? "" : "+log(" + cS + ")");
+      if (k === 0) body = "log(" + cS + ")";
+      return div === 1 ? body : "(" + body + ")/" + div;
     }
     return null;
   }
@@ -44743,7 +44758,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           var args = q.args.map(function (a0) { try { return normN(a0); } catch (e) { return a0; } }), nm = q.fn.name;
           var argS = args.map(function (a0) { var t = a0.toString(); atoms.forEach(function (ks, k) { t = t.split("Sq" + k + "__").join("(" + ks + ")"); }); return t; });
           if (args.length === 1 && DEF_ODD0.test(nm) && argS[0] === "0") return new math.ConstantNode(0);
-          if ((nm === "log" || nm === "ln") && args.length === 1) { var lq = surdLog(argS[0]); if (lq) return prot(math.parse(lq)); }
+          if ((nm === "log" || nm === "ln") && args.length === 1) { var lq = surdLog(argS[0]); if (lq && lq.length <= ("log(" + argS[0] + ")").length + 2) return prot(math.parse(lq)); }   // only when it is no longer
           if (nm === "mpolylog" && args.length === 2) {   // Li₂(0) = 0, Li₂(1) = π²/6, Li₂(−1) = −π²/12, Li₂(½) = π²/12 − ln²2/2; Liₛ(1) = ζ(s)
             var sN = Number(argS[0]), zN = NaN; try { zN = Number(math.evaluate(argS[1])); } catch (eZ) { }
             if (zN === 0) return new math.ConstantNode(0);
@@ -44797,9 +44812,10 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   // ∫₀¹ c·xᵐ(1 − xⁿ)ᵖ dx = (c/n)·B((m + 1)/n, p + 1) = (c/n)·Γ(a)Γ(b)/Γ(a + b), the Γ's reduced to Γ(r), 0 < r < 1, by
   // Γ(z + 1) = zΓ(z), Γ(½) = √π, and the reflection Γ(r)Γ(1 − r) = π/sin πr: ∫₀¹ √(1 − x⁴) dx = Γ(¼)²/(6√(2π))
   function betaInt(row, mode) {
-    if (mode !== "cart" || row.odeLatex || !row.s || row.err) return;
-    var dp = defParts(row); if (!dp) return; var A, B; try { A = Number(math.evaluate(dp.A)); B = Number(math.evaluate(dp.B)); } catch (e) { return; }
-    if (A !== 0 || B !== 1) return;
+    if (mode !== "cart" || (row.odeLatex && !/\\sum_\{/.test(row.odeLatex)) || !row.s || row.err) return;   // (a sum over polynomial roots gives way to the Γ form)
+    var dp = defParts(row); if (!dp) return; var A, B; try { A = Number(math.evaluate(dp.A)); B = /Infinity/.test(dp.B) ? Infinity : Number(math.evaluate(dp.B)); } catch (e) { return; }
+    if (A !== 0 || !(B > 0)) return;
+    var fr = function (z, dmax) { if (!isFinite(z)) return null; var w; try { w = math.fraction(z); } catch (e) { return null; } return Math.abs(w.valueOf() - z) <= 1e-12 * (1 + Math.abs(z)) && w.d <= (dmax || 144) ? w : null; };
     var f = (row.bank || [])[dp.k], v = dp.v; if (!f || /\b(nint|nsum|nprod|nderiv|ap)\(/.test(f)) return;
     var hasV = function (q) { var h = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) h = true; }); return h; };
     var fac = [], cst = [], bad = false;
@@ -44816,20 +44832,30 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       fac.push({ q: q, e: e });
     };
     try { dec(math.parse(f), 1); } catch (eD) { return; } if (bad) return;
-    var m = 0, n = null, p = null;
+    var m = 0, n = null, p = null, alF = null, beF = null;
     for (var i = 0; i < fac.length; i++) {
       var q = fac[i].q; if (q.type === "SymbolNode" && q.name === v) { m += fac[i].e; continue; }
       var cq = q.compile(), at = function (t) { var o = {}; o[v] = t; return Number(cq.evaluate(o)); };
-      if (Math.abs(at(0) - 1) > 1e-14 || p !== null) return;
-      var n0 = Math.log(1 - at(0.5)) / Math.log(0.5); if (!isFinite(n0) || n0 <= 0) return;
+      // the factor α + βxⁿ (α > 0)
+      var al = at(0), be = at(1) - al; if (p !== null || !(al > 0) || !isFinite(be) || be === 0) return;
+      var n0 = Math.log((at(0.5) - al) / be) / Math.log(0.5); if (!isFinite(n0) || n0 <= 0) return;
       var fn0 = math.fraction(n0); if (fn0.d > 12 || Math.abs(fn0.valueOf() - n0) > 1e-9) return;
-      var nn = fn0.valueOf(); if ([0.3, 0.7, 0.91].some(function (t) { return Math.abs(at(t) - (1 - Math.pow(t, nn))) > 1e-12; })) return;   // the factor is 1 − xⁿ
-      n = fn0; p = fac[i].e;
+      var nn = fn0.valueOf(); if ([0.3, 0.7, 0.91, 1.7].some(function (t) { return Math.abs(at(t) - (al + be * Math.pow(t, nn))) > 1e-12 * (1 + Math.abs(al + be * Math.pow(t, nn))); })) return;
+      n = fn0; p = fac[i].e; alF = fr(al, 10000); beF = fr(be, 10000); if (!alF || !beF) return;
     }
     if (n === null || p === null) return;
-    var fr = function (z) { var w = math.fraction(z); return Math.abs(w.valueOf() - z) < 1e-12 && w.d <= 144 ? w : null; };
-    var mF = fr(m), pF = fr(p); if (!mF || !pF || !(m > -1) || !(p > -1)) return;
-    var a = math.divide(math.add(mF, 1), n), b = math.add(pF, 1), ab = math.add(a, b);
+    var mF = fr(m), pF = fr(p); if (!mF || !pF || !(m > -1)) return;
+    var a = math.divide(math.add(mF, 1), n), b, ab, pre = [];   // pre: [base (fraction), exponent (fraction)] factors
+    var al = alF.valueOf(), be = beF.valueOf(), fin = isFinite(B);
+    if (fin) {   // ∫₀ᴸ xᵐ(α − |β|xⁿ)ᵖ, L = (α/|β|)^(1/n): x = Lt gives L^(m+1)·α^p·∫₀¹ tᵐ(1 − tⁿ)ᵖ
+      if (!(be < 0) || !(p > -1) || Math.abs(al + be * Math.pow(B, n.valueOf()) ) > 1e-10 * al) return;
+      b = math.add(pF, 1); ab = math.add(a, b);
+      pre.push([math.divide(alF, math.unaryMinus(beF)), math.divide(math.add(mF, 1), n)], [alF, pF]);
+    } else {   // ∫₀^∞ xᵐ(α + βxⁿ)ᵖ, β > 0, q = −p: (α/β)^((m+1)/n)·α^p·B(a, q − a)/n
+      var q = math.unaryMinus(pF); if (!(be > 0) || !(q.valueOf() > a.valueOf())) return;
+      b = math.subtract(q, a); ab = q;
+      pre.push([math.divide(alF, beF), a], [alF, pF]);
+    }
     // Γ's as {coef (fraction), pi exponent (fraction), gammas: {r: power}}
     var coef = math.fraction(1), piE = math.fraction(0), G = {};
     var gam = function (z, pw) {   // multiply by Γ(z)^pw, z > 0 rational
@@ -44854,7 +44880,17 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var pe = piE.valueOf(), pInt = Math.trunc(pe), pHalf = Math.abs(pe - pInt) > 1e-9;
     if (pInt > 0) num.push("pi" + (pInt > 1 ? "^" + pInt : "")); if (pInt < 0) den.push("pi" + (pInt < -1 ? "^" + (-pInt) : ""));
     Object.keys(G).forEach(function (k) { var P = G[k]; if (!P) return; (P > 0 ? num : den).push("gamma(" + k + ")" + (Math.abs(P) === 1 ? "" : "^" + Math.abs(P))); });
-    var sqN = [], sqD = []; if (rN > 1) sqN.push(String(rN)); if (rD > 1) sqD.push(String(rD));
+    // the prefactors rᵉ: whole powers into the coefficient, a half power as a square root, any other power written as one
+    var sqN = [], sqD = [];
+    var iroot = function (N, q) { var k = Math.round(Math.pow(N, 1 / q)); for (var dk = -1; dk <= 1; dk++) if (Math.pow(k + dk, q) === N) return k + dk; return null; };
+    pre.forEach(function (pp) { var bF = pp[0], eF = pp[1]; if (bF.equals(1) || eF.equals(0)) return;
+      var fpow = function (F, k) { var r = math.fraction(1); for (var i = 0; i < Math.abs(k); i++) r = math.multiply(r, F); return k < 0 ? math.divide(1, r) : r; };   // exact for any whole k
+      var rn = iroot(bF.n, eF.d), rd = iroot(bF.d, eF.d); if (rn !== null && rd !== null) { C = math.multiply(C, fpow(math.fraction(rn * bF.s, rd), eF.n * eF.s)); return; }   // 16^(1/4) = 2
+      var ev2 = math.multiply(eF, 2);
+      if (eF.d === 1) { C = math.multiply(C, fpow(bF, eF.valueOf())); return; }
+      if (ev2.d === 1) { var k2 = Math.floor(eF.valueOf()); C = math.multiply(C, fpow(bF, k2)); if (bF.n > 1) sqN.push(String(bF.n)); if (bF.d > 1) sqD.push(String(bF.d)); return; }
+      num.push("(" + bF.toFraction() + ")^(" + eF.toFraction() + ")"); });
+    if (rN > 1) sqN.push(String(rN)); if (rD > 1) sqD.push(String(rD));
     if (pHalf) (pe > 0 ? sqN : sqD).push("pi");
     if (sqN.length) num.push("sqrt(" + sqN.join("*") + ")"); if (sqD.length) den.push("sqrt(" + sqD.join("*") + ")");
     cst.forEach(function (c0) { var cv0 = NaN; try { cv0 = Number(c0.q.evaluate()); } catch (e) { } if (cv0 === 1) return; (c0.e > 0 ? num : den).push("(" + c0.q.toString() + ")" + (Math.abs(c0.e) === 1 ? "" : "^(" + Math.abs(c0.e) + ")")); });
@@ -44863,14 +44899,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var val = denS ? "(" + numS + ")/(" + denS + ")" : numS;
     // the reduction checked against Γ(a)Γ(b)/Γ(a + b)·c/n itself, and the pattern against f at sample points
     var sc = makeScope(mode), cVal = NaN; try { cVal = Number(math.evaluate(cst.map(function (c0) { return "(" + c0.q.toString() + ")^(" + c0.e + ")"; }).join("*") || "1", sc)); } catch (eC) { }
-    var direct = cVal / n.valueOf() * math.gamma(a.valueOf()) * math.gamma(b.valueOf()) / math.gamma(ab.valueOf());
-    var cfF = math.compile(f), okP = [0.13, 0.47, 0.81].every(function (t) { var o = Object.assign({}, sc); o[v] = t; var fv = Number(cfF.evaluate(o)); var gv = cVal * Math.pow(t, m) * Math.pow(1 - Math.pow(t, n.valueOf()), p); return Math.abs(fv - gv) <= 1e-10 * (1 + Math.abs(gv)); });
+    var preV = pre.reduce(function (acc, pp) { return acc * Math.pow(pp[0].valueOf(), pp[1].valueOf()); }, 1);
+    var direct = preV * cVal / n.valueOf() * math.gamma(a.valueOf()) * math.gamma(b.valueOf()) / math.gamma(ab.valueOf());
+    var cfF = math.compile(f), okP = [0.13, 0.47, 0.81].every(function (t) { var o = Object.assign({}, sc); o[v] = t; var fv = Number(cfF.evaluate(o)); var gv = cVal * Math.pow(t, m) * Math.pow(al + be * Math.pow(t, n.valueOf()), p); return Math.abs(fv - gv) <= 1e-10 * (1 + Math.abs(gv)); });
     if (!okP || !isFinite(direct)) return;
     var best = null, vv = NaN; try { vv = Number(math.evaluate(val.replace(/\bgamma\(/g, "Gamma("), sc)); } catch (e) { }
     if (isFinite(vv) && Math.abs(vv - direct) <= 1e-10 * (1 + Math.abs(direct))) { try { best = DE.lat(val); } catch (eL) { best = null; } }
     if (!best) return;
     row.odeLatex = "=" + best;
-    row.odeNote = "exact: a Beta integral \u2014 \u222b\u2080\u00b9 x\u1d50(1 \u2212 x\u207f)\u1d56 dx = B((m+1)/n, p+1)/n with m = " + mF.toFraction() + ", n = " + n.toFraction() + ", p = " + pF.toFraction() + "; the \u0393 values reduced by \u0393(z+1) = z\u0393(z), \u0393(\u00bd) = \u221a\u03c0 and \u0393(r)\u0393(1\u2212r) = \u03c0/sin \u03c0r";
+    row.odeNote = "exact: a Beta integral \u2014 " + (fin ? "\u222b\u2080\u1d38 x\u1d50(\u03b1 \u2212 \u03b2x\u207f)\u1d56 dx = L^(m+1)\u03b1\u1d56\u00b7B((m+1)/n, p+1)/n, L\u207f = \u03b1/\u03b2" : "\u222b\u2080^\u221e x\u1d50(\u03b1 + \u03b2x\u207f)\u1d56 dx = (\u03b1/\u03b2)^((m+1)/n)\u03b1\u1d56\u00b7B((m+1)/n, \u2212p \u2212 (m+1)/n)/n") + " with m = " + mF.toFraction() + ", n = " + n.toFraction() + ", p = " + pF.toFraction() + "; the \u0393 values reduced by \u0393(z+1) = z\u0393(z), \u0393(\u00bd) = \u221a\u03c0 and \u0393(r)\u0393(1\u2212r) = \u03c0/sin \u03c0r";
   }
   // a definite integral with finite numeric ends that the definite solvers left without a real closed form: F(b) − F(a), with F the
   // indefinite integral's exact form (erf, Si, Ei, real ln/arctan, …), kept when F is finite across [a, b] and F(b) − F(a) agrees
