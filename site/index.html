@@ -678,6 +678,7 @@ body.dark .folderAdd{background:#262626;border-color:#3a3a3a;color:#ccc}
 .libItems{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:6px}
 .libItem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 9px;border:1px solid var(--glass-edge);background:var(--glass-bg);border-radius:var(--radius);cursor:pointer;text-align:left;font-family:inherit;transition:transform .15s var(--ease-out),background .15s,border-color .15s}
 .libItem:hover{border-color:var(--ac);background:var(--s3);transform:translateY(-1px)}
+.libMore{display:none}
 .ls{font-size:15.5px;font-weight:600;color:var(--tx)}
 .ld{font-size:11px;color:var(--tx3);line-height:1.25}
 .keypad #libBtn{background:var(--grad-accent);color:#fff;font-weight:600;border-color:transparent;box-shadow:0 2px 8px rgba(47,111,235,.3)}
@@ -1130,6 +1131,15 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
   .libBody { overflow-x: hidden; overscroll-behavior: contain; padding-bottom: 14px; }
   .libItems { grid-template-columns: none; grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: min(210px, 58vw); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; margin: 0 -10px; padding: 1px 10px 8px; scroll-padding: 0 10px; }
   .libItem { min-width: 0; overflow-wrap: anywhere; }
+  /* sideways-scroll cue: "N more" beside the category name, and a fade on the edge that hides cards */
+  .libCat { position: relative; }
+  .libCat h4 { margin: 0; padding: 14px 0 6px 2px; min-height: 40px; box-sizing: border-box; }
+  .libCat.moreR h4 { padding-right: 96px; }
+  .libCat.moreR .libMore { display: flex; align-items: center; justify-content: flex-end; position: absolute; top: 0; right: 0; height: 40px; min-width: 64px; padding: 0 2px; border: none; background: none; color: var(--ac); font-size: 13px; font-weight: 600; font-family: inherit; white-space: nowrap; cursor: pointer; }
+  .libMore svg { width: 15px; height: 15px; margin-left: 3px; flex: none; }
+  .libCat.moreR .libItems { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 52px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 52px), transparent); }
+  .libCat.moreL .libItems { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+  .libCat.moreL.moreR .libItems { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 52px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 52px), transparent); }
 }
 </style>
 </head>
@@ -1152,7 +1162,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.7</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.8</span>
     </div>
   </header>
 
@@ -48339,13 +48349,41 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (tx && it.d.indexOf("Definition:") < 0) it.d += " \u2014 Definition: " + tx; }); });
   })();
 
+  // phones: each category scrolls sideways, so say how many cards are still off the right edge
+  function libCue(cd) {
+    var row = cd.querySelector(".libItems"), n = 0, cut = 0;
+    if (!row.clientWidth) return;
+    var room = row.scrollWidth - row.clientWidth, edge = row.getBoundingClientRect().right;
+    if (room > 4) row.querySelectorAll(".libItem").forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      if (!r.width) return;
+      if ((r.left + r.right) / 2 > edge) n++; else if (r.right > edge + 12) cut++;
+    });
+    n = n || cut;   // only cards cut by the edge are left
+    cd.classList.toggle("moreL", room > 4 && row.scrollLeft > 4);
+    cd.classList.toggle("moreR", n > 0);
+    if (n) cd.querySelector(".libMore span").textContent = n + " more";
+  }
+  function libCues() { document.querySelectorAll("#libBody .libCat").forEach(libCue); }
   function buildLib() {
     var body = document.getElementById("libBody");
     LIB.forEach(function (catg) {
       var cd = el("div", "libCat", body);
       var h = el("h4", "", cd);
       h.textContent = catg.cat;
-      var grid = el("div", "libItems", cd);
+      var more = el("button", "libMore", cd);
+      more.type = "button";
+      more.setAttribute("aria-label", "Show more: " + catg.cat);
+      more.innerHTML = '<span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg>';
+      var grid = el("div", "libItems", cd), cueWait = 0;
+      more.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      more.addEventListener("click", function () {
+        var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        grid.scrollBy({ left: grid.clientWidth * 0.8, behavior: calm ? "auto" : "smooth" });
+      });
+      grid.addEventListener("scroll", function () {
+        if (!cueWait) cueWait = requestAnimationFrame(function () { cueWait = 0; libCue(cd); });
+      }, { passive: true });
       catg.items.forEach(function (it) {
         var b = el("button", "libItem", grid);
         var s1 = el("span", "ls", b); s1.textContent = it.t;
@@ -48368,7 +48406,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         });
         cd2.style.display = any ? "" : "none";
       });
+      libCues();
     });
+    window.addEventListener("resize", libCues);
     document.getElementById("libClose").addEventListener("click", closeLib);
     document.addEventListener("pointerdown", function (e) {
       var pn = document.getElementById("libPanel");
