@@ -1164,7 +1164,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.10</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.11</span>
     </div>
   </header>
 
@@ -21944,10 +21944,11 @@ function texCompact(tex) {
     row._cong = false;
     if (mode === "cart") {   // 3x = 4 (mod 7): solved for x
       var cgr = null;
-      try { cgr = CONG.solve(row.latex || "", mode); } catch (eCg) { cgr = { err: (eCg && eCg.message) || "Couldn't solve this congruence" }; }
+      try { cgr = CONG.solve(row.latex || "", mode, row); } catch (eCg) { cgr = { err: (eCg && eCg.message) || "Couldn't solve this congruence" }; }
       if (cgr) {
         row._cong = true; row.vars = new Set(cgr.uses || []);
         if (cgr.err) { row.kind = "err"; row.err = cgr.err; }
+        else if (cgr.pend) { row.kind = "odeinfo"; row._reDef = true; row.odeLatex = "\\text{solving}\\ldots"; row.odeNote = "in the background, about " + (cgr.pend < 1 ? "a second" : Math.ceil(cgr.pend) + " s") + " \u2014 you can keep working"; }
         else { row.kind = "odeinfo"; row.odeOK = true; row._reDef = true; row.odeLatex = cgr.lat; row.odeNote = cgr.note || null; row.odeWork = cgr.work && cgr.work.length > 1 ? cgr.work : null; }
         syncRowUI(row, mode);
         if (prevProvide) revalidateMode(mode, row, null);
@@ -42945,9 +42946,92 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     }
     return { solve: solve };
   })();
+  /* polynomial roots modulo a prime. Self-contained: the same text runs in background workers */
+  function PMOD() {
+    var err = function (m) { return new Error(m); };
+    var md = function (a, m) { a %= m; return a < 0n ? a + m : a; };
+    var inv = function (a, m) { var r = m, nr = md(a, m), t = 0n, nt = 1n; while (nr) { var q = r / nr, x = t - q * nt; t = nt; nt = x; x = r - q * nr; r = nr; nr = x; } return r === 1n ? md(t, m) : null; };
+    var pw = function (b, e, m) { var r = 1n; b = md(b, m); while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; };
+    // products of long polynomials through one product of big integers (Kronecker substitution)
+    var kmul = function (a, b, p) {
+      if (!a.length || !b.length) return []; var n = a.length + b.length - 1, w = Math.ceil((2 * p.toString(2).length + Math.min(a.length, b.length).toString(2).length + 1) / 4), zero = "0".repeat(w);
+      var pack = function (u) { var o = []; for (var i = u.length - 1; i >= 0; i--) { var h = u[i].toString(16); o.push(h.length < w ? zero.slice(h.length) + h : h); } return BigInt("0x" + o.join("")); };
+      var A = pack(a), h = (a === b ? A * A : A * pack(b)).toString(16), R = Array(n), e = h.length;
+      for (var i = 0; i < n; i++) { R[i] = e > 0 ? BigInt("0x" + h.slice(Math.max(0, e - w), e)) % p : 0n; e -= w; }
+      while (R.length && !R[R.length - 1]) R.pop(); return R;
+    };
+    var dense = function (F, p) {
+      var trim = function (a) { while (a.length && !a[a.length - 1]) a.pop(); return a; };
+      var addP = function (a, b, k) { var r = []; for (var i = 0; i < Math.max(a.length, b.length); i++) r.push(md((a[i] || 0n) + k * (b[i] || 0n), p)); return trim(r); };
+      var dm = function (a, b) { a = a.slice(); var q = [], il = inv(b[b.length - 1], p); while (a.length >= b.length) { var c = a[a.length - 1] * il % p, s = a.length - b.length; q[s] = c; for (var i = 0; i < b.length; i++) a[s + i] = md(a[s + i] - c * b[i], p); trim(a); } for (var k = 0; k < q.length; k++) q[k] = q[k] || 0n; return [q, a]; };
+      var monic = function (a) { var il = inv(a[a.length - 1], p); return a.map(function (c) { return c * il % p; }); };
+      var gcdP = function (a, b) {
+        if (p >= 4294967296n || a.length < 40) { while (b.length) { var t = dm(a, b)[1]; a = b; b = t; } return monic(a); }
+        // Euclid's algorithm in ordinary numbers (p < 2^32)
+        var P = Number(p), Pi = 1 / P, A = Float64Array.from(a, Number), B = Float64Array.from(b, Number), la = a.length, lb = b.length;
+        var red = function (v) { v -= Math.floor(v * Pi) * P; return v < 0 ? v + P : v >= P ? v - P : v; };
+        while (lb) {
+          var il = Number(inv(BigInt(B[lb - 1]), p)), ih = Math.floor(il / 65536), iw = il % 65536;
+          while (la >= lb) {
+            var c = A[la - 1]; if (c) { c = red(red(c * ih) * 65536 + c * iw); var ch = Math.floor(c / 65536), cl = c % 65536, sh = la - lb; for (var i = 0; i < lb; i++) { var y = B[i], v = y * ch; v -= Math.floor(v * Pi) * P; v = v * 65536 + y * cl; v -= Math.floor(v * Pi) * P; v = A[sh + i] - v; if (v < 0) v += P; if (v < 0) v += P; if (v >= P) v -= P; A[sh + i] = v; } }
+            la--; while (la && !A[la - 1]) la--;
+          }
+          var tA = A, tl = la; A = B; la = lb; B = tA; lb = tl;
+        }
+        return monic(Array.from(A.subarray(0, la), BigInt));
+      };
+      var ctx = function (f) {   // remainders modulo a monic f: term by term when f is sparse, with a Newton inverse when it is long and full
+        var n = f.length - 1, low = []; for (var i = 0; i < n; i++) if (f[i]) low.push([i, f[i]]);
+        var iv = null; if (low.length > 40 && n > 60) { var rf = f.slice().reverse(); iv = [1n]; for (var l = 1; l < n;) { l = Math.min(2 * l, n); var t = kmul(rf.slice(0, l), iv, p).slice(0, l); for (var q = 0; q < l; q++) t[q] = md((q ? 0n : 2n) - (t[q] || 0n), p); iv = kmul(iv, trim(t), p).slice(0, l); } }
+        return function (a) {
+          if (a.length <= n) return trim(a);
+          if (iv) { var m = a.length - n, hi = a.slice(n).reverse(), qr = kmul(trim(hi), iv, p).slice(0, m); while (qr.length < m) qr.push(0n); qr.reverse(); return addP(a.slice(0, n), kmul(trim(qr), f, p).slice(0, n), -1n); }
+          for (var i = a.length - 1; i >= n; i--) { var c = a[i] % p; if (c) for (var k = 0; k < low.length; k++) a[i - n + low[k][0]] -= c * low[k][1]; }
+          var r = Array(n); for (var z = 0; z < n; z++) r[z] = md(a[z], p); return trim(r); };
+      };
+      var pwP = function (sft, e, f) {   // (x + sft)^e modulo f
+        var red = ctx(f), r = [1n], bits = e.toString(2); for (var i = 0; i < bits.length; i++) { r = red(kmul(r, r, p)); if (bits[i] === "1") { var t = [0n].concat(r); r.forEach(function (c, k) { t[k] = (t[k] + c * sft) % p; }); r = red(trim(t)); } } return r; };
+      F = trim(F); if (F.length < 2) return [];
+      F = monic(F); var G = F.length > 2 ? gcdP(F, addP(pwP(0n, p, F), [0n, 1n], -1n)) : F, out = [], k = 1n;
+      (function go(g) {
+        if (g.length < 2) return; if (g.length === 2) { out.push(md(-g[0] * inv(g[1], p), p)); return; }
+        for (var tr = 0; tr < 200; tr++) { var h = gcdP(g, addP(pwP(k++, (p - 1n) / 2n, g), [1n], -1n)); if (h.length > 1 && h.length < g.length) { go(h); go(dm(g, h)[0]); return; } }
+        throw err("This congruence couldn't be split into its roots");
+      })(G);
+      return out;
+    };
+    // \u03A3 c\u00B7x^e = 0 for x = g^from, g^(from+1), \u2026: each term is only multiplied by g^e from one x to the next (p < 2^32)
+    var scan = function (E, p, g, from, count) {
+      var P = Number(p), Pi = 1 / P, n = E.length, V = new Float64Array(n + 1), H = new Float64Array(n + 1), L = new Float64Array(n + 1), out = [];
+      E.concat([[1n, null]]).forEach(function (t, i) { var m = Number(pw(g, t[0], p)); H[i] = Math.floor(m / 65536); L[i] = m % 65536; V[i] = Number(pw(g, t[0] * from, p) * (t[1] === null ? 1n : t[1]) % p); });
+      for (var k = 0; k < count; k++) {
+        var s0 = 0, i, y, v; for (i = 0; i < n; i++) { s0 += V[i]; y = V[i]; v = y * H[i]; v -= Math.floor(v * Pi) * P; v = v * 65536 + y * L[i]; v -= Math.floor(v * Pi) * P; V[i] = v < 0 ? v + P : v; }
+        s0 -= Math.floor(s0 * Pi + 1e-9) * P; if (s0 === 0 || s0 === P || s0 === -P) out.push(BigInt(V[n] >= P ? V[n] - P : V[n]));
+        y = V[n]; v = y * H[n]; v -= Math.floor(v * Pi) * P; v = v * 65536 + y * L[n]; v -= Math.floor(v * Pi) * P; V[n] = v < 0 ? v + P : v;
+      }
+      return out; };
+    return { kmul: kmul, dense: dense, scan: scan };
+  }
+
   var CONG = (function () {
     var TAIL = /^(.*[^\s])\s*(?:\\left\(\s*(?:\\operatorname\{mod\}|\\bmod(?![a-zA-Z])|\\mod(?![a-zA-Z]))(?:\\ |\\,|\s)*(.+)\\right\)|\\pmod\{(.+)\})\s*$/;
-    var MAXQ = 200000;
+    var MAXQ = 200000, PM = PMOD(), kmul = PM.kmul, CTX = null, JOBS = new Map();
+    // long searches run in background workers; the line is read again when they are done
+    var src = null, spawn = function (msg, done) {
+      if (!src) src = URL.createObjectURL(new Blob(["var PM=(" + PMOD.toString() + ")();onmessage=function(e){var d=e.data,r;try{r={ok:d.k==='dense'?PM.dense(d.f,d.p):PM.scan(d.e,d.p,d.g,d.from,d.n)}}catch(x){r={err:String(x&&x.message||x)}}postMessage(r)}"], { type: "text/javascript" }));
+      var w = new Worker(src); w.onmessage = function (e) { w.terminate(); done(e.data); }; w.onerror = function () { w.terminate(); done({ err: "The background search failed" }); }; w.postMessage(msg); return w; };
+    var stop = function (J) { clearTimeout(J.t); J.ws.forEach(function (w) { w.terminate(); }); };
+    var heavy = function (key, est, msgs, run) {
+      var J = JOBS.get(key); if (J && J.res) return J.res; if (J && J.err) throw err(J.err);
+      if (est < 0.15 || !CTX || typeof Worker === "undefined" || typeof document === "undefined" || typeof URL.createObjectURL !== "function") return run();
+      if (est > 240) throw err("This search would take more than 4 minutes, so it isn't started");
+      var row = CTX, wait = function () { var e = new Error("pend"); e.pend = est; return e; }; if (J) { if (J.rows.indexOf(row) < 0) J.rows.push(row); row._congJob = key; throw wait(); }
+      if (row._congJob) { var o = JOBS.get(row._congJob); if (o && !o.res && !o.err) { o.rows = o.rows.filter(function (x) { return x !== row; }); if (!o.rows.length) { stop(o); JOBS.delete(row._congJob); } } }
+      J = { rows: [row], ws: [], t: 0 }; row._congJob = key; JOBS.set(key, J); if (JOBS.size > 60) { var k0 = JOBS.keys().next().value, j0 = JOBS.get(k0); if (j0.res || j0.err) JOBS.delete(k0); }
+      J.t = setTimeout(function () { var left = msgs.length, all = []; var fin = function () { J.rows.forEach(function (x) { if (S.cart.rows.indexOf(x) >= 0 && x._congJob === key) { x._congJob = null; try { parseRow(x, "cart"); } catch (e) { } } }); };
+        try { msgs.forEach(function (m) { J.ws.push(spawn(m, function (d) { if (J.err || J.res) return; if (d.err) { J.err = d.err; stop(J); fin(); return; } all = all.concat(d.ok); if (!--left) { J.res = all; J.ws = []; fin(); } })); }); } catch (e) { J.err = "Background searches aren't available in this browser window"; stop(J); fin(); } }, 350);   // (not while the line is still being typed)
+      throw wait(); };
+    var drop = function (row) { var o = row && row._congJob && JOBS.get(row._congJob); if (o && !o.res && !o.err) { o.rows = o.rows.filter(function (x) { return x !== row; }); if (!o.rows.length) { stop(o); JOBS.delete(row._congJob); } } if (row) row._congJob = null; };
     var err = function (m) { var e = new Error(m); e.cong = 1; return e; };
     var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
     var abs = function (a) { return a < 0n ? -a : a; };
@@ -43072,7 +43156,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       for (var c = 1n, steps = 0; c < 20n; c++) { var a = 2n, b = 2n, d = 1n; while (d === 1n) { if (++steps > 600000) throw err("This modulus couldn't be factored"); a = (a * a + c) % n; b = (b * b + c) % n; b = (b * b + c) % n; d = gcd(a - b, n); } if (d !== n) return d; }
       throw err("This modulus couldn't be factored"); };
     // the roots of a polynomial modulo a large prime: gcd with x^p − x, then random splitting (Cantor–Zassenhaus)
-    var DMAX = function (p) { return p < 4294967296n ? 10000 : 3000; }, LISTMAX = 100000n;
+    var DMAX = function (p) { return p < 4294967296n ? 50000 : 15000; }, LISTMAX = 100000n;
     // a q-th root modulo p of z (known to have one), q prime: outside the q-part of the group by an inverse exponent, inside it by a discrete logarithm
     var qRoot = function (z, q, p) {
       var t = p - 1n, s = 0; while (t % q === 0n) { t /= q; s++; }
@@ -43098,7 +43182,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     };
     var rootIn = function (z, q, p) { return qRoot(z, q, p); };
     var roots = function (D, x, p) {
-      var add = function (M, e, c) { var k = String(e), o = M.get(k); c = md(c + (o ? o[1] : 0n), p); if (c) { M.set(k, [e, c]); if (M.size > 20001) throw err("This polynomial is too long"); } else M.delete(k); };
+      var add = function (M, e, c) { var k = String(e), o = M.get(k); c = md(c + (o ? o[1] : 0n), p); if (c) { M.set(k, [e, c]); if (M.size > 50001) throw err("This polynomial is too long"); } else M.delete(k); };
       var each = function (M, f) { M.forEach(function (z) { f(z[0], z[1]); }); };
       var mul = function (A, B) { if (A.size * B.size > 300000) throw err("This polynomial is too long"); var R = new Map(); each(A, function (e, c) { each(B, function (g, h) { add(R, e + g, c * h); }); }); return R; };
       var sp = function (n) {   // exponent \u2192 coefficient
@@ -43123,9 +43207,18 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         if (E.length === 1) out = [];
         else if (E.length === 2) out = powRoots(E[1][0], md(-E[0][1] * inv(E[1][1], p), p), p, true);
         else {
-          var dg = E[E.length - 1][0] / g; if (dg > BigInt(DMAX(p))) throw err("deg");
-          var f = Array(Number(dg) + 1).fill(0n); E.forEach(function (z) { f[Number(z[0] / g)] = z[1]; });
-          out = []; dense(f, p).forEach(function (y) { powRoots(g, y, p).forEach(function (q) { out.push(q); }); });   // y = x^g
+          // two ways: the factor in common with x^p \u2212 x (cost grows with the degree), or every x \u2262 0 as a power of a generator (cost grows with p)
+          var dg = E[E.length - 1][0] / g, key = p + "|" + E.map(function (z) { return z.join(":"); }).join(","), nd = Number(dg), sm = p < 4294967296n, cores = Math.max(1, Math.min(8, (typeof navigator !== "undefined" && navigator.hardwareConcurrency || 2) - 1));
+          var tD = nd > DMAX(p) ? Infinity : sm ? nd * nd * 1.2e-8 + nd * 6e-5 : nd * nd * 6e-8 + nd * 8e-5, tS = sm && E.length < 200 ? Number(p) * (E.length + 1) * 6e-9 / cores : Infinity;
+          if (tD === Infinity && tS === Infinity) throw err("Modulo " + p + ", a polynomial with several terms can have degree at most " + DMAX(p));
+          if (tD <= tS) {
+            var f = Array(nd + 1).fill(0n); E.forEach(function (z) { f[Number(z[0] / g)] = z[1]; });
+            out = []; heavy("d" + key, tD, [{ k: "dense", f: f, p: p }], function () { return PM.dense(f, p); }).forEach(function (y) { powRoots(g, y, p).forEach(function (q) { out.push(q); }); });   // y = x^g
+          } else {
+            var fc = factor(cyc), ge = 2n; while (!fc.every(function (z) { return pw(ge, cyc / z[0], p) !== 1n; })) ge++;
+            var tm = E.map(function (z) { return [z[0], z[1]]; }), N = Number(cyc), ms = []; for (var c0 = 0; c0 < cores; c0++) { var a0 = Math.floor(N * c0 / cores), b0 = Math.floor(N * (c0 + 1) / cores); ms.push({ k: "scan", e: tm, p: p, g: ge, from: BigInt(a0), n: b0 - a0 }); }
+            out = heavy("s" + key, tS, ms, function () { return PM.scan(tm, p, ge, 0n, N); }).slice();
+          }
         }
       } catch (eD) {
         if (eD && eD.coset) { eD.coset.zero = good(0n); throw eD; } if (!eD || eD.message !== "deg") throw eD;
@@ -43134,54 +43227,6 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       }
       if (good(0n)) out.push(0n);
       out = Array.from(new Set(out)); return out.length > 5000 && E && E.length === 2 ? out : out.filter(good);
-    };
-    // products of long polynomials through one product of big integers (Kronecker substitution)
-    var kmul = function (a, b, p) {
-      if (!a.length || !b.length) return []; var n = a.length + b.length - 1, w = Math.ceil((2 * p.toString(2).length + Math.min(a.length, b.length).toString(2).length + 1) / 4), zero = "0".repeat(w);
-      var pack = function (u) { var o = []; for (var i = u.length - 1; i >= 0; i--) { var h = u[i].toString(16); o.push(h.length < w ? zero.slice(h.length) + h : h); } return BigInt("0x" + o.join("")); };
-      var A = pack(a), h = (a === b ? A * A : A * pack(b)).toString(16), R = Array(n), e = h.length;
-      for (var i = 0; i < n; i++) { R[i] = e > 0 ? BigInt("0x" + h.slice(Math.max(0, e - w), e)) % p : 0n; e -= w; }
-      while (R.length && !R[R.length - 1]) R.pop(); return R;
-    };
-    var dense = function (F, p) {
-      var trim = function (a) { while (a.length && !a[a.length - 1]) a.pop(); return a; };
-      var addP = function (a, b, k) { var r = []; for (var i = 0; i < Math.max(a.length, b.length); i++) r.push(md((a[i] || 0n) + k * (b[i] || 0n), p)); return trim(r); };
-      var dm = function (a, b) { a = a.slice(); var q = [], il = inv(b[b.length - 1], p); while (a.length >= b.length) { var c = a[a.length - 1] * il % p, s = a.length - b.length; q[s] = c; for (var i = 0; i < b.length; i++) a[s + i] = md(a[s + i] - c * b[i], p); trim(a); } for (var k = 0; k < q.length; k++) q[k] = q[k] || 0n; return [q, a]; };
-      var monic = function (a) { var il = inv(a[a.length - 1], p); return a.map(function (c) { return c * il % p; }); };
-      var gcdP = function (a, b) {
-        if (p >= 4294967296n || a.length < 40) { while (b.length) { var t = dm(a, b)[1]; a = b; b = t; } return monic(a); }
-        // Euclid's algorithm in ordinary numbers (p < 2^32)
-        var P = Number(p), Pi = 1 / P, A = Float64Array.from(a, Number), B = Float64Array.from(b, Number), la = a.length, lb = b.length;
-        var red = function (v) { v -= Math.floor(v * Pi) * P; return v < 0 ? v + P : v >= P ? v - P : v; };
-        while (lb) {
-          var il = Number(inv(BigInt(B[lb - 1]), p)), ih = Math.floor(il / 65536), iw = il % 65536;
-          while (la >= lb) {
-            var c = A[la - 1]; if (c) { c = red(red(c * ih) * 65536 + c * iw); var ch = Math.floor(c / 65536), cl = c % 65536, sh = la - lb; for (var i = 0; i < lb; i++) { var y = B[i], v = y * ch; v -= Math.floor(v * Pi) * P; v = v * 65536 + y * cl; v -= Math.floor(v * Pi) * P; v = A[sh + i] - v; if (v < 0) v += P; if (v < 0) v += P; if (v >= P) v -= P; A[sh + i] = v; } }
-            la--; while (la && !A[la - 1]) la--;
-          }
-          var tA = A, tl = la; A = B; la = lb; B = tA; lb = tl;
-        }
-        return monic(Array.from(A.subarray(0, la), BigInt));
-      };
-      var ctx = function (f) {   // remainders modulo a monic f: term by term when f is sparse, with a Newton inverse when it is long and full
-        var n = f.length - 1, low = []; for (var i = 0; i < n; i++) if (f[i]) low.push([i, f[i]]);
-        var iv = null; if (low.length > 40 && n > 60) { var rf = f.slice().reverse(); iv = [1n]; for (var l = 1; l < n;) { l = Math.min(2 * l, n); var t = kmul(rf.slice(0, l), iv, p).slice(0, l); for (var q = 0; q < l; q++) t[q] = md((q ? 0n : 2n) - (t[q] || 0n), p); iv = kmul(iv, trim(t), p).slice(0, l); } }
-        return function (a) {
-          if (a.length <= n) return trim(a);
-          if (iv) { var m = a.length - n, hi = a.slice(n).reverse(), qr = kmul(trim(hi), iv, p).slice(0, m); while (qr.length < m) qr.push(0n); qr.reverse(); return addP(a.slice(0, n), kmul(trim(qr), f, p).slice(0, n), -1n); }
-          for (var i = a.length - 1; i >= n; i--) { var c = a[i] % p; if (c) for (var k = 0; k < low.length; k++) a[i - n + low[k][0]] -= c * low[k][1]; }
-          var r = Array(n); for (var z = 0; z < n; z++) r[z] = md(a[z], p); return trim(r); };
-      };
-      var pwP = function (sft, e, f) {   // (x + sft)^e modulo f
-        var red = ctx(f), r = [1n], bits = e.toString(2); for (var i = 0; i < bits.length; i++) { r = red(kmul(r, r, p)); if (bits[i] === "1") { var t = [0n].concat(r); r.forEach(function (c, k) { t[k] = (t[k] + c * sft) % p; }); r = red(trim(t)); } } return r; };
-      F = trim(F); if (F.length < 2) return [];
-      F = monic(F); var G = F.length > 2 ? gcdP(F, addP(pwP(0n, p, F), [0n, 1n], -1n)) : F, out = [], k = 1n;
-      (function go(g) {
-        if (g.length < 2) return; if (g.length === 2) { out.push(md(-g[0] * inv(g[1], p), p)); return; }
-        for (var tr = 0; tr < 200; tr++) { var h = gcdP(g, addP(pwP(k++, (p - 1n) / 2n, g), [1n], -1n)); if (h.length > 1 && h.length < g.length) { go(h); go(dm(g, h)[0]); return; } }
-        throw err("This congruence couldn't be split into its roots");
-      })(G);
-      return out;
     };
     // solution sets: every x \u2261 s (mod P), s in S
     var merge = function (A, B) {
@@ -43258,8 +43303,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (w && F.length > 1 && R1.S.length) w.push({ m: x + "\\equiv " + R1.S.slice(0, 12).join(",\\ ") + (R1.S.length > 12 ? ",\\ \\ldots" : "") + pm(R1.P), t: "put together with the Chinese remainder theorem" });
       if (R1.S.length <= 5000) R1 = shrink(R1); if (ext.length) R1.ext = ext; return R1;
     };
-    var solve = function (latex, mode) {
-      var C = split(latex); if (!C) return null;
+    var solve = function (latex, mode, row) {
+      var C = split(latex); if (!C) { drop(row); return null; }
+      CTX = row || null; try { return solve2(C, mode); } catch (e) { if (e && e.pend) return { pend: e.pend, uses: [] }; drop(row); throw e; } finally { CTX = null; }
+    };
+    var solve2 = function (C, mode) {
       var sc = makeScope(mode), used = {}, U = [], E = C.map(function (c) {
         var get = function (l) { var r; try { r = Conv.exprOf(l); } catch (e) { throw err((e && e.message) || "Check this congruence"); } if (r.bank.length) throw err("Congruences work with +, \u2212, \u00D7, \u00F7, powers and factorials"); 
           var L = [], t = math.parse(r.s.replace(/(^|[^\w.])(\d{16,})(?![\w.])/g, function (m0, a, d) { L.push(d); return a + "Zlg" + (L.length - 1); }));   // digits past 2^53 are kept exactly
@@ -43338,11 +43386,12 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         return atom(S(n), false); };
       var atoms = [], acc = new Map(); PXP.terms(PXP.poly(wr(E1))).forEach(function (tm) {
         var o = {}; tm.f.forEach(function (f) { var k = f[0].replace("Zin", "Zat"); o[k] = (o[k] || 0) + (/^Zin/.test(f[0]) ? -f[1] : f[1]); });
+        Object.keys(o).forEach(function (k) { var sq = /^Zat/.test(k) && /^sqrt\(+(\d+)\)+$/.exec(atoms[+k.slice(3)].s); if (!sq || !+sq[1]) return; var e = o[k], h = Math.floor(e / 2), n = BigInt(sq[1]); if (!h) return; o[k] = e - 2 * h; tm.c = h > 0 ? [tm.c[0] * n ** BigInt(h), tm.c[1]] : [tm.c[0], tm.c[1] * n ** BigInt(-h)]; });   // (\u221A2)^3 = 2\u221A2
         var key = Object.keys(o).filter(function (k) { return o[k]; }).sort(function (u, v) { return (/^Zmd/.test(v) ? 1 : 0) - (/^Zmd/.test(u) ? 1 : 0) || (u < v ? -1 : 1); }).map(function (k) { return k + ":" + o[k]; }).join(" ");
         var c = acc.get(key) || [0n, 1n]; acc.set(key, [c[0] * tm.c[1] + tm.c[0] * c[1], c[1] * tm.c[1]]); });
       var big = function (a, b) { a = a < 0n ? -a : a; while (b) { var x = a % b; a = b; b = x; } return a; };
       var T = []; acc.forEach(function (c, key) { if (!c[0]) return; var g = big(c[0], c[1]); T.push({ n: c[0] / g, d: c[1] / g, f: key ? key.split(" ").map(function (z) { var y = z.split(":"); return [y[0], +y[1]]; }) : [] }); });
-      if (!T.length) return { tex: "0", num: "0", cst: 0 }; if (T.length > 24) return null;
+      if (!T.length) return { tex: "0", num: "0", cst: 0 }; if (T.length > 40) return null;
       T.sort(function (a, b) { var h = function (z) { return z.f.reduce(function (s, f) { return s + (/^Zmd/.test(f[0]) ? 100 * f[1] : 0); }, 0); }; return h(b) - h(a); });
       if (T[0].n < 0n) { var po = T.findIndex(function (z) { return z.n > 0n; }); if (po > 0) T.unshift(T.splice(po, 1)[0]); }
       var pTex = function (k) { var a = DE.lat(pairs[k].a), m = DE.lat(pairs[k].m); return "\\left(" + (/[^\\({] [+-] /.test(a) ? "\\left(" + a + "\\right)" : a) + "\\ \\operatorname{mod}\\ " + (/ [+-] |^-/i.test(m) ? "\\left(" + m + "\\right)" : m) + "\\right)"; };
@@ -43365,7 +43414,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         var N = (a !== 1n || !body ? String(a) + (/^\d/.test(body) ? "\\cdot " : "") : "") + body;
         out += (neg ? (i ? " - " : "-") : i ? " + " : "") + (D ? "\\frac{" + N + "}{" + D + "}" : N);
       });
-      return { tex: out.replace(/(^|[^a-zA-Z])e\^\{1\}/g, "$1e"), num: num, cst: cst };
+      return { tex: out.replace(/\\operatorname\{Gamma\}/g, "\\Gamma").replace(/(^|[^a-zA-Z])e\^\{1\}/g, "$1e"), num: num, cst: cst };
   }
 
   /* ---- \u222B of polynomials and functions of (ax + b) mod m, any m: with t = ax + b = r + mk, each full period contributes
@@ -43487,18 +43536,18 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     };
     /* several moduli whose periods have a common multiple L (or functions with period L): with r = x mod L everything but the powers of x repeats,
        and between the jumps each remainder is a straight line in r \u2014 one formula per piece */
-    var piecePart = function (tms) {
+    var piecePart = function (tms, only) {
       var M = []; tms.forEach(function (t) { modsOf(t[1]).forEach(function (z) { if (!M.some(function (y) { return y.a === z.a && y.m === z.m; })) M.push(z); }); });
       M.forEach(function (z) { var l = linOf(z.a); z.s = l.s; z.B = l.B; z.p = "(" + z.m + ")/(" + z.s + ")"; z.pv = Math.abs(EVx(z.p)({})); z.sv = EVx(z.s)({}); z.Bv = EVx(z.B)({}); z.mv = EVx(z.m)({}); if (pure(z.m) === null || pure(z.s) === null || pure(z.B) === null || !(z.pv > 0)) throw 0; });
       var num = 1, den = 1, g = function (a, b) { return b ? g(b, a % b) : a; };   // the common period L = p\u2081\u00B7num/den
       M.forEach(function (z, i) { if (!i) return; var q = z.pv / M[0].pv, d = 1; while (d <= 60 && Math.abs(q * d - Math.round(q * d)) > 1e-11 * d) d++; if (d > 60) throw 0; var n = Math.round(q * d), h = g(n, d); n /= h; d /= h;
         if (Math.abs(EVx(simp("(" + z.p + ")/(" + M[0].p + ")"))({})) !== n / d && Math.abs(Math.abs(EVx("(" + z.p + ")/(" + M[0].p + ")")({})) - n / d) > 1e-14 * n / d) throw 0; num = num * n / g(num, n); den = g(den, d); });
-      var fsX = []; tms.forEach(function (t) { t[1].traverse(function (q) { if (q.type === "FunctionNode" && !isF(q, "mod") && has(S(q), "x") && !/\bmod\(/.test(S(q))) fsX.push(S(q)); }); });
+      var fsX = []; if (!only) tms.forEach(function (t) { t[1].traverse(function (q) { if (q.type === "FunctionNode" && !isF(q, "mod") && has(S(q), "x") && !/\bmod\(/.test(S(q))) fsX.push(S(q)); }); });
       var L = null, Lv; for (var k = 1; k <= 12 && !L; k++) { Lv = M[0].pv * num / den * k; if (fsX.every(function (f) { var y = EVx(f); return [0.31, 1.27, 2.9].every(function (x0) { return Math.abs(y({ x: x0 }) - y({ x: x0 + Lv })) < 1e-9; }); })) L = simp("abs(" + M[0].p + ")*" + num * k + "/" + den).replace(/abs\(([\d.]+)\)/g, "$1"); }
       if (!L) throw 0; if (/abs/.test(L)) L = simp((EVx(M[0].p)({}) < 0 ? "-" : "") + "(" + M[0].p + ")*" + num * (k - 1) + "/" + den);
       if (Math.abs(EVx(L)({}) - Lv) > 1e-10 * Lv) throw 0;
       var br = [{ v: 0, s: "0" }]; M.forEach(function (z) { var a = z.Bv / z.mv, b = (z.sv * Lv + z.Bv) / z.mv, lo = Math.ceil(Math.min(a, b) - 1e-9), hi = Math.floor(Math.max(a, b) + 1e-9); if (hi - lo > 40) throw 0; for (var n = lo; n <= hi; n++) { var v = (z.mv * n - z.Bv) / z.sv; if (v > 1e-9 && v < Lv - 1e-9 && !br.some(function (y) { return Math.abs(y.v - v) < 1e-9; })) br.push({ v: v, s: simp("((" + z.m + ")*" + n + "-(" + z.B + "))/(" + z.s + ")") }); } });
-      br.sort(function (a, b) { return a.v - b.v; }); br.push({ v: Lv, s: L }); if (br.length > 13) throw 0;
+      br.sort(function (a, b) { return a.v - b.v; }); br.push({ v: Lv, s: L }); if (br.length > 13) throw 0; if (only) return { L: L, Lv: Lv, br: br };
       var cum = {}, pcs = []; for (var q = 0; q < br.length - 1; q++) {
         var mid = (br[q].v + br[q + 1].v) / 2, C = {}, fs = []; M.forEach(function (z) { z.n = Math.floor((z.sv * mid + z.Bv) / z.mv); });
         var E = tms.map(function (t) { return (t[0] < 0 ? "-" : "+") + (function wr(y) { y = strip(y);
@@ -43518,10 +43567,143 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       return { L: L, Lv: Lv, pcs: pcs, F: function (i, x, R) { var K = "(((" + x + ")-(" + R + "))/(" + L + "))", o = "0", p = pcs[i];
         Object.keys(cum).forEach(function (k) { o += "+(" + cum[k] + ")*" + put(S_i(+k), "Zk", K) + "+" + (k === "0" ? "" : K + "^" + k + "*") + "((" + (p.V[k] || "0") + ")" + (p.C[k] ? "+(" + put(p.C[k], "x", R) + ")-(" + put(p.C[k], "x", p.a) + ")" : "") + ")"; }); return "(" + o + ")"; } };
     };
-    var parts = [], mixed = [], PW = null; terms.forEach(function (tm) {
+    /* everything else: f with its floors k\u1D63 = \u230A(s x + B)/m\u230B held fixed has an ordinary antiderivative P(x, k); crossing a multiple of m it jumps, so
+       F = P(x, k) \u2212 \u03A3_{j=1}^{k} [P(x_j, j) \u2212 P(x_j, j\u22121)]. The sums are closed when they can be (powers, sin, cos, e^, ln \u2192 ln \u0393),
+       and stay finite sums otherwise */
+    var genForm = function () {
+      var M = modsOf(body); if (!M.length || M.length > 3) throw 0;
+      M.forEach(function (z) { var l = linOf(z.a); z.s = l.s; z.B = l.B; z.sv = EVx(z.s)({}); z.Bv = EVx(z.B)({}); z.mv = EVx(z.m)({}); if (!(Math.abs(z.sv) > 1e-12) || !(Math.abs(z.mv) > 1e-12)) throw 0; });
+      var cstE = pure(M.map(function (z) { return "(" + z.m + ")+(" + z.s + ")+(" + z.B + ")"; }).join("+")) !== null;
+      var ratS = function (c) { for (var d = 1; d <= 60; d++) { var n = Math.round(c * d); if (Math.abs(c * d - n) < 1e-11 * d * (1 + Math.abs(c))) return d === 1 ? String(n) : n + "/" + d; } return null; };
+      var cs1 = function (str) { var t = simp(str), v = pure(t); if (v === null) return t; var a = ratS(v); if (a !== null) return a; a = ratS(v / Math.PI); if (a !== null) return "(" + a + ")*pi"; return t; };
+      // an argument written as c\u2081x + c\u2082R + \u2026 + c\u2080
+      var lin = function (str, vars) {
+        var z0 = str; vars.forEach(function (w) { z0 = put(z0, w, "0"); }); var o = vars.map(function (w) { var a = str; vars.forEach(function (y) { a = put(a, y, y === w ? "1" : "0"); }); return cs1("(" + a + ")-(" + z0 + ")"); });
+        return { c: o, c0: cs1(z0) }; };
+      var linS = function (str, vars) { var l = lin(str, vars), T = []; vars.forEach(function (w, i) { if (l.c[i] !== "0") T.push([l.c[i], w]); }); if (l.c0 !== "0" || !T.length) T.push([l.c0, ""]);
+        T = T.map(function (t) { var c = t[0], neg = false; if (c[0] === "-" && !/ [+-] /.test(c)) { neg = true; c = c.slice(1); } else if (/^\(-/.test(c) && /\)\*pi$/.test(c)) { neg = true; c = c.replace("(-", "("); } if (/ [+-] /.test(c)) c = "(" + c + ")"; return [neg, t[1] ? (c === "1" ? t[1] : (/\//.test(c) && c[0] !== "(" ? "(" + c + ")" : c) + "*" + t[1]) : c]; });
+        var p = T.findIndex(function (t) { return !t[0]; }); if (p > 0) T.unshift(T.splice(p, 1)[0]); return T.map(function (t, i) { return i ? (t[0] ? " - " : " + ") + t[1] : (t[0] ? "-" : "") + t[1]; }).join(""); };
+      var KV = M.map(function (z, i) { return "Kq" + i; }), XV = ["x"].concat(KV), kOf = function (q) { return KV[M.findIndex(function (w) { return w.a === S(strip(q.args[0])) && w.m === S(strip(q.args[1])); })]; };
+      var plain = function (q) { return S(q.transform(function (y) { if (isF(y, "mod")) { var i = +kOf(y).slice(2), z = M[i]; return math.parse("((" + z.s + ")*x+(" + z.B + ")-(" + z.m + ")*Kq" + i + ")"); } return y; })); };
+      var isLinear = function (str) { var c = math.compile(str), at0 = function (o) { var v = c.evaluate(Object.assign({}, sc, o)); if (typeof v !== "number") throw 0; return v; }, zero = {}, pt = {}; XV.forEach(function (w, i) { zero[w] = 0; pt[w] = 0.37 + 0.61 * i; });
+        var b0 = at0(zero), s0 = b0; XV.forEach(function (w) { var o = Object.assign({}, zero); o[w] = 1; s0 += (at0(o) - b0) * pt[w]; }); return Math.abs(at0(pt) - s0) < 1e-10 * (1 + Math.abs(s0)); };
+      var es = [], gs = [], addE = function (kind, u) { if (!isLinear(u)) throw 0; es.push({ kind: kind, u: linS(u, XV) }); return "Ze" + (es.length - 1); };
+      var E = (function wr(q) { q = strip(q); var t = S(q), hm = /\bmod\(/.test(t);
+        if (q.type === "ConstantNode") return t; if (q.type === "SymbolNode") return q.name;
+        if (isF(q, "mod")) return plain(q);
+        if (!hm && !has(t, "x")) { gs.push({ s: t, c: true }); return "Zg" + (gs.length - 1); }
+        if (q.type === "FunctionNode" && q.args.length === 1 && /^(sin|cos|exp)$/.test(q.fn.name)) { var u = plain(q.args[0]), l = false; try { l = isLinear(u); } catch (e) { } if (l) return addE(q.fn.name, u); }
+        if (q.type === "OperatorNode") { var o = q.args.map(strip);
+          if (q.fn === "unaryMinus") return "(-" + wr(o[0]) + ")"; if (/^(add|subtract|multiply)$/.test(q.fn)) return "(" + wr(o[0]) + q.op + wr(o[1]) + ")";
+          if (q.fn === "divide") { if (o[1].type === "ConstantNode") return "(" + wr(o[0]) + "/" + S(o[1]) + ")"; if (!/\bmod\(/.test(S(o[1]))) return "(" + wr(o[0]) + "*" + wr2("1/(" + S(o[1]) + ")") + ")"; }
+          if (q.fn === "pow") { if (/^[1-6]$/.test(S(o[1]))) return "(" + wr(o[0]) + "^" + S(o[1]) + ")"; if (!has(S(o[0]), "x") && !/\bmod\(/.test(S(o[0]))) { var ue = plain(o[1]); if (isLinear(ue)) return addE("exp", S(o[0]) === "e" ? ue : "(" + ue + ")*log(" + S(o[0]) + ")"); } } }
+        if (hm) throw 0; return wr2(t); function wr2(s0) { gs.push({ s: s0, c: !has(s0, "x") }); return "Zg" + (gs.length - 1); } })(body);
+      // products of sin, cos, e^ \u2192 sums
+      var times = function (A, B) { var ex = A.ex && B.ex ? linS("(" + A.ex + ")+(" + B.ex + ")", XV) : A.ex || B.ex, c = A.co * B.co; if (!A.tr || !B.tr) return [{ co: c, ex: ex, tr: A.tr || B.tr, ta: A.ta || B.ta }];
+        var dif = linS("(" + A.ta + ")-(" + B.ta + ")", XV), sm = linS("(" + A.ta + ")+(" + B.ta + ")", XV), m = function (k, co, a) { return { co: co, ex: ex, tr: k, ta: a }; };
+        if (A.tr === "cos" && B.tr === "cos") return [m("cos", c / 2, dif), m("cos", c / 2, sm)]; if (A.tr === "sin" && B.tr === "sin") return [m("cos", c / 2, dif), m("cos", -c / 2, sm)];
+        return A.tr === "sin" ? [m("sin", c / 2, sm), m("sin", c / 2, dif)] : [m("sin", c / 2, sm), m("sin", -c / 2, dif)]; };
+      var xj = function (z, j) { return "((" + cs1("(" + z.m + ")/(" + z.s + ")") + ")*" + j + "-(" + cs1("(" + z.B + ")/(" + z.s + ")") + "))"; };
+      var P = [], push = function (q, e, g) { P.push({ q: q, ex: e ? e.ex : null, tr: e ? e.tr : null, ta: e ? e.ta : null, g: g || null }); };
+      var zeroC = function (u) { return !u || lin(u, XV).c[0] === "0"; }, wc = function (u) { return lin(u, XV).c[0]; };
+      PXP.terms(PXP.poly(E)).forEach(function (z) {
+        var co = "(" + z.c[0] + "/" + z.c[1] + ")", p = 0, ls = [{ co: 1, ex: null, tr: null, ta: null }], g = [], ks = false;
+        z.f.forEach(function (f) { if (f[0] === "x") p = f[1]; else if (/^Ze/.test(f[0])) { var e = es[+f[0].slice(2)], a = e.kind === "exp" ? { co: 1, ex: e.u, tr: null, ta: null } : { co: 1, ex: null, tr: e.kind, ta: e.u }; if (/Kq/.test(e.u)) ks = true; for (var i = 0; i < f[1]; i++) { var n = []; ls.forEach(function (l) { n = n.concat(times(l, a)); }); ls = n; } }
+          else if (/^Zg/.test(f[0]) && !gs[+f[0].slice(2)].c) g.push("(" + gs[+f[0].slice(2)].s + ")^" + f[1]); else co += "*(" + (/^Zg/.test(f[0]) ? gs[+f[0].slice(2)].s : f[0]) + ")^" + f[1]; });
+        ls.forEach(function (e) {
+          var c0 = co + "*(" + (ratS(e.co) || e.co) + ")";
+          if (g.length) {
+            if (ks) throw 0; var str = (p ? "x^" + p + "*" : "") + g.map(function (y) { return y.replace(/\^1$/, ""); }).join("*") + (e.ex ? "*exp(" + e.ex + ")" : "") + (e.tr ? "*" + e.tr + "(" + e.ta + ")" : ""), G = antiX(str), T0 = null;
+            try { T0 = PXP.terms(PXP.poly(G)); } catch (e0) { }
+            if (T0 && T0.length < 9) T0.forEach(function (y) { var q = c0 + "*(" + y.c[0] + "/" + y.c[1] + ")", at = []; y.f.forEach(function (f) { if (has(f[0], "x") && f[0] !== "x") at.push(f[0] + (f[1] > 1 ? "^" + f[1] : "")); else q += "*(" + f[0] + ")^" + f[1]; }); push(q, null, at.length ? at.join("*") : null); }); else push(c0, null, G);
+            return; }
+          var a = zeroC(e.ex), b = zeroC(e.tr ? e.ta : null);
+          if (a && b) { if (ks && M.length === 1) push(c0 + "*(x^" + (p + 1) + "-" + xj(M[0], "Kq0") + "^" + (p + 1) + ")/" + (p + 1), e); else push(c0 + "*x^" + (p + 1) + "/" + (p + 1), e); return; }   // (from the last jump on: fewer sums)
+          if (!a && !b) { if (p) throw 0; var wa = wc(e.ex), wb = wc(e.ta), dn = "/((" + wa + ")^2+(" + wb + ")^2)", oth = e.tr === "sin" ? "cos" : "sin"; push(c0 + "*(" + wa + ")" + dn, e); push(c0 + "*(" + (e.tr === "sin" ? "-" : "") + "(" + wb + "))" + dn, { ex: e.ex, tr: oth, ta: e.ta }); return; }
+          var iw = "(1/(" + wc(b ? e.ex : e.ta) + "))", f = 1, sg = 1, kd = e.tr;
+          for (var i = 0; i <= p; i++) { if (!b) { if (kd === "sin") { sg = -sg; kd = "cos"; } else kd = "sin"; } push(c0 + "*(" + sg * f + ")*x^" + (p - i) + "*" + iw + "^" + (i + 1), { ex: e.ex, tr: kd, ta: e.ta }); f *= p - i; sg = -sg; } }); });
+      if (P.length > 40) throw 0;
+      // one entry with x and the floors replaced; arguments rewritten in the letters vs
+      var sub = function (t, map, vs) { var f = function (str) { Object.keys(map).forEach(function (k) { str = put(str, k, "Y" + k); }); Object.keys(map).forEach(function (k) { str = put(str, "Y" + k, map[k]); }); return str; };
+        return { q: f(t.q), ex: t.ex ? linS(f(t.ex), vs) : null, tr: t.tr, ta: t.tr ? linS(f(t.ta), vs) : null, g: t.g ? S(math.parse(f(t.g)).transform(function (y) { return y; })) : null }; };
+      var val = function (t) { return "(" + t.q + ")" + (t.ex && t.ex !== "0" ? "*e^(" + t.ex + ")" : "") + (t.tr ? "*" + t.tr + "(" + t.ta + ")" : "") + (t.g ? "*" + (/^\w+\(/.test(t.g) ? t.g : "(" + t.g + ")") : ""); };
+      var gLin = function (g, j) {   // ln|\u03B1j + \u03B2|
+        var m = /^log\((?:abs\()?(.*?)\)?\)$/.exec(g || ""); if (!m) return null; var u = g.replace(/^log\(/, "").replace(/\)$/, "").replace(/^abs\((.*)\)$/, "$1"); try { var c = math.compile(u), h = function (v) { var o = Object.assign({}, sc); o[j] = v; return c.evaluate(o); }; if (Math.abs(h(2) - 2 * h(1) + h(0)) > 1e-10 || Math.abs(h(5.5) - 5.5 * (h(1) - h(0)) - h(0)) > 1e-9) return null; var l = lin(u, [j]); return { a: l.c[0], b: l.c0 }; } catch (e) { return null; } };
+      var posOnly = false;
+      // \u03A3_{j=1}^{K} of a list of entries in Kj: { closed: string, rest: entries without a closed sum }
+      var sumUp = function (L, K, kLin) {   // kLin(c): c\u00B7K written with the letters of the answer
+        var G = {}, closed = "0", rest = [];
+        L.forEach(function (t) { var k = [t.ex, t.tr, t.ta, t.g].join("\u0001"); (G[k] = G[k] || { e: t, q: [] }).q.push(t.q); });
+        Object.keys(G).forEach(function (k) { var e = G[k].e, C = {}, Q;
+          try { Q = PXP.terms(PXP.poly("(" + G[k].q.join(")+(") + ")")); } catch (eQ) { rest.push(Object.assign({}, e, { q: "(" + G[k].q.join(")+(") + ")" })); return; }
+          Q.forEach(function (z) { var i = 0, o = "(" + z.c[0] + "/" + z.c[1] + ")"; z.f.forEach(function (f) { if (f[0] === "Kj") i = f[1]; else o += "*(" + f[0] + ")^" + f[1]; }); (C[i] = C[i] || []).push(o); });
+          Object.keys(C).forEach(function (i) { i = +i; var co = "(" + C[i].join("+") + ")", r0 = function () { rest.push(Object.assign({}, e, { q: co + (i ? "*Kj^" + i : "") })); }, la = e.ex ? lin(e.ex, ["Kj"]) : null, lb = e.tr ? lin(e.ta, ["Kj"]) : null, pre = "";
+            if (/Kj|Zm|ZF/.test((e.ex && la.c0) + (lb ? lb.c0 : "")) || /ZF|Zmd/.test(co + (e.ex || "") + (e.ta || "") + (e.g || ""))) { r0(); return; }
+            if (e.g && has(e.g, "Kj")) { var lg = !i && !e.ex && !e.tr ? gLin(e.g, "Kj") : null; if (!lg) { r0(); return; } var av = EVx(lg.a)({}), bv = EVx(lg.b)({}); if (!(av > 0) || !(1 + bv / av > 0)) { r0(); return; } posOnly = true;
+              var sh = cs1("1+(" + lg.b + ")/(" + lg.a + ")"); closed += "+" + co + "*(" + (lg.a === "1" ? "0" : "(" + K + ")*log(" + lg.a + ")") + "+log(Gamma(" + (kLin.top ? kLin.top + "+" + sh : linS(K + "+" + sh, kLin.vars)) + "))" + (sh === "1" || sh === "2" ? "" : "-log(Gamma(" + sh + "))") + ")"; return; }
+            if (e.g) pre += "*" + e.g; if (la && la.c[0] === "0") { pre += "*e^(" + la.c0 + ")"; la = null; } if (lb && Math.abs(Math.sin(EVx(lb.c[0])({}) / 2)) < 1e-11) { pre += "*" + e.tr + "(" + lb.c0 + ")"; lb = null; }
+            var A = function (c, ph) { return linS("(" + kLin(c) + ")+(" + ph + ")", kLin.vars); }, sum;
+            if (!la && !lb) sum = put(S_i(i), "Zk", "((" + K + ")+1)") + (i ? "" : "-1");
+            else if (la && lb) { if (i) { r0(); return; } var a = la.c[0], b = lb.c[0], f = lb.c0; pre += "*e^(" + la.c0 + ")";
+              sum = "(e^(" + A(a, "2*(" + a + ")") + ")*" + e.tr + "(" + A(b, f) + ")-e^(" + A(a, a) + ")*" + e.tr + "(" + A(b, "(" + b + ")+(" + f + ")") + ")-e^(" + cs1("2*(" + a + ")") + ")*" + e.tr + "(" + f + ")+e^(" + a + ")*" + e.tr + "(" + cs1("(" + b + ")+(" + f + ")") + "))/(e^(" + cs1("2*(" + a + ")") + ")-2*e^(" + a + ")*cos(" + b + ")+1)"; }
+            else if (i > 2) { r0(); return; }
+            else { var kd = la ? "exp" : e.tr, th = (la || lb).c[0], ph = (la || lb).c0, kk = kd, sg = 1, q; for (q = 0; q < i; q++) { if (kk === "cos") kk = "sin"; else if (kk === "sin") { kk = "cos"; sg = -sg; } }
+              var B0 = { cos: "(sin(Zu)-sin(Zv))/(2*sin(Zh/2))", sin: "(cos(Zv)-cos(Zu))/(2*sin(Zh/2))", exp: "(Zu-Zv)*Zw/(Zw-1)" };
+              if (!i) sum = kd === "exp" ? "(e^(" + A(th, "(" + ph + ")+(" + th + ")") + ")-e^(" + cs1("(" + ph + ")+(" + th + ")") + "))/(e^(" + th + ")-1)" : put(put(put(B0[kd], "Zu", A(th, "(" + ph + ")+(" + th + ")/2")), "Zv", cs1("(" + ph + ")+(" + th + ")/2")), "Zh", th);
+              else { var bs = { cos: "(sin(Zg*Zh+Zp+Zh/2)-sin(Zp+Zh/2))/(2*sin(Zh/2))", sin: "(cos(Zp+Zh/2)-cos(Zg*Zh+Zp+Zh/2))/(2*sin(Zh/2))", exp: "(e^(Zg*Zh+Zp+Zh)-e^(Zp+Zh))/(e^Zh-1)" }, D = math.parse(bs[kk]); for (q = 0; q < i; q++) D = math.derivative(D, "Zh", { simplify: false });
+                var ag = function (n) { var t = S(n); return has(t, "Zg") ? A(th, put(put(put(t, "Zg", "0"), "Zp", ph), "Zh", th)) : cs1(put(put(t, "Zp", ph), "Zh", th)); };
+                sum = "(" + sg + ")*(" + put(S(D.transform(function (n) { if (n.type === "FunctionNode" && /^(sin|cos)$/.test(n.fn.name)) return math.parse(n.fn.name + "(" + ag(n.args[0]) + ")"); if (n.type === "OperatorNode" && n.fn === "pow" && S(strip(n.args[0])) === "e") return math.parse("e^(" + ag(n.args[1]) + ")"); if (n.type === "FunctionNode" && n.fn.name === "log" && S(n.args[0]) === "e") return math.parse("1"); return n; })), "Zg", K) + ")"; sum = put(put(sum, "Zh", th), "Zp", ph); } }
+            closed += "+" + co + pre + "*(" + sum + ")"; }); });
+        return { closed: closed, rest: rest }; };
+      var neg = function (t) { return Object.assign({}, t, { q: "-(" + t.q + ")" }); }, cInd = indef, bl = pure(lo), bh = pure(hi), out;
+      if (!indef && bl !== null && bh !== null && cstE) {   // number to number: every jump written out
+        var fl = function (z, x) { return Math.floor((z.sv * x + z.Bv) / z.mv + 1e-10); }, at1 = function (xs, xv) { var mp = { x: xs }; M.forEach(function (z, i) { mp[KV[i]] = String(fl(z, xv)); }); return P.map(function (t) { return val(sub(t, mp, [])); }).join("+"); };
+        var J = [], big = 0; M.forEach(function (z, r) { var a = fl(z, bl), b = fl(z, bh); big += Math.abs(b - a); if (big > 400) throw 0; for (var j = Math.min(a, b) + 1; j <= Math.max(a, b); j++) { var xs = cs1(xj(z, "(" + j + ")")), xv = (z.mv * j - z.Bv) / z.sv; [j, j - 1].forEach(function (kk, side) { var mp = { x: xs }; M.forEach(function (y, q) { var e = (y.sv * xv + y.Bv) / y.mv; mp[KV[q]] = String(q === r ? kk : (y.sv / y.mv > 0) === (q > r) ? Math.floor(e + 1e-10) : Math.ceil(e - 1e-10) - 1); }); J.push((side ? 1 : -1) * (b > a ? 1 : -1) > 0 ? "+(" + P.map(function (t) { return val(sub(t, mp, [])); }).join("+") + ")" : "-(" + P.map(function (t) { return val(sub(t, mp, [])); }).join("+") + ")"); }); } });
+        var nd = modNF(math.parse("(" + at1(hi, bh) + ")-(" + at1(lo, bl) + ")" + J.join("")), [], false); if (nd && nd.tex.length < 700) return { tex: nd.tex, G: null, value: EVx(nd.num), num: nd.num };
+        if (M.length > 1) throw 0; }
+      if (!indef && (bl === null || hi !== "x" && bh === null)) throw 0;
+      var prs = M.map(function (z) { return { a: z.a, m: z.m }; }), Rv = M.map(function (z, i) { return "Zmd" + i; }), Ks = M.map(function (z, i) { return "(((" + z.s + ")*x+(" + z.B + ")-Zmd" + i + ")*(" + cs1("1/(" + z.m + ")") + "))"; }), vs = ["x"].concat(Rv), mpX = { x: "x" }; KV.forEach(function (k, i) { mpX[k] = Ks[i]; });
+      var str = P.map(function (t) { return val(sub(t, mpX, vs)); }).join("+"), sums = [];
+      M.forEach(function (z, r) {
+        var L = []; ["Kj", "(Kj-1)"].forEach(function (kk, side) { var mp = { x: xj(z, "Kj") }; M.forEach(function (y, q) { mp[KV[q]] = q === r ? kk : "ZF" + q; }); P.forEach(function (t) { var u = sub(t, mp, ["Kj"].concat(M.map(function (y, q) { return "ZF" + q; }))); L.push(side ? neg(u) : u); }); });
+        var kl = function (c) { return "(" + c + ")*" + Ks[r]; }; kl.vars = vs; kl.top = "(" + linS("(" + z.s + ")*x+(" + z.B + ")-Zmd" + r, vs) + ")/(" + z.m + ")"; var U = sumUp(L, Ks[r], kl); if (U.closed !== "0") str += "-(" + U.closed + ")"; if (U.rest.length) sums.push({ r: r, z: z, L: U.rest }); });
+      if (!indef) { if (M.some(function (z) { return Math.floor((z.sv * bl + z.Bv) / z.mv + 1e-10) !== 0; })) throw 0; var m0 = { x: lo }; KV.forEach(function (k) { m0[k] = "0"; }); str += "-(" + P.map(function (t) { return val(sub(t, m0, [])); }).join("+") + ")"; }
+      var comm = false; if (M.length > 1) for (var a1 = 0; a1 < M.length; a1++) for (var b1 = a1 + 1; b1 < M.length; b1++) { var qq = M[a1].mv / M[a1].sv / (M[b1].mv / M[b1].sv), dq = 1; while (dq <= 60 && Math.abs(qq * dq - Math.round(qq * dq)) > 1e-10 * dq) dq++; if (dq <= 60) comm = true; }
+      if (comm) {   // their jumps coincide: one formula per piece of the common period L, x = L k + r
+        var Qp = piecePart(terms, true), ps = Qp.br.length - 1, kS = "((x-Zmd0)*(" + cs1("1/(" + Qp.L + ")") + "))", nP = [], cR = M.map(function (z) { return Math.round(z.sv * Qp.Lv / z.mv); });
+        for (var i = 0; i < ps; i++) nP.push(M.map(function (z) { return Math.floor((z.sv * (Qp.br[i].v + Qp.br[i + 1].v) / 2 + z.Bv) / z.mv); }));
+        var fm = function (pi, ex, kk) { var o = {}; KV.forEach(function (k, r) { o[k] = "(" + (nP[pi][r] + ex * cR[r]) + "+" + cR[r] + "*" + kk + ")"; }); return o; }, all = [];
+        for (i = 0; i < ps; i++) {
+          var st = P.map(function (t) { return val(sub(t, Object.assign({ x: "x" }, fm(i, 0, kS)), ["x", "Zmd0"])); }).join("+");
+          [1, 0].forEach(function (inc) { var L = [];
+            for (var t = 1; t <= ps; t++) { if ((t <= i ? 1 : 0) !== inc) continue; var xt = "((" + Qp.L + ")*(Kj-1)+(" + Qp.br[t].s + "))"; [[t === ps ? 0 : t, t === ps ? 1 : 0, 1], [t - 1, 0, 0]].forEach(function (w) { P.forEach(function (y) { var u = sub(y, Object.assign({ x: xt }, fm(w[0], w[1], "(Kj-1)")), ["Kj"]); L.push(w[2] ? u : neg(u)); }); }); }
+            if (!L.length) return; var kl = function (c) { return "(" + c + ")*" + kS + (inc ? "+(" + c + ")" : ""); }; kl.vars = ["x", "Zmd0"]; var U = sumUp(L, inc ? "(" + kS + "+1)" : kS, kl); if (U.rest.length) throw 0; st += "-(" + U.closed + ")"; });
+          if (!indef) { var mz = { x: lo }; KV.forEach(function (k) { mz[k] = "0"; }); st += "-(" + P.map(function (t) { return val(sub(t, mz, [])); }).join("+") + ")"; }
+          var nc = modNF(math.parse(st), [{ a: "x", m: Qp.L }], false); if (!nc) throw 0; all.push(nc); }
+        return { cases: { tex: "\\begin{cases}" + all.map(function (z, i) { return z.tex + "&" + DE.lat(Qp.br[i].s) + "\\le x\\ \\operatorname{mod}\\ " + DE.lat(Qp.L) + "<" + DE.lat(Qp.br[i + 1].s); }).join("\\\\") + "\\end{cases}", num: all.reduceRight(function (o, z, i) { return o === null ? "(" + z.num + ")" : "((mod(x,(" + Qp.L + ")) < " + Qp.br[i + 1].s + ") ? (" + z.num + ") : " + o + ")"; }, null) } }; }
+      var n0 = modNF(math.parse(str), prs, indef); if (!n0) throw 0;
+      var ix = ["n", "j", "k", "p", "q"].filter(function (c) { return sc[c] === undefined && !has(S(body), c); })[0]; if (!ix) throw 0;
+      var tex = n0.tex, ev = [];
+      sums.forEach(function (s) { var pj = [], js = s.L.map(val).join("+"); M.forEach(function (y, q) { if (q === s.r) return; var a = linS("(" + y.s + ")*" + xj(s.z, ix) + "+(" + y.B + ")", [ix]); pj.push({ a: a, m: y.m }); js = put(js, "ZF" + q, "((" + a + ")-Zmd" + (pj.length - 1) + ")*(" + cs1("1/(" + y.m + ")") + ")"); });
+        var nj = modNF(math.parse(put(js, "Kj", ix)), pj, false); if (!nj || nj.tex.length > 900) throw 0; if (nj.tex === "0") return; var pl = false; if (nj.tex[0] === "-") { var nm = modNF(math.parse("-(" + put(js, "Kj", ix) + ")"), pj, false); if (nm && nm.tex[0] !== "-") { nj = nm; pl = true; } }
+        tex += (pl ? " + " : " - ") + "\\sum_{" + ix + "=1}^{\\left\\lfloor " + (s.z.m === "1" ? DE.lat(s.z.a) : "\\frac{" + DE.lat(s.z.a) + "}{" + DE.lat(s.z.m) + "}") + "\\right\\rfloor}\\left(" + nj.tex + "\\right)";
+        ev.push({ r: s.r, c: math.compile(s.L.map(val).join("+")) }); });
+      if (tex.length > 2600) throw 0;
+      var lgS = { Gamma: function (z) { return { lg: z }; } }, c0 = math.compile(n0.num.replace(/\blog\(Gamma\(/g, "Zlg((")), cache = {};
+      var zlg = function (z) { return z > 0 ? (typeof lnGammaNum === "function" ? lnGammaNum(z) : (function (y) { var a = 0; while (y < 9) { a -= Math.log(y); y++; } var i2 = 1 / (y * y); return a + (y - 0.5) * Math.log(y) - y + 0.9189385332046728 + (1 / 12 - i2 * (1 / 360 - i2 * (1 / 1260 - i2 / 1680))) / y; })(z)) : NaN; };
+      var free = {}; body.traverse(function (q, path) { if (q.type === "SymbolNode" && path !== "fn" && !/^(x|e|pi)$/.test(q.name)) free[q.name] = 1; }); free = Object.keys(free);
+      var Gf = function (o) { var e = Object.assign({}, sc, o, { Zlg: zlg }), v = c0.evaluate(e); v = typeof v === "number" ? v : v && Math.abs(v.im) < 1e-12 ? v.re : NaN;
+        ev.forEach(function (s, w) { var z = M[s.r], g = function (nm) { return EVx(z[nm])(o); }, sv = z.sv, Bv = z.Bv, mv = z.mv, key; if (free.length) { sv = g("s"); Bv = g("B"); mv = g("m"); } key = w + "|" + free.map(function (f) { return e[f]; }).join(",");
+          var ca = cache[key] || (Object.keys(cache).length > 20 ? (cache = {}) : 0, cache[key] = { p: [0], m: [0] }), k = Math.floor((sv * o.x + Bv) / mv); if (Math.abs(k) > 20000) { v = NaN; return; }
+          var tm = function (j) { var x0 = (mv * j - Bv) / sv, h = Object.assign({}, e, { Kj: j }); M.forEach(function (y, q) { if (q === s.r) return; var t = (y.sv * x0 + y.Bv) / y.mv; h["ZF" + q] = q < s.r ? Math.ceil(t - 1e-12) - 1 : Math.floor(t + 1e-12); }); var u = s.c.evaluate(h); return typeof u === "number" ? u : NaN; };
+          while (k > 0 && ca.p.length <= k) ca.p.push(ca.p[ca.p.length - 1] + tm(ca.p.length)); while (k < 0 && ca.m.length <= -k) ca.m.push(ca.m[ca.m.length - 1] - tm(1 - ca.m.length)); v -= k >= 0 ? ca.p[k] : ca.m[-k]; });
+        return v; };
+      return { tex: tex, G: Gf, sums: ev.length, pos: posOnly };
+    };
+    var parts = [], mixed = [], PW = null, GF = null; terms.forEach(function (tm) {
       if (modsOf(tm[1]).length > 1) { mixed.push(tm); return; }
       try { parts.push(onePart(tm)); } catch (e1) { try { parts.push(trigPart(tm)); } catch (e2) { mixed.push(tm); } } });
-    if (mixed.length) PW = piecePart(mixed);
+    if (mixed.length) { try { PW = piecePart(mixed); } catch (e3) { GF = genForm(); } }
     var pairs = [], cur = 0, at = function (x) {   // the antiderivative at x (cur: the piece, when x isn't a number)
       var o = parts.map(function (P) {
         if (!P.pr) return P.sgn + "(" + P.F(x) + ")";
@@ -43534,22 +43716,36 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     };
     var pairSym = function (a, m) { var i = pairs.findIndex(function (q) { return q.a === a && q.m === m; }); if (i < 0) { pairs.push({ a: a, m: m }); i = pairs.length - 1; } if (i > 5) throw 0; return "Zmd" + i; };
     var whole1 = function () { return modNF(math.parse(indef ? at("x") : "(" + at(hi) + ")-(" + at(lo) + ")"), pairs, indef && !PW); }, nf;
-    if (PW && (indef || pure(lo) === null || pure(hi) === null)) {
+    if (GF && GF.cases) { nf = GF.cases; GF = null; PW = {}; }
+    else if (GF) nf = { tex: GF.tex, num: GF.num || "0" };
+    else if (PW && (indef || pure(lo) === null || pure(hi) === null)) {
       if (!indef && pure(lo) === null) return; var all = PW.pcs.map(function (p, i) { cur = i; return whole1(); }); if (all.some(function (z) { return !z; })) return;
       var top = indef ? "x" : hi, md = "mod((" + top + "),(" + PW.L + "))", pn = pairs.findIndex(function (q) { return q.a === top && q.m === PW.L; }), cond = pn < 0 ? null : DE.lat(top) + "\\ \\operatorname{mod}\\ " + DE.lat(PW.L); if (!cond) return;
       if (/ [+-] /.test(DE.lat(top))) cond = "\\left(" + DE.lat(top) + "\\right)\\ \\operatorname{mod}\\ " + DE.lat(PW.L);
       nf = { tex: "\\begin{cases}" + all.map(function (z, i) { return z.tex + "&" + DE.lat(PW.pcs[i].a) + "\\le " + cond + "<" + DE.lat(PW.pcs[i].hs); }).join("\\\\") + "\\end{cases}", num: all.reduceRight(function (o, z, i) { return o === null ? "(" + z.num + ")" : "((" + md + " < " + PW.pcs[i].hs + ") ? (" + z.num + ") : " + o + ")"; }, null) };
     } else nf = whole1();
-    if (!nf || nf.tex.length > (PW ? 4000 : 2400)) return;
+    if (!nf || nf.tex.length > (PW || GF ? 9000 : 2400)) return;
     // checks: F(b) \u2212 F(a) against the integral itself, summed numerically across the jumps
-    var f = EVx(S(body)), G = EVx(nf.num), num = function (a, b) { var N = 24000, h = (b - a) / N, s0 = 0, mx = 0; for (var i = 0; i < N; i++) { var y = f({ x: a + (i + 0.5) * h }); s0 += y; mx = Math.max(mx, Math.abs(y)); } return [s0 * h, mx * Math.abs(h) * 60 + 1e-7]; };
+    var f = EVx(S(body)), G = GF ? GF.value || GF.G : EVx(nf.num), GLx = [0.1834346424956498, 0.525532409916329, 0.7966664774136267, 0.9602898564975363], GLw = [0.362683783378362, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763], brk = modsOf(body).map(function (z) { var l = linOf(z.a); return [EVx(l.s), EVx(l.B), EVx(z.m)]; });
+    var num = function (a, b) {   // 8-point Gauss between the jumps, finer towards the ends and 0
+      if (a > b) { var q0 = num(b, a); return [-q0[0], q0[1]]; } var c = [a, b], w = b - a; if (!(w > 0)) return [0, 1e-9];
+      brk.forEach(function (z) { var s1 = z[0]({}), B = z[1]({}), m = z[2]({}), k0 = (s1 * a + B) / m, k1 = (s1 * b + B) / m; for (var k = Math.ceil(Math.min(k0, k1)); k <= Math.max(k0, k1) && c.length < 4000; k++) c.push((m * k - B) / s1); });
+      for (var i = 1; i < 26; i++) { var h = w * Math.pow(2, -i); c.push(a + h, b - h); if (a < 0 && b > 0) c.push(h, -h); } for (var g = Math.ceil(a); g < b && c.length < 6000; g++) c.push(g);
+      c = c.filter(function (x) { return x >= a && x <= b; }).sort(function (x, y) { return x - y; }); var s0 = 0, ab = 0;
+      for (i = 1; i < c.length; i++) { var hh = (c[i] - c[i - 1]) / 2, md = (c[i] + c[i - 1]) / 2; if (hh < 1e-13) continue; for (var q = 0; q < 4; q++) { var y1 = f({ x: md - hh * GLx[q] }), y2 = f({ x: md + hh * GLx[q] }); s0 += hh * GLw[q] * (y1 + y2); ab += hh * GLw[q] * (Math.abs(y1) + Math.abs(y2)); } }
+      return [s0, 1e-7 * (1 + ab)]; };
     var same = function (val, a, b) { var q = num(a, b); return isFinite(val) && Math.abs(val - q[0]) <= q[1]; };
+    var negOK = true; if (GF && !GF.value) negOK = isFinite(G({ x: -3.3 })) && isFinite(G({ x: -0.4 })) && isFinite(f({ x: -3.3 })) && same(G({ x: 2.2 }) - G({ x: -6.1 }), -6.1, 2.2);   // otherwise the formula is for x > 0
     if (indef) {
-      if (![[0.3, 7.7], [-6.1, 2.2], [1.1, 1.9]].every(function (q) { return same(G({ x: q[1] }) - G({ x: q[0] }), q[0], q[1]); })) return;
-      if (![0.37, 1.61, 4.43, -2.29].every(function (x0) { var h = 1e-6, d = (G({ x: x0 + h }) - G({ x: x0 - h })) / (2 * h), y = f({ x: x0 }); return Math.abs(d - y) < 1e-4 * (1 + Math.abs(y)); })) return;
-    } else { var eL = EVx(lo), eH = EVx(hi); if (![0.9, 2.3, 5.2].every(function (x0) { var o = { x: x0 }; if (v === "x" && (has(lo, "x") || has(hi, "x"))) { } return same(G(o), eL(o), eH(o)); })) return; }
+      if (![[0.3, 7.7], [-6.1, 2.2], [1.1, 1.9]].every(function (q) { if (q[0] < 0 && !negOK) return true; return same(G({ x: q[1] }) - G({ x: q[0] }), q[0], q[1]); })) return;
+      if (![0.37, 1.61, 4.43, -2.29].every(function (x0) { if (x0 < 0 && !negOK) return true; var h = 1e-6, d = (G({ x: x0 + h }) - G({ x: x0 - h })) / (2 * h), y = f({ x: x0 }); return Math.abs(d - y) < 1e-4 * (1 + Math.abs(y)); })) return;
+    } else { var eL = EVx(lo), eH = EVx(hi); if (![0.9, 2.3, 5.2].every(function (x0) { var o = { x: x0 }; if (v === "x" && (has(lo, "x") || has(hi, "x"))) { } if (GF && !GF.value) { var gl = G({ x: eL(o) }); if (!isFinite(gl)) gl = G({ x: eL(o) + 1e-9 }); return same(G(o) - gl, eL(o), eH(o)); } return same(G(o), eL(o), eH(o)); })) return;
+      if (GF && !GF.value) { var gl0 = G({ x: eL({}) }); if (!isFinite(gl0)) gl0 = G({ x: eL({}) + 1e-9 }); if (Math.abs(gl0) > 1e-7) return; } }   // (F(lower limit) = 0: the formula is the integral itself)
     row.odeLatex = "=" + nf.tex + (indef ? "+C" : ""); row.odeText = null; row.odeNumFallback = false;
     row.odeNote = (indef ? "exact antiderivative" : "exact") + " \u00B7 checked \u2713"; row._modT = row.odeLatex;
+    if (GF && !GF.value) { if (!negOK) row.odeNote += " \u00B7 for x > 0"; else if (GF.sums) row.odeNote += " \u00B7 for x < 0 the sum runs backwards, with a minus sign"; if (GF.sums) row.odeNote = row.odeNote.replace(/^exact/, "exact, with a finite sum:");
+      if (negOK && (indef || lo === "0" && hi === "x")) { var gb = G({ x: 0 }), src = nf.tex; if (isFinite(gb)) row.exactAnti = { ast: { isNode: true, toString: function () { return src; }, _cf: { evaluate: function (o) { return G(o); } } }, v: "x", base: gb }; }
+      return; }
     if (indef || lo === "0" && hi === "x") { var g0 = G({ x: 0 }); if (isFinite(g0)) row.exactAnti = { ast: math.parse(nf.num), v: "x", base: g0 }; }   // the curve is drawn from the formula
   }
 
@@ -59288,7 +59484,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   }
   // Startup runs only the fast checks (the full suite took ~9 s and froze the page on every load);
   // open the file with ?selftest in the URL, or call TRIGRAPH_RUN_SELFTESTS() in the console, for all.
-  var HEAVY_TESTS = { "contour integral": 1, "nested integral with embedded parenthesized integral": 1,
+  var HEAVY_TESTS = { "integrals of mod": 1, "congruences": 1, "polynomial regression is the exact least-squares optimum (ill-conditioned years data)": 1, "contour integral": 1, "nested integral with embedded parenthesized integral": 1,
     "idotsint 4D (exact, nested)": 1, "integral with multiple simultaneous interior singularities": 1,
     "idotsint 6D (Monte Carlo)": 1, "6D quasi-Monte Carlo accuracy": 1, "prime counting beyond the sieve": 1,
     "brachistochrone integral": 1, "vector-valued integral with interior singularities": 1, "high-precision engine (30 digits)": 1 };
@@ -59484,7 +59680,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     chk("mod in tables", function () { return [["-7 mod 3", 2], ["20 mod 2n", 20], ["7mod3", 1], ["2n+3 (mod 5)", 2], ["2n + 3 mod 5", 37], ["mod(7,3)", 1], ["2 mod(7,3)", 2], ["(n+1) mod 4 + 1", 3], ["n^2 mod (2+3)", 4], ["5 - 7 mod 3", 4]].every(function (c) { return evalCellSrc(c[0], { n: 17 }) === c[1]; }); });
     chk("integrals of mod", function () {
       var t = function (l, ans) { var res = Conv.convertLatex(l, MODE.cart), row = { latex: l, kind: "plot", s: res.s, bank: res.bank }; modAnti(row, "cart"); return !!row.odeLatex && (ans === undefined || row.odeLatex.replace(/\s/g, "") === ans); }, M = "\\operatorname{mod}";
-      return t("\\int x" + M + "\\pi dx") && t("\\int x\\left(x" + M + "3\\right)dx") && t("\\int_{0}^{7}x\\left(x" + M + "3\\right)dx", "=\\frac{209}{6}") && t("\\int\\sin\\left(x" + M + "2\\right)dx") && /* sin times mod, mixed moduli */ t("\\int\\sin\\left(x\\right)\\left(x" + M + "3\\right)dx") && t("\\int\\left(x" + M + "2\\right)\\left(x" + M + "3\\right)dx") && t("\\int_{0}^{10}\\left(x" + M + "2\\right)\\left(x" + M + "3\\right)dx", "=\\frac{43}{3}");
+      return t("\\int x" + M + "\\pi dx") && t("\\int x\\left(x" + M + "3\\right)dx") && t("\\int_{0}^{7}x\\left(x" + M + "3\\right)dx", "=\\frac{209}{6}") && t("\\int\\sin\\left(x" + M + "2\\right)dx") && /* sin times mod, mixed moduli */ t("\\int\\sin\\left(x\\right)\\left(x" + M + "3\\right)dx") && t("\\int\\frac{x" + M + "2}{x}dx") && t("\\int\\sin\\left(x\\right)\\sin\\left(x" + M + "3\\right)dx") && t("\\int_{0}^{10}\\left(x" + M + "1\\right)\\left(x" + M + "\\pi\\right)dx") && t("\\int\\left(x" + M + "2\\right)\\left(x" + M + "3\\right)dx") && t("\\int_{0}^{10}\\left(x" + M + "2\\right)\\left(x" + M + "3\\right)dx", "=\\frac{43}{3}");
     });
     chk("older graphs keep their mod", function () {
       var M = "\\operatorname{mod}", g = modMigrate;
