@@ -662,6 +662,13 @@ body.dark .folderAdd{background:#262626;border-color:#3a3a3a;color:#ccc}
 .valBox{display:none;align-items:center;gap:6px;padding:0 14px 9px 46px;
   font:13px/1.3 ui-monospace,Menlo,monospace;color:var(--tx2)}
 .valBox b{color:var(--tx);font-weight:600}
+.valBox.bigVal{cursor:pointer}
+.valBox.bigVal b{text-decoration:underline dotted;text-underline-offset:3px}
+.bigNumMeta{font-size:12px;color:var(--tx2);margin:2px 0 8px}
+.bigNumBody{font:12.5px/1.45 ui-monospace,Menlo,monospace;color:var(--tx);word-break:break-all;overflow-wrap:anywhere;
+  max-height:60vh;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 10px;border-radius:8px;background:rgba(127,127,127,.09);user-select:text;-webkit-user-select:text}
+.bigNumBtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.bigNumBtn{width:auto!important;padding:0 12px;min-height:32px}
 
 /* ---------- symbol & function library ---------- */
 .libPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;width:min(580px,calc(100vw - 20px));max-height:min(66vh,560px);background:var(--glass-bg-strong);backdrop-filter:blur(var(--glass-blur)) saturate(180%);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(180%);border:1px solid var(--glass-border);border-radius:var(--radius-lg);box-shadow:var(--glass-shadow),var(--glass-sheen);z-index:70;display:flex;flex-direction:column;overflow:hidden}
@@ -1163,7 +1170,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.12</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.13</span>
     </div>
   </header>
 
@@ -1259,6 +1266,17 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
   <div id="libBody" class="libBody"></div>
 </div>
 
+<div id="bigNumModal" class="modal">
+  <div class="modalCard bigNumCard">
+    <div class="mHead">
+      <b id="bigNumTitle">Exact value</b>
+      <button id="bigNumClose" class="hBtn" title="Close">&#10005;</button>
+    </div>
+    <div id="bigNumMeta" class="bigNumMeta"></div>
+    <div id="bigNumBody" class="bigNumBody"></div>
+    <div class="bigNumBtns"><button id="bigNumCopy" class="hBtn bigNumBtn">Copy</button><button id="bigNumAll" class="hBtn bigNumBtn" style="display:none">Show every digit</button></div>
+  </div>
+</div>
 <div id="settingsModal" class="modal">
   <div class="modalCard">
     <div class="mHead">
@@ -51824,6 +51842,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   function bigIntExact(src, mode, depth) {
     // whole numbers and fractions of any size, exactly: 2¹⁰⁰ mod 7, 2¹⁰⁰/3, 100!, a + 1 with a = 2¹⁰⁰ on another line
     depth = depth || 0; if (depth > 8) throw 0;
+    var LITS = [];   // whole-number literals of 16+ digits are kept as written (math.parse would round them to a double)
+    src = String(src).replace(/(^|[^\w.])(\d{16,})(?![\d.eE])/g, function (m0, p0, d0) { LITS.push(d0); return p0 + "bigL" + (LITS.length - 1) + "Q"; });
     var n0 = math.parse(src), big = false, LIM = 20000000, MAXB = 9007199254740991n;
     var Bz = function (b) { if (b > MAXB || b < -MAXB) big = true; return b; };
     var gcdB = function (x, y) { x = x < 0n ? -x : x; y = y < 0n ? -y : y; while (y) { var t = x % y; x = y; y = t; } return x; };
@@ -51843,8 +51863,9 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     };
     var ev = function (q) {
       q = st(q);
-      if (q.type === "ConstantNode") { if (!/^\d+$/.test(String(q.value))) throw 0; return R(BigInt(String(q.value))); }
-      if (q.type === "SymbolNode") return sym(q.name);
+      if (q.type === "ConstantNode") { if (!/^\d+$/.test(String(q.value)) || (typeof q.value === "number" && q.value > 9007199254740991)) throw 0; return R(BigInt(String(q.value))); }   // a literal past 2⁵³ was already rounded when read
+
+      if (q.type === "SymbolNode") { var mL = /^bigL(\d+)Q$/.exec(q.name); return mL ? R(BigInt(LITS[+mL[1]])) : sym(q.name); }
       if (q.type === "OperatorNode") {
         if (q.fn === "unaryMinus") { var u = ev(q.args[0]); return R(-u.n, u.d); }
         if (q.fn === "unaryPlus") return ev(q.args[0]);
@@ -51904,13 +51925,46 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     // very large: leading digits and the digit count from the top 64 bits (decimal conversion of a million-digit number is too slow)
     var huge = function (v) { var a = v < 0n ? -v : v, bl = BigInt(a.toString(2).length); if (bl < 60000n) return null; var top = Number(a >> (bl - 64n)), N = Number(bl - 64n), hi = N * 20201781 / 67108864, ip = Math.floor(hi);   // log₁₀2 split hi + lo so N·log₁₀2 keeps 15 digits
       var fr = (hi - ip) + N * 5.801722962879576e-10 + Math.log10(top), k = ip + Math.floor(fr); fr -= Math.floor(fr); return "≈ " + (v < 0n ? "−" : "") + (+Math.pow(10, fr).toPrecision(12)) + "×10^" + k + " (" + (k + 1) + " digits)"; };
-    var hN = huge(out.n); if (hN && out.d === 1n) { bigIntExact.wasBig = true; return hN; }
+    bigIntExact.full = null;
+    var hN = huge(out.n); if (hN && out.d === 1n) { bigIntExact.wasBig = true; bigIntExact.full = { huge: true, n: out.n, est: hN }; return hN; }
     if (hN || huge(out.d)) return null;
     var t = out.n.toString() + (out.d !== 1n ? "/" + out.d.toString() : "");
     bigIntExact.wasBig = big;
     if (!big) { bigIntExact.last = t; return null; }   // small enough: the usual path is exact already
+    bigIntExact.full = { n: out.n, d: out.d, s: t };
     return t.length > 400 ? t.slice(0, 380) + "…(" + t.length + " digits)" : t;
   }
+  // a whole number written out: d.ddddddddddd × 10ᵏ (12 significant digits, rounded) — the form Desmos shows past 15 digits
+  function bigSci(digits) {
+    var neg = digits[0] === "-", ds = neg ? digits.slice(1) : digits, k = ds.length - 1;
+    var m = Math.round(Number(ds.slice(0, 13).padEnd(13, "0")) / 10); if (m >= 1e12) { m = Math.round(m / 10); k++; }
+    var ms = String(m).replace(/0+$/, ""); ms = ms.length > 1 ? ms[0] + "." + ms.slice(1) : ms;
+    return (neg ? "−" : "") + ms + "×10<sup>" + k + "</sup>";
+  }
+  function bigNumOpen(info) {
+    var md = document.getElementById("bigNumModal"); if (!md || !info) return;
+    var body = document.getElementById("bigNumBody"), meta = document.getElementById("bigNumMeta"), all = document.getElementById("bigNumAll"), cp = document.getElementById("bigNumCopy");
+    var txt = "", nd = function (x) { return (x < 0n ? -x : x).toString().length; };
+    all.style.display = "none";
+    if (info.huge) {   // past ~18 000 digits the decimal string is written on request only
+      var dg = /\((\d+) digits\)/.exec(info.est), nDig = dg ? +dg[1] : 0;
+      meta.textContent = "exact whole number · " + (nDig ? nDig.toLocaleString("en-US") + " digits" : "") + " · leading digits from its top 64 bits";
+      body.innerHTML = info.est.replace(/\s*\(\d+ digits\)/, "").replace(/^≈ /, "≈ ").replace(/\^(\d+)/, "<sup>$1</sup>"); txt = info.est;
+      if (nDig && nDig <= 2000000) { all.style.display = ""; all.textContent = "Show every digit (" + nDig.toLocaleString("en-US") + ")";
+        all.onclick = function () { all.textContent = "Writing out…"; setTimeout(function () { var t0 = info.n.toString(); body.textContent = t0; cp.dataset.t = t0; all.style.display = "none"; }, 30); }; }
+    } else if (info.d === 1n) {
+      txt = info.s; meta.textContent = "exact whole number · " + nd(info.n).toLocaleString("en-US") + " digits"; body.textContent = txt;
+    } else {
+      txt = info.s; meta.textContent = "exact fraction · numerator " + nd(info.n).toLocaleString("en-US") + " digits, denominator " + nd(info.d).toLocaleString("en-US") + " digits"; body.textContent = txt;
+    }
+    cp.dataset.t = txt; cp.textContent = "Copy";
+    cp.onclick = function () { var t1 = cp.dataset.t || ""; try { navigator.clipboard.writeText(t1).then(function () { cp.textContent = "Copied"; }, function () { cp.textContent = "Select the text to copy"; }); } catch (e) { cp.textContent = "Select the text to copy"; } };
+    md.classList.add("open");
+  }
+  (function () { var md = document.getElementById("bigNumModal"); if (!md || !md.addEventListener) return;
+    md.addEventListener("click", function (e) { if (e.target === md) md.classList.remove("open"); });
+    var cl = document.getElementById("bigNumClose"); if (cl) cl.addEventListener("click", function () { md.classList.remove("open"); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && md.classList.contains("open")) md.classList.remove("open"); }); })();
   function updateValues(mode) {
     try { return updateValues0(mode); }
     finally { try { lockValBoxes(mode); } catch (e) { } try { actionCheckAll(mode); } catch (e2) { }
@@ -51951,13 +52005,23 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var isP = r.kind === "plot" && (r.sub === "value" || r.sub === "vec" || r.sub === "integral" || r.sub === "riemann");
       if (!isL && !isP) return;
       if (isP && r.sub === "vec" && r.vecDep) return;
+      if (r._bigFull) { r._bigFull = null; r.valEl.classList.remove("bigVal"); r.valEl.title = ""; }
       if (isP && r._solwPendX) { r.valEl.innerHTML = "<span class=\"errEst\" style=\"font-size:11px;opacity:.6\" title=\"the exact value is being looked for in the background \u2014 the page stays usable\">computing\u2026</span>"; return; }
       // whole-number arithmetic past 2⁵³ (2¹⁰⁰ mod 7, gcd(2⁶⁴ − 1, 2⁴⁸ − 1), 3²⁰⁰ mod 13): done exactly in big integers
       if ((isP && r.sub === "value" && !(r.bank && r.bank.length)) || (isL && r.vsrc)) {
         var bi = null; try { bi = bigIntExact(isL ? r.vsrc : r.s, mode); } catch (eBi) { bi = null; }
         if (bi !== null) { var biA = ""; if (/\//.test(bi) && !/…/.test(bi)) { try { var pqA = bi.split("/"), nA = pqA[0].replace("-", ""), dA = pqA[1], lA = Math.log10(Number("0." + nA.slice(0, 17))) - Math.log10(Number("0." + dA.slice(0, 17))) + nA.length - dA.length, eA = Math.floor(lA), mA = Math.pow(10, lA - eA), sgA = pqA[0][0] === "-" ? "−" : "";
             biA = " ≈ " + sgA + (Math.abs(eA) < 6 ? String(+(mA * Math.pow(10, eA)).toPrecision(10)) : (+mA.toPrecision(10)) + "×10<sup>" + eA + "</sup>"); } catch (eA2) { biA = ""; } }
-          r.valEl.innerHTML = (/^≈ /.test(bi) ? "≈ <b>" + bi.slice(2).replace(/\^(\d+)/, "<sup>$1</sup>") + "</b>" : "= <b>" + bi + "</b>") + biA + " <span class=\"errEst\" style=\"font-size:10px;opacity:.75\" title=\"computed exactly with whole numbers of any size\">exact</span>"; return; }
+          var bf = bigIntExact.full, longN = bf && (bf.huge || bf.s.replace("-", "").length > 15), mainH;
+          if (longN && !bf.huge && bf.d === 1n) mainH = (/^-?\d{12}0*$/.test(bf.s.replace(/^-/, "").padEnd(12, "0")) ? "= " : "\u2248 ") + "<b>" + bigSci(bf.s) + "</b>";   // = only when the 12 digits shown are all of it
+          else if (longN && !bf.huge) mainH = "<b>" + (biA ? biA.replace(/^ ≈ /, "≈ ") : "") + "</b>";
+          else mainH = /^≈ /.test(bi) ? "≈ <b>" + bi.slice(2).replace(/\s*\(\d+ digits\)/, "").replace(/\^(\d+)/, "<sup>$1</sup>") + "</b>" : "= <b>" + bi + "</b>" + biA;
+          if (longN && !bf.huge && bf.d !== 1n && !biA) mainH = "= <b>" + bi + "</b>";
+          var nDg = longN ? (bf.huge ? (/\((\d+) digits\)/.exec(bi) || [0, ""])[1] : (bf.d === 1n ? String(bf.s.replace("-", "").length) : "")) : "";
+          r._bigFull = longN ? bf : null; r.valEl.classList.toggle("bigVal", !!longN);
+          r.valEl.title = longN ? "tap for the exact " + (bf.d === 1n || bf.huge ? "number" : "fraction") : "";
+          if (!r.valEl._bigOn) { r.valEl._bigOn = true; r.valEl.addEventListener("click", function (e) { if (!r._bigFull) return; if (window.getSelection && String(window.getSelection()).length) return; e.stopPropagation(); bigNumOpen(r._bigFull); }); }
+          r.valEl.innerHTML = mainH + " <span class=\"errEst\" style=\"font-size:10px;opacity:.75\" title=\"computed exactly with whole numbers of any size\">exact" + (nDg ? " \u00b7 " + Number(nDg).toLocaleString("en-US") + " digits" : "") + "</span>"; return; }
       }
       EV.lastIntErr = null;
       var v, ie = null;
