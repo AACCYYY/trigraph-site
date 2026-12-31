@@ -1164,7 +1164,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.10</span>
     </div>
   </header>
 
@@ -21949,6 +21949,19 @@ function texCompact(tex) {
         row._cong = true; row.vars = new Set(cgr.uses || []);
         if (cgr.err) { row.kind = "err"; row.err = cgr.err; }
         else { row.kind = "odeinfo"; row.odeOK = true; row._reDef = true; row.odeLatex = cgr.lat; row.odeNote = cgr.note || null; row.odeWork = cgr.work && cgr.work.length > 1 ? cgr.work : null; }
+        syncRowUI(row, mode);
+        if (prevProvide) revalidateMode(mode, row, null);
+        S.cart.dirty = true;
+        return;
+      }
+    }
+    if (mode === "cart") {   // ∫ R(x, y) dx, F(x, y) = 0: an integral along a curve
+      var cvr = null;
+      try { cvr = CURVEINT.solve(row, row.latex || "", mode); } catch (eCv) { cvr = { err: (eCv && eCv.message) || "Couldn't do this integral on the curve" }; }
+      if (cvr) {
+        row.vars = new Set(["x", "y"]);
+        if (cvr.err) { row.kind = "err"; row.err = cvr.err; }
+        else { row.kind = "odeinfo"; row.odeOK = !!cvr.lat; row._reDef = true; row.odeLatex = cvr.lat || null; row.odeText = cvr.text || null; row.odeNote = cvr.note || null; }
         syncRowUI(row, mode);
         if (prevProvide) revalidateMode(mode, row, null);
         S.cart.dirty = true;
@@ -42839,6 +42852,99 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     });
   }
   /* ---- congruences: 3x = 4 (mod 7), x^2 = 1 (mod 24), 2^x = 3 (mod 7), several at once (Chinese remainder theorem) ---- */
+  /* ---- ∫ R(x, y) dx, F(x, y) = 0: the integral of a function on an algebraic curve. y is solved from the relation when it is of
+     degree 1 in y (then R is a function of x) or degree 2 (one branch, a square root); when the relation is of degree 1 in x the curve
+     is parametrised by y: x = X(y), dx = X′(y) dy, and the integral is an ordinary one in y (y³ + xy + 1 = 0: x = −(y³ + 1)/y) ---- */
+  var CURVEINT = (function () {
+    function topSplit(s, ch) { var out = [], d = 0, cur = "";
+      for (var i = 0; i < s.length; i++) { var c = s[i];
+        if (s.substr(i, 5) === "\\left") { d++; cur += "\\left"; i += 4; continue; } if (s.substr(i, 6) === "\\right") { d--; cur += "\\right"; i += 5; continue; }
+        if (c === "{" || c === "(" || c === "[") d++; else if (c === "}" || c === ")" || c === "]") d--;
+        if (c === ch && d === 0 && s[i - 1] !== "\\") { out.push(cur); cur = ""; continue; } cur += c; }
+      out.push(cur); return out; }
+    function sqrtOut(D) {   // √(4x² − 4) → 2√(x² − 1): the square part of the integer content of the polynomial D(x)
+      var cs = coeffs(D, "x"); if (!cs) return "sqrt(" + D + ")";
+      var ns = cs.map(function (c) { var z = num(c, 0, 0); return Math.abs(z - Math.round(z)) < 1e-12 && /^[-\d\s.()]*$/.test(c) ? Math.round(z) : NaN; });
+      if (ns.some(isNaN)) return "sqrt(" + D + ")";
+      var g = ns.reduce(function (a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a; }, 0), sq = 1;
+      for (var k = 2; k * k <= g; k++) while (g % (k * k) === 0) { g /= k * k; sq *= k; }
+      if (sq === 1) return "sqrt(" + D + ")";
+      return sq + "*sqrt(" + ns.map(function (n, k) { return "(" + (n / (sq * sq)) + ")*x^" + k; }).join("+") + ")";
+    }
+    function conv(lat) { var c = Conv.exprOf(lat); if (!c || !c.s || (c.bank && c.bank.length)) throw new Error("couldn't read \u201c" + lat + "\u201d"); return apXY(c.s); }
+    function apXY(s) { if (!/\bap\(/.test(s)) return s;   // x(1 − y), y(…): products here
+      return math.parse(s).transform(function (q) { if (q.type === "FunctionNode" && q.fn && q.fn.name === "ap" && q.args.length === 2) { var h = q.args[0]; while (h.type === "ParenthesisNode") h = h.content;
+          if (h.type === "ConstantNode" || (h.type === "SymbolNode" && /^[xy]$/.test(h.name))) return new math.OperatorNode("*", "multiply", [new math.ParenthesisNode(q.args[0]), new math.ParenthesisNode(q.args[1])]); } return q; }).toString(); }
+    var PTS = [[0.37, 0.61], [1.3, -0.7], [-0.8, 0.45], [2.1, 1.7], [0.55, -1.2]];
+    function num(s, x, y) { try { var z = math.evaluate(s, { x: x, y: y }); return typeof z === "number" ? z : NaN; } catch (e) { return NaN; } }
+    // F as Σ cₖ wᵏ (cₖ functions of the other variable), from derivatives at w = 0; null if F isn't a polynomial of degree ≤ 6 in w
+    function coeffs(F, w) {
+      var cs = [], d = F, fact = 1;
+      for (var k = 0; k <= 7; k++) {
+        if (k > 0) { try { d = math.derivative(d, w).toString(); } catch (e) { return null; } fact *= k; }
+        var o = {}; o[w] = "0"; var ck; try { ck = DE.simp("(" + DE.sub(d, o) + ")/" + fact); } catch (e) { return null; }
+        cs.push(ck);
+      }
+      while (cs.length && PTS.every(function (p) { var z = num(cs[cs.length - 1], p[0], p[1]); return z === 0 || Math.abs(z) < 1e-12; })) cs.pop();
+      if (cs.length > 7 || !cs.length) return null;
+      var ok = PTS.every(function (p) { var wv = w === "y" ? p[1] : p[0], g = cs.reduce(function (acc, c, k) { return acc + num(c, p[0], p[1]) * Math.pow(wv, k); }, 0), f = num(F, p[0], p[1]);
+        return isFinite(f) && Math.abs(f - g) <= 1e-9 * (1 + Math.abs(f)); });
+      return ok ? cs : null;
+    }
+    function anti(expr, v, mode) {   // the solvers' ∫ expr dv (antiderivatives are in x, so ∫ … dy runs in x and is renamed back)
+      var w = "x"; if (v === "y") expr = DE.sub(expr, { y: "x" });
+      var sh = { id: "cvi" + (++SYS.n), latex: "\\int " + DE.lat(expr) + "\\,d" + w, type: "expr", style: {}, on: true };
+      var keep = SYS.busy; SYS.busy = sh; try { parseRow(sh, mode, true); } catch (e) { } finally { SYS.busy = keep; }
+      if (!(sh.odeLatex && /\+C$/.test(sh.odeLatex))) return null;
+      var G = sh.exactAnti && sh.exactAnti.ast ? sh.exactAnti.ast.toString() : null;
+      if (v === "y") { if (/\\(?:operatorname|text)/.test(sh.odeLatex)) return null; sh.odeLatex = sh.odeLatex.replace(/(^|[^a-zA-Z\\])x(?![a-zA-Z])/g, "$1y"); if (G) G = DE.sub(G, { x: "y" }); }
+      return { odeLatex: sh.odeLatex, odeNote: sh.odeNote, G: G };
+    }
+    function solve(row, lat, mode) {
+      if (!/^\s*\\int(?![_^])/.test(lat)) return null;
+      var parts = topSplit(lat, ","); if (parts.length !== 2) return null;
+      var rel = parts[1].replace(/^(\s|\\ |\\,|\\;|\\quad|\\qquad)+/, "").replace(/^\\text\{\s*where\s*\}/, ""), eqs = topSplit(rel, "=");
+      if (eqs.length !== 2) return null;
+      var m = /^\s*\\int\s*([\s\S]*?)\s*(?:\\,|\\ |\\;|\\!)?\s*d\s*x\s*$/.exec(parts[0]), mf = /^\s*\\int\s*\\frac\{\s*(?:([\s\S]*?)\s*(?:\\,|\\ )?)?d\s*x\s*\}\{([\s\S]*)\}\s*$/.exec(parts[0]);
+      if (mf && topSplit(mf[2], "}").length === 1) m = [null, "\\frac{" + (mf[1] && mf[1].trim() ? mf[1] : "1") + "}{" + mf[2] + "}"];
+      if (!m) return null;
+      if (!/y/.test(rel)) return null;
+      var R = conv(m[1]), F = DE.simp("(" + conv(eqs[0]) + ")-(" + conv(eqs[1]) + ")");
+      var syms = {}; [R, F].forEach(function (s) { math.parse(s).traverse(function (q, p, par) { if (q.type === "SymbolNode" && !(par && par.type === "FunctionNode" && par.fn === q)) syms[q.name] = 1; }); });
+      var other = Object.keys(syms).filter(function (k) { return !/^(x|y|pi|e)$/.test(k); });
+      if (other.length) return { err: "Only x, y and numbers here for now (" + other.join(", ") + " has no value on the curve)" };
+      var relTex = DE.lat(F) + "=0", cy = coeffs(F, "y"), cx = coeffs(F, "x");
+      if (!cy && !cx) return { text: "Integrals on curves are done here when the relation is a polynomial in x or y of degree up to 6" };
+      var res = null, how = "";
+      if (cy && cy.length === 2) {   // y = −c₀/c₁
+        var Y = DE.simp("-(" + cy[0] + ")/(" + cy[1] + ")"), I1 = DE.simp(DE.sub(R, { y: "(" + Y + ")" })), a1 = anti(I1, "x", mode);
+        if (a1) { res = a1; how = "the relation gives $y = " + DE.lat(Y) + "$"; }
+      }
+      if (!res && cx && cx.length === 2) {   // x = X(y), dx = X′(y) dy
+        var X = DE.simp("-(" + cx[0] + ")/(" + cx[1] + ")"), dX = DE.simp(math.derivative(X, "y").toString());
+        var I2 = DE.simp("(" + DE.sub(R, { x: "(" + X + ")" }) + ")*(" + dX + ")"), a2 = anti(I2, "y", mode);
+        if (a2) {
+          var G = a2.G, okV = true;
+          if (G) {   // check dG/dx = R along the curve: dG/dy / X′(y) at points (X(y), y)
+            var cG = math.compile(G), at = function (y) { try { return Number(cG.evaluate({ y: y })); } catch (e) { return NaN; } };
+            okV = [0.43, 1.37, -0.71, 2.2].filter(function (y0) { return isFinite(num(X, 0, y0)) && isFinite(num(dX, 0, y0)) && Math.abs(num(dX, 0, y0)) > 1e-8; }).every(function (y0) {
+              var h = 1e-5 * (1 + Math.abs(y0)), dG = (at(y0 + h) - at(y0 - h)) / (2 * h), x0 = num(X, 0, y0), rv = num(R, x0, y0);
+              return !isFinite(dG) || !isFinite(rv) || Math.abs(dG / num(dX, 0, y0) - rv) <= 1e-5 * (1 + Math.abs(rv)); });
+          }
+          if (okV) { res = a2; how = "the curve is $x = " + DE.lat(X) + "$, so $dx = x\u2032(y)\\,dy$ and $\\int R\\,dx = \\int R(x(y), y)\\,x\u2032(y)\\,dy$: the answer is in $y$, the curve\u2019s point above $x$ (checked: $\\frac{dG}{dy}/x\u2032(y) = R$ on the curve)"; }
+        }
+      }
+      if (!res && cy && cy.length === 3) {   // one branch of a quadratic in y
+        var c0 = cy[0], c1 = cy[1], c2 = cy[2], zero1 = PTS.every(function (p) { return Math.abs(num(c1, p[0], p[1])) < 1e-12; });
+        var Yq = zero1 ? DE.simp(sqrtOut(DE.simp("-4*(" + c2 + ")*(" + c0 + ")")) + "/(2*(" + c2 + "))") : DE.simp("(-(" + c1 + ")+" + sqrtOut(DE.simp("(" + c1 + ")^2-4*(" + c2 + ")*(" + c0 + ")")) + ")/(2*(" + c2 + "))");
+        var I3 = DE.simp(DE.sub(R, { y: "(" + Yq + ")" })), a3 = anti(I3, "x", mode);
+        if (a3) { res = a3; how = "on the branch $y = " + DE.lat(Yq) + "$ (the other branch has the other sign of the root)"; }
+      }
+      if (!res) return { text: "No closed form found on this curve (the relation $" + relTex + "$ isn\u2019t of degree 1 in x or y, or degree 2 in y, or the integral that results has none)" };
+      return { lat: res.odeLatex, note: "on the curve $" + relTex + "$: " + how + (res.odeNote ? " \u00b7 " + String(res.odeNote) : "") };
+    }
+    return { solve: solve };
+  })();
   var CONG = (function () {
     var TAIL = /^(.*[^\s])\s*(?:\\left\(\s*(?:\\operatorname\{mod\}|\\bmod(?![a-zA-Z])|\\mod(?![a-zA-Z]))(?:\\ |\\,|\s)*(.+)\\right\)|\\pmod\{(.+)\})\s*$/;
     var MAXQ = 200000;
@@ -60434,6 +60540,10 @@ var C=[["u_{t}=-u_{xxx},u\\left(x,0\\right)=\\sin x","\\sin\\left(x + t\\right)"
 ["\\int_{0}^{\\infty}\\frac{x^{2}}{\\left(2+3x^{4}\\right)^{2}}dx","\\frac{\\pi \\sqrt[4]{6}}{96}"],
 ["\\int_{0}^{1}\\sqrt{x\\left(1-x\\right)}\\left(x^{2}+1\\right)dx","\\frac{21\\pi}{128}"],
 ["\\int_{0}^{1}\\sqrt{x}\\sqrt[3]{1-x}\\left(2-x\\right)dx","\\frac{15 \\Gamma"],
+["\\int y\\,dx,y^{3}+xy+1=0","\\frac{2y^{3}}{3}"],
+["\\int y\\,dx,\\ y^{2}+x^{2}=1","\\arcsin"],
+["\\int\\frac{dx}{y},\\ y^{2}=1+x^{2}","\\sqrt{x^{2} + 1}"],
+["\\int\\frac{x}{y}dx,\\ y^{2}-2xy+1=0","12y^{3}"],
 ["\\int_{0}^{1}\\sqrt{x}\\sqrt[3]{1-x}dx","\\Gamma\\left(\\frac{1}{6}\\right)"],
 ["\\int_{0}^{1}\\frac{\\ln\\left(1+x\\right)}{x}dx","\\frac{\\pi^{2}}{12}"],
 ["\\int_{0}^{\\frac{1}{2}}\\frac{\\ln\\left(1-x\\right)}{x}dx","\\ln^{2}\\left(2\\right)"],
