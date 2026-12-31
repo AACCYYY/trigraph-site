@@ -1163,7 +1163,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.0</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.1</span>
     </div>
   </header>
 
@@ -1562,6 +1562,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
   };
   function normLatex(s) {
     s = s.replace(/\\operatorname\{binom\}/g, "\\operatorname{choose}");   // binom(n, k) typed as a function, = \binom{n}{k}
+    s = s.replace(/\\(i{1,3}nt|o?int|oiint|oiiint)_\{\s*\}\^\{\s*\}/g, "\\$1");   // ∫ with both limit boxes left empty (as the editor writes it) is the indefinite ∫
     s = s.replace(/\\%/g, "%").replace(/\\[,;:!]/g, " ");   // "\\ " is kept: the tokenizer reads it as a written space that ends a bare function argument
     s = s.replace(/[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b\u207f]+/g, function (run) {
       var out = "";
@@ -32481,7 +32482,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var all = row.s + "|" + (row.bank || []).join("|"); if (/\bap\(/.test(all)) return false;
     var env = solwEnvOf([row.s].concat(row.bank || []), mode, [row], ["x"].concat(solwBound(row.s))); if (!env) return false;
     var key = "int|" + JSON.stringify([row.latex, row.s]) + "|" + solwEnvKey(env), r = SOLW.cache[key];
-    if (!SOLW.cache.hasOwnProperty(key)) { var a = solwAsk([row], mode); if (a === SOLW_PEND) { row._solwPendX = true; return true; } return a === "timeout"; }
+    if (!SOLW.cache.hasOwnProperty(key)) { var a = solwAsk([row], mode); if (a === SOLW_PEND) { row._solwPendX = true; row._solwApplied = true; return true; } if (a === "timeout") row._solwApplied = true; return a === "timeout"; }
+    row._solwApplied = true;
     ["odeLatex", "odeNote", "odeText", "odeNumFallback", "_algNonElem", "_ellExact"].forEach(function (k) { if (r[k] != null) row[k] = solwJ(r[k]); });
     if (r.exactAnti) { try { row.exactAnti = { ast: math.parse(r.exactAnti.src), v: r.exactAnti.v, base: r.exactAnti.base }; } catch (e) { } }
     return true;
@@ -44631,6 +44633,127 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     return true;
   }
   function exactForm(row, mode) {
+    row._solwApplied = false;
+    exactForm0(row, mode);
+    if (!row._solwApplied) { try { defByAnti(row, mode); } catch (eDA) { } try { dropDivergent(row, mode); } catch (eDD) { } try { tidyDefinite(row, mode); } catch (eTD) { } }
+  }
+  // a definite integral's exact value as short as it goes (2((1)¹ − (0)¹) → 2): special functions and radicals kept, whole numbers
+  // and arctan 1 = π/4 folded, kept only when it still has the integral's value
+  function tidyDefinite(row, mode) {
+    if (mode !== "cart" || !row.odeLatex || !row.s || SYS.busy || /\+C$/.test(row.odeLatex) || /\\sum_\{/.test(row.odeLatex)) return;
+    if (!/^nint\(\d+,"\w+",\([^()"]*\),\([^()"]*\)\)$/.test(row.s.replace(/\s+/g, ""))) return;
+    var lat0 = row.odeLatex.replace(/^=/, ""), cv = null; try { cv = Conv.exprOf(lat0); } catch (e) { return; }
+    if (!cv || !cv.s || (cv.bank && cv.bank.length)) return;
+    var sc = makeScope(mode), num = NaN; try { var nv = evalAt(row, sc); num = typeof nv === "number" ? nv : NaN; } catch (e) { }
+    if (!isFinite(num)) return;
+    var best = null;
+    [function () { return specNorm(cv.s); }, function () { return specNorm(atanPair(specNorm(cv.s))); }, function () { return DE.egSimp(specNorm(cv.s), { ms: 400 }); }].forEach(function (g) {
+      var c; try { c = g(); } catch (e) { return; } if (!c) return;
+      var vv = NaN; try { var z = math.evaluate(c, sc); vv = typeof z === "number" ? z : (z && Math.abs(z.im) < 1e-12 ? z.re : NaN); } catch (e) { }
+      if (!isFinite(vv) || Math.abs(vv - num) > 1e-8 * (1 + Math.abs(num))) return;
+      var t; try { t = DE.lat(c); } catch (e) { return; } if (!t || /\d\.\d{4,}|\d{9,}/.test(t)) return;
+      if (t.length < (best || lat0).length) best = t; });
+    if (best) row.odeLatex = "=" + best;
+  }
+  // an exact "value" for a definite integral that diverges (1/x on [−1, 1]: −ln|−1| + ln|1| = 0) is dropped; the value line says why
+  function dropDivergent(row, mode) {
+    if (mode !== "cart" || !row.odeLatex || !row.s || SYS.busy) return;
+    var m = /^nint\((\d+),"(\w+)",\(([^()"]*)\),\(([^()"]*)\)\)$/.exec(row.s.replace(/\s+/g, "")); if (!m) return;
+    var f = (row.bank || [])[+m[1]], a, b; try { a = Number(math.evaluate(m[3])); b = Number(math.evaluate(m[4])); } catch (e) { return; }
+    if (!f || !isFinite(a) || !isFinite(b)) return;
+    var sc = makeScope(mode), cf = math.compile(f), big = false;
+    for (var k = 0; k <= 400 && !big; k++) { var o = Object.assign({}, sc); o[m[2]] = a + (b - a) * k / 400; var z; try { z = cf.evaluate(o); } catch (e) { z = NaN; } z = typeof z === "number" ? z : (z && typeof z.re === "number" ? Math.hypot(z.re, z.im) : NaN); if (!isFinite(z) || Math.abs(z) > 1e8) big = true; }
+    if (!big) return;   // bounded on [a, b]: nothing to check
+    var dv = null; try { var w = wbRun(1500, function () { return divergeInfo(row, sc); }); dv = w.tripped ? null : w.v; } catch (eD) { dv = null; }
+    if (dv && dv.why) { row.odeLatex = null; row.odeNote = null; row._ellExact = null; }
+  }
+    // special functions kept as they are (mathjs would fold erf(1) to a decimal): each call becomes an atom with simplified arguments,
+    // zeros of odd ones (erf 0 = Si 0 = 0) dropped, then the rest simplified exactly and the calls put back
+  var DEF_ELEM = /^(sqrt|exp|log|sin|cos|tan|sec|csc|cot|asin|acos|atan|sinh|cosh|tanh|asinh|acosh|atanh|abs|nthRoot|cbrt)$/; var DEF_ODD0 = /^(erf|erfi|msi|mshi|Si|Shi|fresnels|fresnelc|mfs|mfc|asin|atan|sinh|tanh|asinh|atanh|sin|tan)$/;
+  function specNorm(str) {
+      var atoms = [], key = {};
+      var normN = function (q) { return math.simplify(prot(q), {}, { exactFractions: true }); };
+      var prot = function (q) {
+        if (q.type === "FunctionNode" && q.fn && q.fn.name) {
+          var args = q.args.map(function (a0) { try { return normN(a0); } catch (e) { return a0; } }), nm = q.fn.name;
+          var argS = args.map(function (a0) { var t = a0.toString(); atoms.forEach(function (ks, k) { t = t.split("Sq" + k + "__").join("(" + ks + ")"); }); return t; });
+          if (args.length === 1 && DEF_ODD0.test(nm) && argS[0] === "0") return new math.ConstantNode(0);
+          var nv = NaN; try { nv = Number(math.evaluate(nm + "(" + argS.join(",") + ")")); } catch (eN) { }
+          if (DEF_ELEM.test(nm) && isFinite(nv) && Math.abs(nv - Math.round(nv)) < 1e-12 && Math.abs(nv) < 1e6) return new math.ConstantNode(Math.round(nv));   // exp 0, ln 1, √4: whole numbers folded
+          if (/^(atan|asin|acos)$/.test(nm) && isFinite(nv)) { for (var dq = 1; dq <= 12; dq++) { var pq = nv / Math.PI * dq; if (Math.abs(pq - Math.round(pq)) < 1e-12) return math.parse("(" + Math.round(pq) + "/" + dq + ")*pi"); } }   // arctan 1 = π/4
+          var ks = nm + "(" + argS.join(", ") + ")";
+          if (!(ks in key)) { key[ks] = atoms.length; atoms.push(ks); }
+          return new math.SymbolNode("Sq" + key[ks] + "__");
+        }
+        return q.map(function (c) { return prot(c); });
+      };
+      var out = normN(math.parse(str)).toString();
+      for (var k = atoms.length - 1; k >= 0; k--) out = out.split("Sq" + k + "__").join("(" + atoms[k] + ")");
+      return out; }
+    // arctan A + arctan B with AB = 1 (A, B > 0) is π/2 (the pair a real ln/arctan form of 1/(x⁴ + 1) leaves at x = 1)
+  function atanPair(str) {
+      var nd = math.parse(str), terms = [];
+      var flat = function (q, sg) { while (q.type === "ParenthesisNode") q = q.content;
+        if (q.type === "OperatorNode" && q.fn === "add") { flat(q.args[0], sg); flat(q.args[1], sg); return; }
+        if (q.type === "OperatorNode" && q.fn === "subtract") { flat(q.args[0], sg); flat(q.args[1], -sg); return; }
+        if (q.type === "OperatorNode" && q.fn === "unaryMinus") { flat(q.args[0], -sg); return; }
+        terms.push({ n: q, sg: sg }); };
+      flat(nd, 1);
+      var at = terms.map(function (t) { var a = []; t.n.traverse(function (z) { if (z.type === "FunctionNode" && z.fn && z.fn.name === "atan") a.push(z); }); if (a.length !== 1) return null;
+        var A = a[0].args[0].toString(), Av = Number(math.evaluate(A)), k = math.simplify(new math.OperatorNode("/", "divide", [t.n, a[0].cloneDeep()])).toString(), kv = NaN;
+        try { kv = Number(math.evaluate(k)) * t.sg; } catch (e) { } return isFinite(Av) && isFinite(kv) && !/atan/.test(k) ? { A: Av, kv: kv, k: k, sg: t.sg } : null; });
+      var used = {}, extra = [];
+      for (var i = 0; i < at.length; i++) for (var j = i + 1; j < at.length; j++) {
+        if (used[i] || used[j] || !at[i] || !at[j]) continue;
+        if (at[i].A > 0 && at[j].A > 0 && Math.abs(at[i].A * at[j].A - 1) < 1e-12 && Math.abs(at[i].kv - at[j].kv) < 1e-12 * (1 + Math.abs(at[i].kv))) { used[i] = used[j] = 1; extra.push((at[i].sg < 0 ? "-" : "") + "(" + at[i].k + ")*pi/2"); } }
+      if (!extra.length) return str;
+      return terms.map(function (t, i) { return used[i] ? null : (t.sg < 0 ? "-" : "+") + "(" + t.n.toString() + ")"; }).filter(Boolean).concat(extra.map(function (x0) { return "+" + x0; })).join("");
+    }
+  // a definite integral with finite numeric ends that the definite solvers left without a real closed form: F(b) − F(a), with F the
+  // indefinite integral's exact form (erf, Si, Ei, real ln/arctan, …), kept when F is finite across [a, b] and F(b) − F(a) agrees
+  // with the integral's numeric value (so F has no jump in between)
+  function defByAnti(row, mode) {
+    if (mode !== "cart" || row.err || !row.s || row.odeText || SYS.busy) return;
+    if (row.odeLatex && !/\\sum_\{/.test(row.odeLatex)) return;
+    var m = /^nint\((\d+),"(\w+)",\(([^()"]*)\),\(([^()"]*)\)\)$/.exec(row.s.replace(/\s+/g, "")); if (!m) return;
+    var A = m[3], B = m[4], v = m[2];
+    if (/Infinity/.test(A + B) || [A, B].some(function (z) { return /[a-zA-Z]/.test(z.replace(/\b(pi|e|sqrt)\b/g, "")); })) return;   // finite numeric ends (π, e, √ allowed)
+    var f = (row.bank || [])[+m[1]]; if (!f || /\b(nint|nsum|nprod|nderiv|ap|pdv)\(/.test(f)) return;
+    var a = Number(math.evaluate(A)), b = Number(math.evaluate(B)); if (!isFinite(a) || !isFinite(b) || a === b) return;
+    var fl; try { fl = DE.lat(f); } catch (eL) { return; }
+    var sh = { id: "dfa" + (++SYS.n), latex: "\\int " + fl + "\\,d" + v, type: "expr", style: {}, on: true };
+    SYS.busy = sh; try { parseRow(sh, mode, true); } catch (eS) { } finally { SYS.busy = null; }
+    var F = sh.exactAnti && sh.exactAnti.ast ? sh.exactAnti.ast.toString() : sh._antiS;
+    if (!F && sh.odeLatex && /\+C$/.test(sh.odeLatex)) { try { var cv = Conv.exprOf(sh.odeLatex.replace(/^=/, "").replace(/\+C$/, "")); if (cv && cv.s && !(cv.bank && cv.bank.length)) F = cv.s; } catch (eCv) { } }   // read back from its formula (checked below by value)
+    if (!F || !sh.odeLatex || /\\sum_\{/.test(sh.odeLatex)) return;
+    var sc = makeScope(mode), cF = math.compile(F);
+    var at = function (t) { var o = Object.assign({}, sc); o[v] = t; try { var z = cF.evaluate(o); return typeof z === "number" ? z : (z && typeof z.re === "number" && Math.abs(z.im) < 1e-12 ? z.re : NaN); } catch (e) { return NaN; } };
+    for (var k = 0; k <= 64; k++) { var t = a + (b - a) * k / 64; if (!isFinite(at(k === 0 ? a : k === 64 ? b : t))) return; }   // F finite all along [a, b]
+    var num = NaN; try { var nv = evalAt(row, sc); num = typeof nv === "number" ? nv : (nv && typeof nv.re === "number" && Math.abs(nv.im) < 1e-12 ? nv.re : NaN); } catch (eN) { }
+    var dF = at(b) - at(a); if (!isFinite(num) || !isFinite(dF) || Math.abs(dF - num) > 1e-8 * (1 + Math.abs(num))) return;
+    var o1 = {}, o2 = {}; o1[v] = "(" + B + ")"; o2[v] = "(" + A + ")";
+    var v0 = "(" + DE.sub(F, o1) + ")-(" + DE.sub(F, o2) + ")", cands = [];
+    var add0 = function (g) { try { var z = g(); if (z) cands.push(String(z)); } catch (e) { } };
+    add0(function () { return DE.simp(specNorm(v0)); });
+    add0(function () { return specNorm(v0); });
+    add0(function () { return specNorm(atanPair(specNorm(v0))); });
+    add0(function () { return DE.egSimp(specNorm(atanPair(specNorm(v0))), { ms: 600 }); });
+    add0(function () { var z = DE.simp(specNorm(v0)); return DE.egSimp(z, { ms: 600 }); });
+    // candidates: the solver's simplifier, mathjs's (folds exp(0), erf(0), 1·u, …), and the e-graph simplifier; the shortest that still has the value
+    add0(function () { return combineLogs(DE.simp(v0)); });
+    var tex = null;
+    cands.forEach(function (c) {
+      var vv = NaN; try { var zz = math.evaluate(c, sc); vv = typeof zz === "number" ? zz : (zz && Math.abs(zz.im) < 1e-12 ? zz.re : NaN); } catch (eE) { }
+      if (!isFinite(vv) || Math.abs(vv - num) > 1e-8 * (1 + Math.abs(num))) return;
+      var t0 = null; try { t0 = DE.lat(c); } catch (eT) { } if (!t0 || /^-?\d+(\.\d+)?$/.test(t0) || /\d\.\d{4,}|\d{9,}/.test(t0)) return;
+      if (tex === null || t0.length < tex.length) tex = t0; });
+    if (!tex || tex.length > 600) return;
+    row.odeLatex = "=" + tex;
+    var plain = function (z) { return String(z).replace(/\bpi\b/g, "\u03c0").replace(/\bsqrt\(([^()]*)\)/g, "\u221a$1").replace(/[()]/g, ""); };
+    row.odeNote = "exact: F(" + plain(B) + ") \u2212 F(" + plain(A) + ") with F the antiderivative (" + (sh.odeNote ? String(sh.odeNote).replace(/^exact:?\s*/, "").slice(0, 120) : "exact") + "); F is continuous on the interval, and the value agrees with the numeric integral";
+  }
+  function exactForm0(row, mode) {
+    row._antiS = null;
     row._ellExact = null; row._solwPendX = false;
     if (mode !== "cart" || row.err || !row.s || row.odeLatex || row.odeText) return;
     if (solwExact(row, mode)) return;
@@ -45382,6 +45505,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
             var cfR = math.compile(fR), loR = evR(math.compile(prR[0]), 0), hiR = evR(math.compile(prR[1]), 0);
             if (!isNaN(loR) && !isNaN(hiR) && hiR > loR) {
               var rr = ratIntegrate(function (v) { return evR(cfR, v); }, loR, hiR, { lat: DE.lat, simp: DE.simp, aS: prR[0], bS: prR[1] });
+              // a pole of the integrand on [a, b] (1/x on [−1, 1]): the integral diverges, so no exact value (the value line says so)
+              if (rr && rr.Ds) { var Dv = function (t) { var z = 0; for (var di = rr.Ds.length - 1; di >= 0; di--) z = z * t + Number(math.evaluate(rr.Ds[di])); return z; }, pole = false, pv = Dv(loR);
+                for (var pk = 0; pk <= 4000 && !pole; pk++) { var tt = loR + (hiR - loR) * pk / 4000, dv = Dv(tt); if (dv === 0 || !isFinite(dv) || (pk > 0 && (dv > 0) !== (pv > 0))) pole = true; pv = dv; }
+                if (!pole) { for (var pk2 = 0; pk2 <= 400; pk2++) { var t2 = loR + (hiR - loR) * pk2 / 400; if (!isFinite(evR(cfR, t2))) { pole = true; break; } } }
+                if (pole) rr = null; }
               if (rr) {
                 // finite numeric ends: the value as one simplified expression (⅓, not ⅓((1)³ − (0)³))
                 if (rr.valStr) { try {
@@ -45404,7 +45532,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       }
       if (row.odeLatex !== ellBefore) return;
     }
-    var ctx = { n: 0, integrals: 0, op: null, bare: /\\int(?!_)/.test(row.latex || "") };
+    var ctx = { n: 0, integrals: 0, op: null, bare: /\\int(?!_)|\\int_\{\s*\}\^\{\s*\}/.test(row.latex || "") };   // ∫ with empty limit boxes is bare too
     var ast;
     try { ast = casSimp(exToCas(row.s, row.bank || [], defs, ctx, 0)); if (!ast) throw new Error("no CAS form"); if (/^\(*nderiv\(/.test(row.s)) { var astG = casGather(ast); if (astG) ast = astG; } } catch (e) {
       // d/dx f that the CAS can't do (xˣ, |x|, x^{sin x}): the proof kernel's derivative, exact by construction
@@ -45570,7 +45698,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                     // e^{u} for exp(u); li x for Ei(ln x) (equal for x > 0)
                     if (latS) latS = latS.replace(/\\exp\\left\(([^\\]*?)\\right\)/g, function (m0, u0) { return "e^{" + u0.trim() + "}"; }).replace(/e\^\{0\}\s*(\\cdot\s*)?/g, "").replace(/e\^\{1\}/g, "e").replace(/\\operatorname\{Ei\}\\left\(\s*\\ln\\left\(([^\\]*?)\\right\)\s*\\right\)/g, function (m0, u0) { return "\\operatorname{li}\\left(" + u0 + "\\right)"; });
                     if (latS) latS = latS.replace(/\+\s*-/g, "-").replace(/-\s*-/g, "+").replace(/(^|[+\-(=]\s*)1 (?=\\)/g, "$1");
-                    if (latS) { row.odeLatex = "=" + latS + "+C"; row.odeText = null; row.odeNumFallback = false;
+                    if (latS) { row.odeLatex = "=" + latS + "+C"; row.odeText = null; row.odeNumFallback = false; row._antiS = Fsp;   // (F itself, for definite integrals: F(b) − F(a))
                       row.odeNote = "not elementary (" + whyS + ") — in closed form with " + (/mpolylog/.test(Fsp) ? "polylogarithms Liₛ (by parts down to ∫lnⁿx/(x − β) = Σ ±n!/(n−j)!·ln^{n−j}x·Li_{j+1}(x/β))" : /mei/.test(Fsp) ? "the exponential integral Ei (by parts down to ∫xᵏ/ln x = Ei((k+1)ln x) or ∫e^{cx}/(x − β) = e^{cβ}Ei(c(x − β)))" : "erf/erfi (completing the square)") + (provS ? " · F′ = f proved" : " · F′ = f checked at " + agS + " points");
                       return; } }
                 } } catch (eSp) { }
@@ -45588,7 +45716,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
                     DT = math.parse(DT).transform(function (q) { if (q.type === "FunctionNode" && q.fn && /^(msi|mci)$/.test(q.fn.name)) { var kq = q.toString().replace(/[\s()]/g, ""), hit = null; atT.forEach(function (o) { if (o.k === kq) hit = o.s; }); if (!hit) { hit = "Stq" + atT.length + "__"; atT.push({ k: kq, s: hit }); } return new math.SymbolNode(hit); } return q; }).toString();
                     provT = proveStep({ s: DT, bank: [] }, { s: body, bank: [] }, { upToC: false, decTol: null, defs: {}, pts: [{}], okPt: [false] }).status === "proved"; } catch (eDT) { provT = false; }
                   var latT = null, FtS = stg.F; try { FtS = DE.simp(stg.F); } catch (eTs) { FtS = stg.F; } try { latT = DE.lat(FtS); } catch (eTl) { latT = null; } if (!latT || /undefined|NaN/.test(latT)) { try { latT = DE.lat(stg.F); } catch (eTl2) { latT = null; } }
-                  if (latT) { latT = latT.replace(/\+\s*-/g, "-").replace(/-\s*-/g, "+").replace(/(^|[+\-(=]\s*)1 (?=\\)/g, "$1"); row.odeLatex = "=" + latT + "+C"; row.odeText = null; row.odeNumFallback = false;
+                  if (latT) { latT = latT.replace(/\+\s*-/g, "-").replace(/-\s*-/g, "+").replace(/(^|[+\-(=]\s*)1 (?=\\)/g, "$1"); row.odeLatex = "=" + latT + "+C"; row.odeText = null; row.odeNumFallback = false; row._antiS = stg.F;
                     row.odeNote = (stg.nonelem ? "not elementary — proved: written as Re/Im of ∫a(x)e^{i(kx+m)}dx, it is elementary only if y′ + iky = a has a rational solution (Liouville), and a simple pole of a left after the reduction rules that out; in closed form with the sine and cosine integrals Si, Ci" : "exact antiderivative (by parts; the simple-pole terms cancel)") +
                       (provT ? " · F′ = f proved" : " · F′ = f checked at " + agT + " points"); return; } } } } catch (eTg) { }
           }
@@ -46434,7 +46562,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     } catch (e) { return null; }
   }
   function serializeState() {
-    var st = { settings: Object.assign({}, S.settings), modes: {} };
+    var st = { settings: Object.assign({}, S.settings), modes: {}, tab: S.active };   // tab: a shared link opens on the tab it was made from
     ["cart", "cplx", "threed"].forEach(function (m) {
       var mm = { rows: S[m].rows.map(serRow) };
       if (m === "cart") mm.view = Object.assign({}, S.cart.view);
@@ -58837,14 +58965,16 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     }
     var SHARED = wantsSafeMode ? null : hashToState();
     var SHAREDZ = wantsSafeMode ? null : hashToStateZ();
+    var sharedTab = function (st) { var t = st && st.tab; if (!/^(cart|cplx|threed)$/.test(t || "")) { t = null; ["cart", "cplx", "threed"].some(function (m) { if (st.modes && st.modes[m] && st.modes[m].rows && st.modes[m].rows.length) { t = m; return true; } return false; }); }   // older links: the first tab with rows
+      if (t) setTimeout(function () { try { switchMode(t); } catch (eT) { } }, 0); };
     if (SHAREDZ) {   // compressed link: decoded asynchronously, then applied over whatever was restored
       SHAREDZ.then(function (st) {
         if (!st || !st.modes) return;
-        try { restoreState(st); ["cart", "cplx", "threed"].forEach(function (m) { renumber(m); markDirty(m, false); }); UNDO.stack.push(JSON.stringify(serializeState())); } catch (eZ) { }
+        try { restoreState(st); ["cart", "cplx", "threed"].forEach(function (m) { renumber(m); markDirty(m, false); }); UNDO.stack.push(JSON.stringify(serializeState())); sharedTab(st); } catch (eZ) { }
       });
     }
     if (SHARED) {
-      try { restoreState(SHARED); } catch (eSh) { }
+      try { restoreState(SHARED); sharedTab(SHARED); } catch (eSh) { }
     } else if (!wantsSafeMode && !EMBED) {
       var LOCAL = loadLocalState();
       if (LOCAL) {
