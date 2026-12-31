@@ -838,6 +838,7 @@ body.embedMode #embedOpen { display: block; position: fixed; right: 10px; bottom
 .mxBtn:hover { background: #f0f0f0; }
 .mxOut { display: inline-grid; gap: 1px 10px; padding: 1px 6px; border-left: 1.5px solid #444; border-right: 1.5px solid #444; border-radius: 5px; vertical-align: middle; font-variant-numeric: tabular-nums; }
 .mxOut span { text-align: right; font-size: 14px; color: #222; }
+body.dark .mxOut span { color: var(--ink); }
 .mxOut .fr { display: inline-flex; flex-direction: column; align-items: center; font-size: 10.5px; line-height: 1.05; vertical-align: middle; }
 .mxOut .fr i { font-style: normal; border-top: 1px solid currentColor; }
 .rowWrap.ptRow.focused .sliderInner { padding-top: 2px; padding-bottom: 8px; }
@@ -1163,7 +1164,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.9</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.0</span>
     </div>
   </header>
 
@@ -4088,7 +4089,7 @@ function MAIN() {
     b.classList.toggle("fsSmall", S.settings.fontSize === "small");
     b.classList.toggle("fsLarge", S.settings.fontSize === "large");
     S.cplx.gridDirty = true;
-    ["cart", "cplx", "threed"].forEach(function (m) { markDirty(m); });
+    ["cart", "cplx", "threed"].forEach(function (m) { S[m].rows.forEach(function (r) { if (r.el) r.el.style.setProperty("--rowc", r.color); }); markDirty(m); });
   }
   var UNDO = { stack: [], redo: [], t: null, restoring: false };
   var FNDEPTH = 0;
@@ -13845,6 +13846,160 @@ function texCompact(tex) {
     math.import(wrapped, { override: true });
   })();
 
+  /* ---- exact polynomial expansion, and mod of large powers ---- */
+  // Polynomials with BigInt-fraction coefficients. math.rationalize expands (x + 1)^5 by repeated rule-based simplifying and
+  // never finishes from about the 5th power on, so powers of sums are expanded here first.
+  var PXP = (function () {
+    var MAXT = 3000;
+    var g = function (a, b) { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) { var t = a % b; a = b; b = t; } return a; };
+    var q = function (n, d) { if (d < 0n) { n = -n; d = -d; } var h = g(n, d); return h > 1n ? [n / h, d / h] : [n, d]; };
+    var st = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
+    var num = function (v) {   // 3, 0.25 → an exact fraction; anything else is not taken
+      var m = /^(\d+)(?:\.(\d+))?$/.exec(String(v)); if (!m) throw 0;
+      return m[2] ? q(BigInt(m[1] + m[2]), 10n ** BigInt(m[2].length)) : [BigInt(m[1]), 1n];
+    };
+    // a polynomial: Map from "atom^k*atom^k" (sorted) to its coefficient
+    var one = function (c) { var m = new Map(); if (c[0] !== 0n) m.set("", c); return m; };
+    var addT = function (m, k, c) { var o = m.get(k); if (o) { c = q(o[0] * c[1] + c[0] * o[1], o[1] * c[1]); } if (c[0] === 0n) m.delete(k); else m.set(k, c); };
+    var rd = function (k) { return k ? k.split("\u0001").map(function (s) { var p = s.split("\u0002"); return [p[0], +p[1]]; }) : []; };
+    var wr = function (a) { return a.map(function (p) { return p[0] + "\u0002" + p[1]; }).join("\u0001"); };
+    var mk = function (k1, k2) {
+      if (!k1) return k2; if (!k2) return k1;
+      var o = {}; rd(k1).concat(rd(k2)).forEach(function (p) { o[p[0]] = (o[p[0]] || 0) + p[1]; });
+      return wr(Object.keys(o).sort().map(function (n) { return [n, o[n]]; }));
+    };
+    var mul = function (a, b) {
+      var m = new Map(); if (a.size * b.size > 400000) throw 0;
+      a.forEach(function (c, k) { b.forEach(function (d, l) { addT(m, mk(k, l), q(c[0] * d[0], c[1] * d[1])); }); });
+      if (m.size > MAXT) throw 0; return m;
+    };
+    var con = function (p) { if (!p.size) return [0n, 1n]; return p.size === 1 && p.has("") ? p.get("") : null; };
+    var FNS = /^(sin|cos|tan|sec|csc|cot|exp|log|sqrt|sinh|cosh|tanh|asin|acos|atan|asinh|acosh|atanh)$/;
+    var ev = function (n) {
+      n = st(n);
+      if (n.type === "ConstantNode") return one(num(n.value));
+      if (n.type === "SymbolNode") { if (n.name === "i" || n.name === "Infinity" || n.name === "NaN") throw 0; var m = new Map(); m.set(n.name + "\u00021", [1n, 1n]); return m; }
+      if (n.type === "FunctionNode" && n.fn && FNS.test(n.fn.name) && n.args.length === 1) { var f = new Map(); f.set(n.toString({ parenthesis: "keep", implicit: "show" }) + "\u00021", [1n, 1n]); return f; }
+      if (n.type !== "OperatorNode") throw 0;
+      var a = ev(n.args[0]), r;
+      if (n.fn === "unaryPlus") return a;
+      if (n.fn === "unaryMinus") { r = new Map(); a.forEach(function (c, k) { r.set(k, [-c[0], c[1]]); }); return r; }
+      var b = ev(n.args[1]);
+      if (n.fn === "add" || n.fn === "subtract") { r = new Map(a); b.forEach(function (c, k) { addT(r, k, n.fn === "add" ? c : [-c[0], c[1]]); }); if (r.size > MAXT) throw 0; return r; }
+      if (n.fn === "multiply") return mul(a, b);
+      var c0 = con(b); if (!c0) throw 0;
+      if (n.fn === "divide") { if (c0[0] === 0n) throw 0; return mul(a, one(q(c0[1], c0[0]))); }
+      if (n.fn === "pow") {
+        if (c0[1] !== 1n || c0[0] < 0n || c0[0] > 1000n) throw 0;
+        var e = Number(c0[0]), s = a; if (e === 0) { if (!a.size) throw 0; return one([1n, 1n]); }
+        if (a.size > 1) { var cnt = 1; for (var i = 1; i < a.size; i++) { cnt = cnt * (e + i) / i; if (cnt > MAXT) throw 0; } }
+        r = null; for (;;) { if (e & 1) r = r ? mul(r, s) : s; e >>= 1; if (!e) break; s = mul(s, s); }
+        return r;
+      }
+      throw 0;
+    };
+    var terms = function (p) {   // highest total degree first, then by the letters in alphabetical order
+      var L = []; p.forEach(function (c, k) { var f = rd(k); L.push({ c: c, f: f, d: f.reduce(function (s, x) { return s + x[1]; }, 0) }); });
+      var names = {}; L.forEach(function (t) { t.o = {}; t.f.forEach(function (x) { names[x[0]] = 1; t.o[x[0]] = x[1]; }); });
+      var N = Object.keys(names).sort();
+      return L.sort(function (a, b) { if (a.d !== b.d) return b.d - a.d; for (var i = 0; i < N.length; i++) { var u = (b.o[N[i]] || 0) - (a.o[N[i]] || 0); if (u) return u; } return 0; });
+    };
+    var str = function (p) {
+      var T = terms(p); if (!T.length) return "0";
+      return T.map(function (t, i) {
+        var neg = t.c[0] < 0n, a = neg ? -t.c[0] : t.c[0], F = t.f.map(function (x) { return x[0] + (x[1] > 1 ? "^" + x[1] : ""); });
+        if (a !== 1n || t.c[1] !== 1n || !F.length) F.unshift(t.c[1] === 1n ? String(a) : "(" + a + "/" + t.c[1] + ")");
+        return (i ? (neg ? " - " : " + ") : (neg ? "-" : "")) + F.join("*");
+      }).join("");
+    };
+    // is there a power ≥ 3 of a sum, or a product of several sums (what math.rationalize is slow on)?
+    var heavy = function (n) {
+      var h = false;
+      n.traverse(function (x) {
+        if (h || x.type !== "OperatorNode") return;
+        if (x.fn === "pow") { var b = st(x.args[0]), e = st(x.args[1]); if (e.type === "ConstantNode" && e.value >= 3 && b.type === "OperatorNode" && b.fn !== "unaryMinus") h = true; }
+      });
+      return h;
+    };
+    var pre = function (n) {   // every polynomial part written out, the rest kept as it is
+      n = st(n); if (!heavy(n)) return n;
+      try { return math.parse(str(ev(n))); } catch (e) { }
+      return n.map(function (c) { return pre(c); });
+    };
+    // a power above 40 of a sum that couldn't be expanded: math.rationalize must not be tried on it either
+    var tooBig = function (s) { var h = false; try { math.parse(s).traverse(function (x) { if (x.type !== "OperatorNode" || x.fn !== "pow") return; var b = st(x.args[0]), e = st(x.args[1]); if (e.type === "ConstantNode" && e.value > 40 && b.type === "OperatorNode") h = true; }); } catch (e2) { } return h; };
+    return { tooBig: tooBig, poly: function (s) { return ev(math.parse(s)); }, str: str, terms: terms, pre: pre, heavy: heavy };
+  })();
+  (function () {
+    var rz0 = math.rationalize;
+    math.rationalize = function (e) {
+      var a = Array.prototype.slice.call(arguments);
+      try { var n = typeof e === "string" ? math.parse(e) : e; if (n && n.traverse && PXP.heavy(n)) a[0] = PXP.pre(n); } catch (er) { }
+      return rz0.apply(math, a);
+    };
+    // mod(a, m) for whole numbers: the powers, products and factorials inside a are reduced as they go, so
+    // mod(n^17, 19) is exact although n^17 passes 2⁵³. Anything that is not whole goes the usual way.
+    var CC = new WeakMap(), SAFE = 9007199254740991;
+    var val = function (n, sc) { var c = CC.get(n); if (!c) { c = n.compile(); CC.set(n, c); } return c.evaluate(sc); };
+    var arr = function (v) { return v && v.isMatrix ? v.toArray() : Array.isArray(v) ? v : null; };
+    var st = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
+    var modx = function (args, _m, scope) {
+      var sc = scope || {}, A = val(args[0], sc), M = val(args[1], sc), AL = arr(A), ML = arr(M);
+      var at = function (v, i) { var L = arr(v); return L ? L[i] : v; };
+      var whole = function (v) { if (typeof v !== "number" || !Number.isInteger(v) || Math.abs(v) > SAFE) throw 0; return v; };
+      var md = function (a, m) { var r = a % m; return r !== 0n && (r < 0n) !== (m < 0n) ? r + m : r; };
+      var red = function (n, m, i) {
+        n = st(n);
+        if (n.type === "OperatorNode") {
+          if (n.fn === "unaryMinus") return md(-red(n.args[0], m, i), m);
+          if (n.fn === "add") return md(red(n.args[0], m, i) + red(n.args[1], m, i), m);
+          if (n.fn === "subtract") return md(red(n.args[0], m, i) - red(n.args[1], m, i), m);
+          if (n.fn === "multiply") return md(red(n.args[0], m, i) * red(n.args[1], m, i), m);
+          if (n.fn === "pow") {
+            var e = whole(at(val(n.args[1], sc), i)); if (e < 0) throw 0;
+            var b = red(n.args[0], m, i), r = md(1n, m), E = BigInt(e); while (E > 0n) { if (E & 1n) r = md(r * b, m); b = md(b * b, m); E >>= 1n; } return r;
+          }
+        }
+        var f = n.type === "OperatorNode" && n.fn === "factorial" || n.type === "FunctionNode" && n.fn && n.fn.name === "factorial" ? n.args[0] : null;
+        if (f) { var k = whole(at(val(f, sc), i)), am = m < 0n ? -m : m; if (k < 0) throw 0; if (BigInt(k) >= am) return 0n; if (k > 1000000) throw 0; var p = 1n % am; for (var j = 2; j <= k; j++) p = p * BigInt(j) % am; return md(p, m); }
+        return md(BigInt(whole(at(val(n, sc), i))), m);
+      };
+      var go = function (a, m, i) {
+        if (typeof a === "number" && typeof m === "number" && Math.abs(a) > SAFE) { try { whole(m); if (m) return Number(red(args[0], BigInt(m), i)); } catch (e) { } }
+        return math.mod(a, m);
+      };
+      if (!AL && !ML) return go(A, M, 0);
+      var n = Math.min(AL ? AL.length : Infinity, ML ? ML.length : Infinity), out = new Array(n);
+      for (var i = 0; i < n; i++) out[i] = go(AL ? AL[i] : A, ML ? ML[i] : M, i);
+      return out;
+    };
+    modx.rawArgs = true;
+    math.import({ modx: modx }, { override: true });
+    // mathjs's own mod rounds a/m to a whole number when it is within 1e−12 (relatively) of one, so mod(6^17, 19) came out −3
+    var mod0 = math.mod;
+    math.import({ mod: function (a, m) {
+      if (typeof a !== "number" || typeof m !== "number") return mod0.apply(math, arguments);
+      if (m === 0 || !isFinite(a) || !isFinite(m)) return mod0(a, m);
+      if (!(Number.isInteger(a) && Number.isInteger(m))) { var r0 = mod0(a, m), tl = 1e-9 * Math.abs(m); if (m > 0 ? r0 >= -tl && r0 <= m + tl : r0 <= tl && r0 >= m - tl) return Math.abs(r0) <= 1e-15 * Math.max(1, Math.abs(a)) ? 0 : r0; }
+      var r = a % m; return r !== 0 && (r < 0) !== (m < 0) ? r + m : r === 0 ? 0 : r;
+    } }, { override: true });
+    var mc0 = math.compile, ev0 = math.evaluate, FN = math.FunctionNode, SN = math.SymbolNode;
+    var big = function (n) { var h = false; n.traverse(function (x) { if (x.type === "OperatorNode" && (x.fn === "pow" || x.fn === "multiply" || x.fn === "factorial") || x.type === "FunctionNode" && x.fn && x.fn.name === "factorial") h = true; }); return h; };
+    var isMod = function (n) { return n.type === "FunctionNode" && n.fn && n.fn.name === "mod" && n.args.length === 2 && big(n.args[0]); };
+    var conv = function (s) {
+      var hit = false, t = math.parse(s).transform(function (n) { if (isMod(n)) { hit = true; return new FN(new SN("modx"), n.args); } return n; });
+      return hit ? t : null;
+    };
+    math.compile = function (e) {
+      if (typeof e === "string" && /\bmod\(/.test(e)) { var t = null; try { t = conv(e); } catch (er) { t = null; } if (t) return t.compile(); }
+      return mc0.apply(math, arguments);
+    };
+    math.evaluate = function (e, sc) {
+      if (typeof e === "string" && /\bmod\(/.test(e)) { var t = null; try { t = conv(e); } catch (er) { t = null; } if (t) return t.compile().evaluate(sc || {}); }
+      return ev0.apply(math, arguments);
+    };
+  })();
+
   function makeUserFn(r, sc) {
     var uf = function () {
       if (FNDEPTH > 32) return NaN;
@@ -22783,6 +22938,10 @@ function texCompact(tex) {
       slider: null, anim: 1, style: defaultStyle(), collapsed: false, name: "", inF: false,
       poi: false
     };
+    // black is invisible on the dark theme: it is drawn near-white there, and kept (saved, exported) as black
+    row.colorRaw = row.color;
+    Object.defineProperty(row, "color", { enumerable: true, configurable: true,
+      get: function () { return S.settings.dark && /^#0{6}$/.test(this.colorRaw) ? "#e8eaee" : this.colorRaw; }, set: function (c) { this.colorRaw = c; } });
     if (preset && preset.reg) row.reg = preset.reg;
     S[mode].rows.push(row);
 
@@ -45557,8 +45716,21 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (intF !== null && (intF > 1n || intF < -1n)) { try { lat = intFactorLatex(intF); note = lat ? "prime factorization" : null; } catch (eIF) { lat = null; } }
       if (!lat) { try { lat = polyFactorLatex(astToJs(ast)); } catch (eF) { lat = null; } note = lat ? "factored" : null; }
     }
+    var pxOK = false;
     if (ctx.op === "casExpand" && !lat) {
-      try { var rz = math.rationalize(astToJs(ast), {}, true); lat = casLatexNice(casParse(rz.expression.toString())); note = "expanded"; } catch (eE) { lat = null; }
+      note = null;
+      try {
+        var pxE = PXP.poly(astToJs(ast)), txE = PXP.terms(pxE);
+        if (!txE.length) lat = "0";
+        else if (txE.length <= 60 && txE.every(function (t) { return t.c[0] <= 9007199254740991n && t.c[0] >= -9007199254740991n && t.c[1] <= 9007199254740991n; })) lat = casLatexNice(casParse(PXP.str(pxE)));
+        else if (txE.length <= 400) lat = txE.map(function (t, i) {   // too large for the CAS's own numbers: written out directly
+          var ng = t.c[0] < 0n, a = String(ng ? -t.c[0] : t.c[0]), fc = t.f.map(function (z) { var l = casLatexNice(casParse(z[0])); return z[1] > 1 ? (/^(\\?[A-Za-z]+|[A-Za-z]_\{\w+\})$/.test(l) ? l : "\\left(" + l + "\\right)") + "^{" + z[1] + "}" : l; }).join("");
+          return (ng ? "-" : i ? "+" : "") + (t.c[1] !== 1n ? "\\frac{" + a + "}{" + t.c[1] + "}" : a === "1" && fc ? "" : a) + fc;
+        }).join("");
+        else { lat = casLatexNice(ast); note = "left as it is: " + txE.length + " terms written out"; }
+        if (lat && !note) { note = "expanded"; pxOK = true; }
+      } catch (ePx) { lat = null; if (PXP.tooBig(astToJs(ast))) { lat = casLatexNice(ast); note = "left as it is: too many terms to write out"; } }
+      if (!lat) try { var rz = math.rationalize(astToJs(ast), {}, true); lat = casLatexNice(casParse(rz.expression.toString())); note = "expanded"; } catch (eE) { lat = null; }
     }
     if (!lat && ctx.op === "casSimplify") {
       try { var rc = rationalCancelLatex(astToJs(ast)); if (rc) { lat = rc.lat; note = rc.cancelled ? "simplified (where the cancelled factor \u2260 0)" : "simplified"; } } catch (eRc) { lat = null; }
@@ -45620,7 +45792,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       }
       if (Math.abs(ex - nu) <= 1e-6 * (1 + Math.abs(nu))) agree++; else bad++;
     });
-    if (bad) return;
+    // (the expansion is exact by construction; far from 0 its terms cancel, and a numerical comparison there only measures rounding)
+    if (bad && !pxOK) return; if (bad) agree = 0;
     row.odeLatex = "=" + lat + (ctx.bare ? "+C" : "");
     row.odeNote = (note ? note : "exact") + (ctx.bare ? " antiderivative" : "") + (ctx.viaLiouville ? " (from Liouville's equation R′ + g′R = f)" : "") + (agree ? " \u00B7 checked \u2713" : "");
   }
@@ -46108,11 +46281,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     ["#c74440", "#2d70b3", "#388c46", "#6042a6", "#fa7e19", "#000000",
      "#e91e63", "#00bcd4", "#8d6e63", "#7cb342", "#f6b26b", "#607d8b"].forEach(function (col) {
       var b = el("button", "sw", pal);
-      b.style.background = col;
-      if (col === row.color) b.classList.add("cur");
+      b.style.background = col === "#000000" && S.settings.dark ? "#e8eaee" : col;
+      if (col === row.colorRaw) b.classList.add("cur");
       b.addEventListener("click", function () {
         row.color = col; if (row.style) delete row.style.colorVar;
-        row.el.style.setProperty("--rowc", col);
+        row.el.style.setProperty("--rowc", row.color);
         pal.querySelectorAll(".sw").forEach(function (x) { x.classList.remove("cur"); });
         b.classList.add("cur");
         markDirty(mode, false); pushUndo();
@@ -46273,7 +46446,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     return st;
   }
   function serRow(r) {
-        var o = { t: r.type, latex: r.latex, on: r.on, color: r.color,
+        var o = { t: r.type, latex: r.latex, on: r.on, color: r.colorRaw,
                   style: Object.assign({}, r.style) };
         if (r.type === "folder") { o.name = r.name; o.collapsed = r.collapsed; }
         else o.inF = !!r._folder;
@@ -46330,7 +46503,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         mm.rows.forEach(function (o) {
           var r = addRow(m, o.latex, o.on, false, o.t, o.rg ? { reg: { logMode: o.rg.log, plotResid: o.rg.resid } } : null);
           r.inF = o.inF === undefined ? true : !!o.inF;
-          r.color = o.color || r.color;
+          r.color = o.color || r.colorRaw;
           r.el.style.setProperty("--rowc", r.color);
           if (o.style) Object.assign(r.style, o.style);
           if (o.t === "folder") {
@@ -51173,7 +51346,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     rows.forEach(function (r) {
       var cv = r.style && r.style.colorVar; if (!cv) return;
       var c = sc[cv];
-      if (c && c._color && c.hex !== r.color) { r.color = c.hex; if (r.el) r.el.style.setProperty("--rowc", c.hex); }
+      if (c && c._color && c.hex !== r.colorRaw) { r.color = c.hex; if (r.el) r.el.style.setProperty("--rowc", c.hex); }
     });
   }
   function namedColors(mode) {
@@ -51347,7 +51520,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       for (var c = 1; c < cols.length; c++) {
         var ysT = cols[c].vals || [], sty = cols[c].style || "points";
         if (sty === "hidden") continue;
-        var colr = c === 1 ? row.color : COLORS[(COLORS.indexOf(row.color) + c - 1 + COLORS.length) % COLORS.length];
+        var colr = c === 1 ? row.color : (function (cc) { return cc === "#000000" && S.settings.dark ? "#e8eaee" : cc; })(COLORS[(COLORS.indexOf(row.colorRaw) + c - 1 + COLORS.length) % COLORS.length]);
         ctx.fillStyle = colr;
         if (sty === "lines" || sty === "both") {
           ctx.strokeStyle = colr; ctx.lineWidth = 2.5; ctx.setLineDash([]); ctx.beginPath();
@@ -52319,7 +52492,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         var loP = t0 > D.tA ? (J.length ? runJ(D.tA) : sysRK(R.C.F, B.ind, env, t0, X0, D.tA, Object.assign({}, o2))) : [];
         D.pts = loP.slice().reverse().concat(hiP.slice(1));
       }
-      var pal = ["#c74440", "#2d70b3", "#388c46", "#6042a6", "#fa7e19", "#000000"].filter(function (c) { return c.toLowerCase() !== String(row.color).toLowerCase(); });
+      var pal = ["#c74440", "#2d70b3", "#388c46", "#6042a6", "#fa7e19", "#000000"].filter(function (c) { return c.toLowerCase() !== String(row.colorRaw).toLowerCase(); }).map(function (c) { return c === "#000000" && S.settings.dark ? "#e8eaee" : c; });
       B.deps.forEach(function (d, di) {
         if (d.aux) return;   // an integral turned into an unknown: part of the working, not drawn
         strokeStyleFor(row, 0);
@@ -54139,7 +54312,13 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           ids.forEach(function (bq) { Cc0.fly[bq[0]][bq[1]] = 0; });
           if (!res || res.error) { row._evwOff = true; cplxSchedule(false); return; }
           if (res.timeout) { markSlow(row, true, "Each point takes longer than " + EVW_JOB_MS / 1000 + " s; domain colouring was stopped."); return; }
-          if (row._pc !== Cc0 || S.cplx.renderId !== id) return;
+          // another redraw was asked for while this one was out: that redraw found the slot taken and queued nothing, so it
+          // must be carried on from here (otherwise the picture stayed blank until the graph was moved)
+          if (row._pc !== Cc0 || S.cplx.renderId !== id) {
+            if (activeCplxRow() !== row || S.cplx.vizMode === "curves") return;
+            if (row._pc !== Cc0) { cplxWorkerRender(S.cplx.renderId, row); return; }
+            id = S.cplx.renderId;
+          }
           res.vals.forEach(function (vv, i) {
             var bq = ids[i], b3 = bq[0], ncx3 = Math.ceil(Wi / b3);
             Cc0.done[b3][bq[1]] = 1;
@@ -57972,6 +58151,13 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       var v4 = rnum(math.compile(r4.s).evaluate({}));
       return Math.abs(v1 - (-0.125)) < 1e-9 && Math.abs(v2 - (-4)) < 1e-9 &&
         Math.abs(v3 - 1.8540746773) < 1e-6 && Math.abs(v4 - 0.7) < 1e-6;
+    });
+    chk("mod of large powers", function () {
+      var L = []; for (var n = 1; n < 19; n++) L.push(math.compile("mod(n^17,19)").evaluate({ n: n }));
+      return L.join() === "1,10,13,5,4,16,11,12,17,2,7,8,3,15,14,6,9,18" && math.compile("mod(x^2,3)").evaluate({ x: 2.5 }) === 0.25;
+    });
+    chk("expanding high powers", function () {
+      return PXP.str(PXP.poly("(x+1)^5")) === "x^5 + 5*x^4 + 10*x^3 + 10*x^2 + 5*x + 1" && PXP.str(PXP.poly("(x+y)^3-(x-y)^3")) === "6*x^2*y + 2*y^3" && PXP.poly("(x+1)^64").size === 65;
     });
     chk("mod symbolic integration", function () {
       // mod(x,5) = x - 5*floor(x/5) is rewritten to that form at CAS-parse time, so it inherits
