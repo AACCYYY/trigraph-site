@@ -1163,7 +1163,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.3</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.4</span>
     </div>
   </header>
 
@@ -44677,7 +44677,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   function exactForm(row, mode) {
     row._solwApplied = false;
     exactForm0(row, mode);
-    if (!row._solwApplied) { try { bareSpecial(row, mode); } catch (eBS) { } try { betaInt(row, mode); } catch (eBI) { } try { defByAnti(row, mode); } catch (eDA) { } try { dropDivergent(row, mode); } catch (eDD) { } try { tidyDefinite(row, mode); } catch (eTD) { } }
+    if (!row._solwApplied) { try { bareSpecial(row, mode); } catch (eBS) { } try { betaInt(row, mode); } catch (eBI) { } try { betaAB(row, mode); } catch (eBA) { } try { defByAnti(row, mode); } catch (eDA) { } try { dropDivergent(row, mode); } catch (eDD) { } try { tidyDefinite(row, mode); } catch (eTD) { } }
   }
   // a definite integral's exact value as short as it goes (2((1)¹ − (0)¹) → 2): special functions and radicals kept, whole numbers
   // and arctan 1 = π/4 folded, kept only when it still has the integral's value
@@ -44716,21 +44716,31 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   // ln(3 + 2√2) = 2 ln(1 + √2); null when the number isn't of that shape (or is already ε itself)
   function surdLog(a) {
     var ds = {}; String(a).replace(/sqrt\(\s*(\d+)\s*\)/g, function (m0, d0) { ds[d0] = 1; return m0; });
-    var dk = Object.keys(ds); if (dk.length < 1 || dk.length > 2) return null;
+    var dk = Object.keys(ds); if (dk.length < 1 || dk.length > 3) return null;
     if (/[a-zA-Z#]/.test(String(a).replace(/sqrt/g, "").replace(/\bpi\b|\be\b/g, "#"))) return null;   // only numbers and square roots
     var ev = function (str) { try { return Number(math.evaluate(str)); } catch (e) { return NaN; } };
     var flip = function (str, d0) { return String(str).split("sqrt(" + d0 + ")").join("(-sqrt(" + d0 + "))"); };
-    var sqf = function (n) { var o = 1; for (var p = 2; p * p <= n; p++) while (n % (p * p) === 0) n /= p * p; return n; };
+    var sqf = function (n) { for (var p = 2; p * p <= n; p++) while (n % (p * p) === 0) n /= p * p; return n; };
     var X = ev(a); if (!(X > 0)) return null;
-    if (dk.length === 1) {
-      var d = +dk[0]; if (sqf(d) !== d || d < 2) return null;
-      return surdLogNum(X, ev(flip(a, dk[0])), d, 1);
+    // the images of X under every choice of signs of the roots; X^m with m = 1, 2, 4 that takes at most two values lies in some ℚ(√D)
+    var imgs = []; for (var mask = 0; mask < (1 << dk.length); mask++) { var t = a; dk.forEach(function (d0, i) { if (mask & (1 << i)) t = flip(t, d0); }); imgs.push(ev(t)); }
+    if (imgs.some(function (z) { return !isFinite(z); })) return null;
+    var cands = []; for (var mask2 = 1; mask2 < (1 << dk.length); mask2++) { var pr = 1; dk.forEach(function (d0, i) { if (mask2 & (1 << i)) pr *= +d0; }); var D = sqf(pr); if (D > 1 && cands.indexOf(D) < 0) cands.push(D); }
+    var ms = dk.length === 1 ? [1] : [1, 2, 4];   // one root: X itself is in ℚ(√d)
+    for (var mi = 0; mi < ms.length; mi++) {
+      var mm = ms[mi], Ys = imgs.map(function (z) { return Math.pow(z, mm); }), Y = Ys[0], vals = [];
+      Ys.forEach(function (z) { if (!vals.some(function (w) { return Math.abs(w - z) <= 1e-10 * (1 + Math.abs(z)); })) vals.push(z); });
+      if (vals.length === 1) { if (mm === 1) return null; var frq = null; try { frq = math.fraction(Y); } catch (e) { } return frq && frq.d < 1e6 && Math.abs(frq.valueOf() - Y) < 1e-12 * Y ? "log(" + frq.n + "/" + frq.d + ")/" + mm : null; }
+      if (vals.length !== 2) continue;
+      var Yc = vals[1];
+      for (var ci = 0; ci < cands.length; ci++) {
+        var D2 = cands[ci], q = (Y - Yc) / (2 * Math.sqrt(D2)), pP = (Y + Yc) / 2, fq = null, fp = null;
+        try { fq = math.fraction(q); fp = math.fraction(pP); } catch (e) { continue; }
+        if (fq.d > 1e6 || fp.d > 1e6 || Math.abs(fq.valueOf() - q) > 1e-10 * (1 + Math.abs(q)) || Math.abs(fp.valueOf() - pP) > 1e-10 * (1 + Math.abs(pP))) continue;
+        var res = surdLogNum(Y, Yc, D2, mm); if (res) return res;
+      }
     }
-    // two roots (√2 + √3): X² lies in ℚ(√(d₁d₂)) when flipping both roots gives ±X; ln X = ½ ln X²
-    var d1 = +dk[0], d2 = +dk[1], Xb = ev(flip(flip(a, dk[0]), dk[1])); if (!(Math.abs(Math.abs(Xb) - X) < 1e-10 * X)) return null;
-    var Xs = ev(flip(a, dk[0])), D = sqf(d1 * d2);
-    if (D === 1) { var fr = null; try { fr = math.fraction(X * X); } catch (e) { } return fr && fr.d < 1e6 && Math.abs(fr.valueOf() - X * X) < 1e-12 * X * X ? "log(" + fr.n + "/" + fr.d + ")/2" : null; }
-    var r2 = surdLogNum(X * X, Xs * Xs, D, 2); return r2;
+    return null;
   }
   // X = c·εᵏ in ℚ(√d) (Xc its conjugate): "k·ln ε + ln c", divided by div (X = Y^(1/div)); null when not that shape
   function surdLogNum(X, Xc, d, div) {
@@ -44811,6 +44821,57 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
   }
   // ∫₀¹ c·xᵐ(1 − xⁿ)ᵖ dx = (c/n)·B((m + 1)/n, p + 1) = (c/n)·Γ(a)Γ(b)/Γ(a + b), the Γ's reduced to Γ(r), 0 < r < 1, by
   // Γ(z + 1) = zΓ(z), Γ(½) = √π, and the reflection Γ(r)Γ(1 − r) = π/sin πr: ∫₀¹ √(1 − x⁴) dx = Γ(¼)²/(6√(2π))
+  // the closed form of C0·Πrᵉ·Πcᵉ·Γ(a)Γ(b)/Γ(a+b): Γ's reduced to Γ(r), r < ½, written as coefficient · Γ… · roots / (…)
+  function betaVal(C0, pre, cst, a, b, ab) {
+    // Γ's as {coef (fraction), pi exponent (fraction), gammas: {r: power}}
+    var coef = math.fraction(1), piE = math.fraction(0), G = {};
+    var gam = function (z, pw) {   // multiply by Γ(z)^pw, z > 0 rational
+      var fl = Math.floor(z.valueOf()), r = math.subtract(z, fl);
+      if (r.valueOf() === 0) { for (var j = 1; j < fl; j++) coef = math.multiply(coef, math.pow(math.fraction(j), pw)); return; }   // (z − 1)!
+      for (var j2 = 0; j2 < fl; j2++) coef = math.multiply(coef, math.pow(math.add(r, j2), pw));
+      if (r.equals(math.fraction(1, 2))) { piE = math.add(piE, math.fraction(pw, 2)); return; }
+      var key = r.n + "/" + r.d; G[key] = (G[key] || 0) + pw;
+    };
+    gam(a, 1); gam(b, 1); gam(ab, -1);
+    var extra = [];
+    Object.keys(G).forEach(function (k) {   // reflection: Γ(r) = π / (sin π(1 − r) · Γ(1 − r)) for r > ½, so only Γ(r), r < ½, stay
+      var P = G[k]; if (!P) return; var r = math.fraction(k); if (r.valueOf() <= 0.5) return;
+      var rc = math.subtract(1, r), kc = rc.n + "/" + rc.d; G[k] = 0; G[kc] = (G[kc] || 0) - P; piE = math.add(piE, P); extra.push({ r: rc, pw: -P });
+    });
+    // written as  coefficient · Γ(r)… · √… / (… √π …): negative powers below the line, square roots merged
+    var C = math.multiply(coef, C0), num = [], den = [], rN = 1, rD = 1;
+    var sinV = { "1/2": [1, 1, 1], "1/3": [3, 1, 2], "2/3": [3, 1, 2], "1/4": [1, 2, 1], "3/4": [1, 2, 1], "1/6": [1, 1, 2], "5/6": [1, 1, 2] };   // sin πr = √a/(√b·c)
+    extra.forEach(function (x0) { var sv = sinV[x0.r.n + "/" + x0.r.d], P = x0.pw;
+      if (!sv) { (P > 0 ? num : den).push("sin(pi*" + x0.r.n + "/" + x0.r.d + ")" + (Math.abs(P) === 1 ? "" : "^" + Math.abs(P))); return; }
+      for (var q = 0; q < Math.abs(P); q++) { if (P > 0) { rN *= sv[0]; rD *= sv[1]; C = math.divide(C, sv[2]); } else { rD *= sv[0]; rN *= sv[1]; C = math.multiply(C, sv[2]); } } });
+    var pe = piE.valueOf(), pInt = Math.trunc(pe), pHalf = Math.abs(pe - pInt) > 1e-9;
+    if (pInt > 0) num.push("pi" + (pInt > 1 ? "^" + pInt : "")); if (pInt < 0) den.push("pi" + (pInt < -1 ? "^" + (-pInt) : ""));
+    Object.keys(G).forEach(function (k) { var P = G[k]; if (!P) return; (P > 0 ? num : den).push("gamma(" + k + ")" + (Math.abs(P) === 1 ? "" : "^" + Math.abs(P))); });
+    // the prefactors rᵉ: whole powers into the coefficient, a half power as a square root, any other power written as one
+    var sqN = [], sqD = [];
+    var iroot = function (N, q) { var k = Math.round(Math.pow(N, 1 / q)); for (var dk = -1; dk <= 1; dk++) if (Math.pow(k + dk, q) === N) return k + dk; return null; };
+    pre.forEach(function (pp) { var bF = pp[0], eF = pp[1]; if (bF.equals(1) || eF.equals(0)) return;
+      var fpow = function (F, k) { var r = math.fraction(1); for (var i = 0; i < Math.abs(k); i++) r = math.multiply(r, F); return k < 0 ? math.divide(1, r) : r; };   // exact for any whole k
+      var rn = iroot(bF.n, eF.d), rd = iroot(bF.d, eF.d); if (rn !== null && rd !== null) { C = math.multiply(C, fpow(math.fraction(rn * bF.s, rd), eF.n * eF.s)); return; }   // 16^(1/4) = 2
+      var ev2 = math.multiply(eF, 2);
+      if (eF.d === 1) { C = math.multiply(C, fpow(bF, eF.valueOf())); return; }
+      if (ev2.d === 1) { var k2 = Math.floor(eF.valueOf()); C = math.multiply(C, fpow(bF, k2)); if (bF.n > 1) sqN.push(String(bF.n)); if (bF.d > 1) sqD.push(String(bF.d)); return; }
+      // (n/d)^(k + P/Q) = (n/d)^k · ᵠ√(nᴾ·d^(Q−P)) / d, with Q-th powers taken out of the root: (2/3)^(3/4) = ∜24/3
+      var bb = bF, ee = eF; if (ee.s < 0) { bb = math.divide(1, bF); ee = math.unaryMinus(eF); }
+      var kk = Math.floor(ee.valueOf()), fr2 = math.subtract(ee, kk), P = fr2.n, Q = fr2.d, R = Math.pow(bb.n, P) * Math.pow(bb.d, Q - P);
+      if (!(R < 1e12) || Q > 12) { num.push("(" + bF.toFraction() + ")^(" + eF.toFraction() + ")"); return; }
+      C = math.multiply(C, fpow(bb, kk)); C = math.divide(C, bb.d);
+      for (var pf = 2; Math.pow(pf, Q) <= R; pf++) while (R % Math.pow(pf, Q) === 0) { R /= Math.pow(pf, Q); C = math.multiply(C, pf); }
+      if (R > 1) num.push("nthRoot(" + R + ", " + Q + ")"); });
+    if (rN > 1) sqN.push(String(rN)); if (rD > 1) sqD.push(String(rD));
+    if (pHalf) (pe > 0 ? sqN : sqD).push("pi");
+    if (sqN.length) num.push("sqrt(" + sqN.join("*") + ")"); if (sqD.length) den.push("sqrt(" + sqD.join("*") + ")");
+    cst.forEach(function (c0) { var cv0 = NaN; try { cv0 = Number(c0.q.evaluate()); } catch (e) { } if (cv0 === 1) return; (c0.e > 0 ? num : den).push("(" + c0.q.toString() + ")" + (Math.abs(c0.e) === 1 ? "" : "^(" + Math.abs(c0.e) + ")")); });
+    var Cn = Math.abs(C.n) * C.s, Cd = C.d;
+    var numS = (Cn !== 1 || !num.length ? String(Cn) + (num.length ? "*" : "") : "") + num.join("*"), denS = (Cd !== 1 ? String(Cd) + (den.length ? "*" : "") : "") + den.join("*");
+    var val = denS ? "(" + numS + ")/(" + denS + ")" : numS;
+    return val;
+  }
   function betaInt(row, mode) {
     if (mode !== "cart" || (row.odeLatex && !/\\sum_\{/.test(row.odeLatex)) || !row.s || row.err) return;   // (a sum over polynomial roots gives way to the Γ form)
     var dp = defParts(row); if (!dp) return; var A, B; try { A = Number(math.evaluate(dp.A)); B = /Infinity/.test(dp.B) ? Infinity : Number(math.evaluate(dp.B)); } catch (e) { return; }
@@ -44828,7 +44889,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       if (q.type === "OperatorNode" && q.fn === "pow" && !hasV(q.args[1])) { var k; try { k = Number(q.args[1].evaluate()); } catch (e2) { bad = true; return; } dec(q.args[0], e * k); return; }
       if (q.type === "FunctionNode" && q.fn && q.fn.name === "sqrt") { dec(q.args[0], e / 2); return; }
       if (q.type === "FunctionNode" && q.fn && q.fn.name === "cbrt") { dec(q.args[0], e / 3); return; }
-      if (q.type === "FunctionNode" && q.fn && q.fn.name === "nthRoot" && q.args.length === 2 && !hasV(q.args[1])) { dec(q.args[0], e / Number(q.args[1].evaluate())); return; }
+      if (q.type === "FunctionNode" && q.fn && /^nth[Rr]oot$/.test(q.fn.name) && q.args.length === 2 && !hasV(q.args[1])) { dec(q.args[0], e / Number(q.args[1].evaluate())); return; }
       fac.push({ q: q, e: e });
     };
     try { dec(math.parse(f), 1); } catch (eD) { return; } if (bad) return;
@@ -44856,47 +44917,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       b = math.subtract(q, a); ab = q;
       pre.push([math.divide(alF, beF), a], [alF, pF]);
     }
-    // Γ's as {coef (fraction), pi exponent (fraction), gammas: {r: power}}
-    var coef = math.fraction(1), piE = math.fraction(0), G = {};
-    var gam = function (z, pw) {   // multiply by Γ(z)^pw, z > 0 rational
-      var fl = Math.floor(z.valueOf()), r = math.subtract(z, fl);
-      if (r.valueOf() === 0) { for (var j = 1; j < fl; j++) coef = math.multiply(coef, math.pow(math.fraction(j), pw)); return; }   // (z − 1)!
-      for (var j2 = 0; j2 < fl; j2++) coef = math.multiply(coef, math.pow(math.add(r, j2), pw));
-      if (r.equals(math.fraction(1, 2))) { piE = math.add(piE, math.fraction(pw, 2)); return; }
-      var key = r.n + "/" + r.d; G[key] = (G[key] || 0) + pw;
-    };
-    gam(a, 1); gam(b, 1); gam(ab, -1);
-    var extra = [];
-    Object.keys(G).forEach(function (k) {   // reflection: Γ(r) = π / (sin π(1 − r) · Γ(1 − r)) for r > ½, so only Γ(r), r < ½, stay
-      var P = G[k]; if (!P) return; var r = math.fraction(k); if (r.valueOf() <= 0.5) return;
-      var rc = math.subtract(1, r), kc = rc.n + "/" + rc.d; G[k] = 0; G[kc] = (G[kc] || 0) - P; piE = math.add(piE, P); extra.push({ r: rc, pw: -P });
-    });
-    // written as  coefficient · Γ(r)… · √… / (… √π …): negative powers below the line, square roots merged
-    var C = math.divide(coef, n), num = [], den = [], rN = 1, rD = 1;
-    var sinV = { "1/2": [1, 1, 1], "1/3": [3, 1, 2], "2/3": [3, 1, 2], "1/4": [1, 2, 1], "3/4": [1, 2, 1], "1/6": [1, 1, 2], "5/6": [1, 1, 2] };   // sin πr = √a/(√b·c)
-    extra.forEach(function (x0) { var sv = sinV[x0.r.n + "/" + x0.r.d], P = x0.pw;
-      if (!sv) { (P > 0 ? num : den).push("sin(pi*" + x0.r.n + "/" + x0.r.d + ")" + (Math.abs(P) === 1 ? "" : "^" + Math.abs(P))); return; }
-      for (var q = 0; q < Math.abs(P); q++) { if (P > 0) { rN *= sv[0]; rD *= sv[1]; C = math.divide(C, sv[2]); } else { rD *= sv[0]; rN *= sv[1]; C = math.multiply(C, sv[2]); } } });
-    var pe = piE.valueOf(), pInt = Math.trunc(pe), pHalf = Math.abs(pe - pInt) > 1e-9;
-    if (pInt > 0) num.push("pi" + (pInt > 1 ? "^" + pInt : "")); if (pInt < 0) den.push("pi" + (pInt < -1 ? "^" + (-pInt) : ""));
-    Object.keys(G).forEach(function (k) { var P = G[k]; if (!P) return; (P > 0 ? num : den).push("gamma(" + k + ")" + (Math.abs(P) === 1 ? "" : "^" + Math.abs(P))); });
-    // the prefactors rᵉ: whole powers into the coefficient, a half power as a square root, any other power written as one
-    var sqN = [], sqD = [];
-    var iroot = function (N, q) { var k = Math.round(Math.pow(N, 1 / q)); for (var dk = -1; dk <= 1; dk++) if (Math.pow(k + dk, q) === N) return k + dk; return null; };
-    pre.forEach(function (pp) { var bF = pp[0], eF = pp[1]; if (bF.equals(1) || eF.equals(0)) return;
-      var fpow = function (F, k) { var r = math.fraction(1); for (var i = 0; i < Math.abs(k); i++) r = math.multiply(r, F); return k < 0 ? math.divide(1, r) : r; };   // exact for any whole k
-      var rn = iroot(bF.n, eF.d), rd = iroot(bF.d, eF.d); if (rn !== null && rd !== null) { C = math.multiply(C, fpow(math.fraction(rn * bF.s, rd), eF.n * eF.s)); return; }   // 16^(1/4) = 2
-      var ev2 = math.multiply(eF, 2);
-      if (eF.d === 1) { C = math.multiply(C, fpow(bF, eF.valueOf())); return; }
-      if (ev2.d === 1) { var k2 = Math.floor(eF.valueOf()); C = math.multiply(C, fpow(bF, k2)); if (bF.n > 1) sqN.push(String(bF.n)); if (bF.d > 1) sqD.push(String(bF.d)); return; }
-      num.push("(" + bF.toFraction() + ")^(" + eF.toFraction() + ")"); });
-    if (rN > 1) sqN.push(String(rN)); if (rD > 1) sqD.push(String(rD));
-    if (pHalf) (pe > 0 ? sqN : sqD).push("pi");
-    if (sqN.length) num.push("sqrt(" + sqN.join("*") + ")"); if (sqD.length) den.push("sqrt(" + sqD.join("*") + ")");
-    cst.forEach(function (c0) { var cv0 = NaN; try { cv0 = Number(c0.q.evaluate()); } catch (e) { } if (cv0 === 1) return; (c0.e > 0 ? num : den).push("(" + c0.q.toString() + ")" + (Math.abs(c0.e) === 1 ? "" : "^(" + Math.abs(c0.e) + ")")); });
-    var Cn = Math.abs(C.n) * C.s, Cd = C.d;
-    var numS = (Cn !== 1 || !num.length ? String(Cn) + (num.length ? "*" : "") : "") + num.join("*"), denS = (Cd !== 1 ? String(Cd) + (den.length ? "*" : "") : "") + den.join("*");
-    var val = denS ? "(" + numS + ")/(" + denS + ")" : numS;
+    var val = betaVal(math.divide(math.fraction(1), n), pre, cst, a, b, ab);
     // the reduction checked against Γ(a)Γ(b)/Γ(a + b)·c/n itself, and the pattern against f at sample points
     var sc = makeScope(mode), cVal = NaN; try { cVal = Number(math.evaluate(cst.map(function (c0) { return "(" + c0.q.toString() + ")^(" + c0.e + ")"; }).join("*") || "1", sc)); } catch (eC) { }
     var preV = pre.reduce(function (acc, pp) { return acc * Math.pow(pp[0].valueOf(), pp[1].valueOf()); }, 1);
@@ -44908,6 +44929,66 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (!best) return;
     row.odeLatex = "=" + best;
     row.odeNote = "exact: a Beta integral \u2014 " + (fin ? "\u222b\u2080\u1d38 x\u1d50(\u03b1 \u2212 \u03b2x\u207f)\u1d56 dx = L^(m+1)\u03b1\u1d56\u00b7B((m+1)/n, p+1)/n, L\u207f = \u03b1/\u03b2" : "\u222b\u2080^\u221e x\u1d50(\u03b1 + \u03b2x\u207f)\u1d56 dx = (\u03b1/\u03b2)^((m+1)/n)\u03b1\u1d56\u00b7B((m+1)/n, \u2212p \u2212 (m+1)/n)/n") + " with m = " + mF.toFraction() + ", n = " + n.toFraction() + ", p = " + pF.toFraction() + "; the \u0393 values reduced by \u0393(z+1) = z\u0393(z), \u0393(\u00bd) = \u221a\u03c0 and \u0393(r)\u0393(1\u2212r) = \u03c0/sin \u03c0r";
+  }
+  // ∫ₐᵇ K·(x − a)ᴹ(b − x)ᴺ dx = K·(b − a)^(M+N+1)·B(M + 1, N + 1): factors linear (or quadratic) in x that vanish at the ends,
+  // so shifted brackets like (1 − (x − 1)²)ᵖ on [0, 2] or (x − 1)²(3 − x)^(1/2) on [1, 3] are Beta integrals too
+  function betaAB(row, mode) {
+    if (mode !== "cart" || (row.odeLatex && !/\\sum_\{/.test(row.odeLatex)) || !row.s || row.err) return;
+    var dp = defParts(row); if (!dp) return; var A, B; try { A = Number(math.evaluate(dp.A)); B = Number(math.evaluate(dp.B)); } catch (e) { return; }
+    if (!isFinite(A) || !isFinite(B) || !(B > A)) return;
+    var fr = function (z, dmax) { if (!isFinite(z)) return null; var w; try { w = math.fraction(z); } catch (e) { return null; } return Math.abs(w.valueOf() - z) <= 1e-12 * (1 + Math.abs(z)) && w.d <= (dmax || 144) ? w : null; };
+    var aF = fr(A, 1000), bF = fr(B, 1000); if (!aF || !bF) return;
+    var f = (row.bank || [])[dp.k], v = dp.v; if (!f || /\b(nint|nsum|nprod|nderiv|ap)\(/.test(f)) return;
+    var hasV = function (q) { var h = false; q.traverse(function (z) { if (z.type === "SymbolNode" && z.name === v) h = true; }); return h; };
+    var fac = [], cst = [], bad = false;
+    var dec = function (q, e) {
+      while (q.type === "ParenthesisNode") q = q.content;
+      if (!hasV(q)) { cst.push({ q: q, e: e }); return; }
+      if (q.type === "OperatorNode" && q.fn === "multiply") { q.args.forEach(function (a0) { dec(a0, e); }); return; }
+      if (q.type === "OperatorNode" && q.fn === "divide") { dec(q.args[0], e); dec(q.args[1], -e); return; }
+      if (q.type === "OperatorNode" && q.fn === "unaryMinus") { cst.push({ q: math.parse("-1"), e: 1 }); dec(q.args[0], e); return; }
+      if (q.type === "OperatorNode" && q.fn === "pow" && !hasV(q.args[1])) { var k; try { k = Number(q.args[1].evaluate()); } catch (e2) { bad = true; return; } dec(q.args[0], e * k); return; }
+      if (q.type === "FunctionNode" && q.fn && q.fn.name === "sqrt") { dec(q.args[0], e / 2); return; }
+      if (q.type === "FunctionNode" && q.fn && q.fn.name === "cbrt") { dec(q.args[0], e / 3); return; }
+      if (q.type === "FunctionNode" && q.fn && /^nth[Rr]oot$/.test(q.fn.name) && q.args.length === 2 && !hasV(q.args[1])) { dec(q.args[0], e / Number(q.args[1].evaluate())); return; }
+      fac.push({ q: q, e: e });
+    };
+    try { dec(math.parse(f), 1); } catch (eD) { return; } if (bad || !fac.length) return;
+    var M = 0, N = 0, pre = [], tol = 1e-9 * (1 + Math.abs(A) + Math.abs(B));
+    for (var i = 0; i < fac.length; i++) {
+      var cq = fac[i].q.compile(), e = fac[i].e, at = function (t) { var o = {}; o[v] = t; return Number(cq.evaluate(o)); };
+      // fit c₂x² + c₁x + c₀ through three points, then check two more
+      var y0 = at(0), y1 = at(1), y2 = at(-1), c0 = y0, c1 = (y1 - y2) / 2, c2 = (y1 + y2) / 2 - y0;
+      if (![0.37, 2.3, -1.7].every(function (t) { var g = c2 * t * t + c1 * t + c0; return Math.abs(at(t) - g) <= 1e-10 * (1 + Math.abs(g)); })) return;
+      if (Math.abs(c2) < 1e-13) {   // linear αx + β, root r
+        if (Math.abs(c1) < 1e-13) return; var r = -c0 / c1, al = fr(c1, 10000); if (!al) return;
+        if (Math.abs(r - A) < tol && c1 > 0) { M += e; pre.push([al, fr(e, 144)]); }
+        else if (Math.abs(r - B) < tol && c1 < 0) { N += e; pre.push([math.unaryMinus(al), fr(e, 144)]); }
+        else return;
+      } else {   // quadratic γ(x − a)(x − b) with γ < 0 on the interval
+        var disc = c1 * c1 - 4 * c2 * c0; if (!(disc > 0)) return;
+        var r1 = (-c1 - Math.sqrt(disc)) / (2 * c2), r2 = (-c1 + Math.sqrt(disc)) / (2 * c2), lo = Math.min(r1, r2), hi = Math.max(r1, r2);
+        if (Math.abs(lo - A) > tol || Math.abs(hi - B) > tol || !(c2 < 0)) return;
+        var g = fr(-c2, 10000); if (!g) return; M += e; N += e; pre.push([g, fr(e, 144)]);
+      }
+      if (pre[pre.length - 1][1] === null) return;
+    }
+    var MF = fr(M), NF = fr(N); if (!MF || !NF || !(M > -1) || !(N > -1) || (M === 0 && N === 0)) return;
+    if (pre.some(function (pp) { return !(pp[0].valueOf() > 0); })) return;
+    var L = math.subtract(bF, aF), aa = math.add(MF, 1), bb = math.add(NF, 1), ab = math.add(aa, bb);
+    pre.push([L, math.subtract(ab, 1)]);
+    var val = betaVal(math.fraction(1), pre, cst, aa, bb, ab);
+    var sc = makeScope(mode), cVal = NaN; try { cVal = Number(math.evaluate(cst.map(function (c0) { return "(" + c0.q.toString() + ")^(" + c0.e + ")"; }).join("*") || "1", sc)); } catch (eC) { }
+    var preV = pre.reduce(function (acc, pp) { return acc * Math.pow(pp[0].valueOf(), pp[1].valueOf()); }, 1);
+    var Kp = pre.slice(0, -1).reduce(function (acc, pp) { return acc * Math.pow(pp[0].valueOf(), pp[1].valueOf()); }, 1);
+    var direct = preV * cVal * math.gamma(aa.valueOf()) * math.gamma(bb.valueOf()) / math.gamma(ab.valueOf());
+    var cfF = math.compile(f), okP = [0.13, 0.47, 0.81].every(function (u) { var t = A + (B - A) * u, o = Object.assign({}, sc); o[v] = t; var fv = Number(cfF.evaluate(o)); var gv = cVal * Kp * Math.pow(t - A, M) * Math.pow(B - t, N); return Math.abs(fv - gv) <= 1e-10 * (1 + Math.abs(gv)); });
+    if (!okP || !isFinite(direct)) return;
+    var vv = NaN; try { vv = Number(math.evaluate(val.replace(/\bgamma\(/g, "Gamma("), sc)); } catch (e) { }
+    if (!isFinite(vv) || Math.abs(vv - direct) > 1e-10 * (1 + Math.abs(direct))) return;
+    var best; try { best = DE.lat(val); } catch (eL) { return; } if (!best) return;
+    row.odeLatex = "=" + best;
+    row.odeNote = "exact: a Beta integral \u2014 \u222b\u2090\u1d47 (x \u2212 a)\u1d39(b \u2212 x)\u1d3a dx = (b \u2212 a)^(M+N+1)\u00b7B(M+1, N+1) with M = " + MF.toFraction() + ", N = " + NF.toFraction() + "; the \u0393 values reduced by \u0393(z+1) = z\u0393(z), \u0393(\u00bd) = \u221a\u03c0 and \u0393(r)\u0393(1\u2212r) = \u03c0/sin \u03c0r";
   }
   // a definite integral with finite numeric ends that the definite solvers left without a real closed form: F(b) − F(a), with F the
   // indefinite integral's exact form (erf, Si, Ei, real ln/arctan, …), kept when F is finite across [a, b] and F(b) − F(a) agrees
