@@ -1162,7 +1162,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.8</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 27.9</span>
     </div>
   </header>
 
@@ -45829,9 +45829,14 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         if (!row.odeMQ) {
           try { row.odeMQ = MQ.StaticMath(row.odeMathHost); } catch (eMQ) { row.odeMQ = null; }
         }
-        if (row.odeMQ) {
-          var OL = odeCasesFlat(row.odeLatex), latShow = OL, hasPrevW = false;
-          try { row.odeMQ.latex(mqSafe(latShow)); } catch (eL2) { row.odeMathHost.textContent = latShow; }
+        var OL0 = row.odeMQ ? odeCasesFlat(row.odeLatex) : "", rKey = OL0 + "|" + (row._odeFull ? 1 : 0) + "|" + (row.odeEl.clientWidth || 0);
+        if (row.odeMQ && row._odeRK === rKey) {   // same formula, same width: already typeset (typesetting is the slow part of showing an answer)
+          if (row.odeFullBox) row.odeFullBox.style.display = row._odeFull && row._odeHasPrev ? "" : "none";
+          row.odeMathHost.style.display = row._odeFull && row._odeHasPrev ? "none" : "";
+        } else if (row.odeMQ) {
+          row._odeRK = rKey;
+          var OL = OL0, latShow = OL, hasPrevW = false;
+          try { row.odeMQ.latex(mqSafe(latShow)); } catch (eL2) { row.odeMathHost.textContent = latShow; row._odeRK = null; }
           // wider than the panel: shorter previews until one fits (the full formula stays one click away)
           var fitsW = function () { var h = row.odeMathHost, rb = h.querySelector(".mq-root-block") || h, w = h.clientWidth || (row.odeEl.clientWidth - 60); return !(w > 0) || rb.scrollWidth <= w + 2; };
           if (!fitsW() || latexPreview(OL) !== OL) hasPrevW = true;
@@ -45850,7 +45855,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
             }
             row.odeFullBox.style.display = ""; row.odeMathHost.style.display = "none";
           } else { if (row.odeFullBox) row.odeFullBox.style.display = "none"; row.odeMathHost.style.display = ""; }
-        } else row.odeMathHost.textContent = row.odeLatex;
+        } else { row.odeMathHost.textContent = row.odeLatex; row._odeRK = null; }
         if (!row.odeFullLink) {
           row.odeFullLink = document.createElement("span"); row.odeFullLink.className = "workLink fullEqLink";
           row.odeMathHost.parentNode.insertBefore(row.odeFullLink, row.odeMathHost.nextSibling);
@@ -45884,6 +45889,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           }
         } else if (row.ansToggle) { row.ansToggle.style.display = "none"; row.odeEl.classList.remove("ansHidden"); }
       } else if (row.odeText) {
+        row._odeRK = null;
         if (row.odeFullLink) row.odeFullLink.style.display = "none";
         if (row.ansToggle) { row.ansToggle.style.display = "none"; row.odeEl.classList.remove("ansHidden"); }
         row.odeEl.style.display = "flex";
