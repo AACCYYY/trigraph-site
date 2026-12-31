@@ -1164,7 +1164,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.6</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.7</span>
     </div>
   </header>
 
@@ -21918,6 +21918,20 @@ function texCompact(tex) {
     var prevKind = row.kind;
     row.kind = "empty";
     row.solvePts = null;
+    row._cong = false;
+    if (mode === "cart") {   // 3x = 4 (mod 7): solved for x
+      var cgr = null;
+      try { cgr = CONG.solve(row.latex || "", mode); } catch (eCg) { cgr = { err: (eCg && eCg.message) || "Couldn't solve this congruence" }; }
+      if (cgr) {
+        row._cong = true; row.vars = new Set(cgr.uses || []);
+        if (cgr.err) { row.kind = "err"; row.err = cgr.err; }
+        else { row.kind = "odeinfo"; row.odeOK = true; row._reDef = true; row.odeLatex = cgr.lat; row.odeNote = cgr.note || null; row.odeWork = cgr.work && cgr.work.length > 1 ? cgr.work : null; }
+        syncRowUI(row, mode);
+        if (prevProvide) revalidateMode(mode, row, null);
+        S.cart.dirty = true;
+        return;
+      }
+    }
     if (/\\begin\{[pbvVB]?matrix\}/.test(row.latex || "")) row.latex = matrixEnvToList(row.latex);   // the form the field shows
     if (/\\begin\{cases\}/.test(row.latex || "")) row.latex = casesEnvToBraces(row.latex);
     // "u_x = 3" is a PDE, unless another row uses u_x as a number (then it's a slider, as in Desmos)
@@ -32334,7 +32348,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (d.k !== "row") return null;
     SOLW_REC = null;
     var sig = JSON.stringify([d.env || [], d.st || {}]);
-    if (sig !== SOLW_ENVW) { try { restoreState({ settings: d.st || {}, modes: { cart: { rows: d.env || [] } } }); } catch (e) { } SOLW_ENVW = sig; }
+    if (sig !== SOLW_ENVW) { try { restoreState({ mv: 2, settings: d.st || {}, modes: { cart: { rows: d.env || [] } } }); } catch (e) { } SOLW_ENVW = sig; }
     try { SYS.cache = {}; } catch (e) { }
     if (d.vw) { try { Object.assign(S.cart.view, d.vw.view); P.cart = P.cart || {}; P.cart.W = d.vw.W; P.cart.H = d.vw.H; } catch (e) { } }   // width, height
     var n0 = S.cart.rows.length, rec = {}; SOLW_REC = rec;
@@ -42800,6 +42814,376 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       ol.appendChild(li);
     });
   }
+  /* ---- congruences: 3x = 4 (mod 7), x^2 = 1 (mod 24), 2^x = 3 (mod 7), several at once (Chinese remainder theorem) ---- */
+  var CONG = (function () {
+    var TAIL = /^(.*[^\s])\s*(?:\\left\(\s*(?:\\operatorname\{mod\}|\\bmod(?![a-zA-Z])|\\mod(?![a-zA-Z]))(?:\\ |\\,|\s)*(.+)\\right\)|\\pmod\{(.+)\})\s*$/;
+    var MAXQ = 200000;
+    var err = function (m) { var e = new Error(m); e.cong = 1; return e; };
+    var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; };
+    var abs = function (a) { return a < 0n ? -a : a; };
+    var gcd = function (a, b) { a = abs(a); b = abs(b); while (b) { var t = a % b; a = b; b = t; } return a; };
+    var md = function (a, m) { a %= m; return a < 0n ? a + m : a; };
+    var inv = function (a, m) { var r = m, nr = md(a, m), t = 0n, nt = 1n; while (nr) { var q = r / nr, x = t - q * nt; t = nt; nt = x; x = r - q * nr; r = nr; nr = x; } return r === 1n ? md(t, m) : null; };
+    var pw = function (b, e, m) { var r = md(1n, m); b = md(b, m); while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; };
+    // the sides split at one top-level "="
+    var sides = function (l) {
+      var d = 0, at = -1;
+      for (var i = 0; i < l.length; i++) {
+        var c = l[i];
+        if (c === "{" || c === "(" || c === "[") d++; else if (c === "}" || c === ")" || c === "]") d--;
+        else if (!d && (c === "<" || c === ">" || c === "~")) return null;
+        else if (!d && (c === "=" || c === "\u2261")) { if (at >= 0) return null; at = i; }
+        else if (!d && l.startsWith("\\equiv", i) && !/[a-zA-Z]/.test(l[i + 6] || "")) { if (at >= 0) return null; at = i; l = l.slice(0, i) + "\u2261" + l.slice(i + 6); }
+        else if (!d && /^\\(le|ge|lt|gt|leq|geq|ne|to|sim)(?![a-zA-Z])/.test(l.slice(i, i + 5))) return null;
+      }
+      return at < 0 ? null : { L: l.slice(0, at).trim(), R: l.slice(at + 1).trim(), eq: l[at] === "\u2261" };
+    };
+    // the congruences of a row, or null when the row is something else (y = x^2 (mod 5) is a graph, f(x) = … and a = … are definitions)
+    var split = function (latex) {
+      if (!/\\operatorname\{mod\}|\\p?b?mod(?![a-zA-Z])/.test(latex)) return null;
+      var parts = splitTopLatex(latex), out = [];
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i].replace(/^(\\ |\\quad|\\qquad|\s)+/, ""), m = TAIL.exec(p); if (!m) return null;
+        var s = sides(m[1]); if (!s || !s.L || !s.R) return null;
+        if (!s.eq && /^(?:[a-wyzA-Z]|\\[a-z]+)(?:_(?:\{[^{}]*\}|\w))?(?:\\left\([a-z](?:,[a-z])*\\right\))?$/.test(s.L)) return null;
+        out.push({ L: s.L, R: s.R, M: m[2] || m[3] });
+      }
+      return out.length ? out : null;
+    };
+    var isK = function (n, U) { var k = true; n.traverse(function (q) { if (q.type === "SymbolNode" && U.indexOf(q.name) >= 0) k = false; }); return k; };
+    // whole-number constant (or a fraction [n, d]) of an expression without unknowns
+    var frac = function (n) {
+      n = strip(n);
+      if (n.type === "ConstantNode") { if (!/^\d+$/.test(String(n.value))) { if (Number.isInteger(n.value)) return [BigInt(n.value), 1n]; throw err("Congruences are about whole numbers \u2014 " + n.value + " isn't one"); } return [BigInt(n.value), 1n]; }
+      if (n.type === "FunctionNode" && n.fn.name === "factorial" || n.type === "OperatorNode" && n.fn === "factorial") { var f = frac(n.args[0]); if (f[1] !== 1n || f[0] < 0n || f[0] > 3000n) throw err("This factorial is too large here"); var r = 1n; for (var i = 2n; i <= f[0]; i++) r *= i; return [r, 1n]; }
+      if (n.type !== "OperatorNode") throw err("Congruences work with +, \u2212, \u00D7, \u00F7, powers and factorials");
+      var a = frac(n.args[0]); if (n.fn === "unaryMinus") return [-a[0], a[1]]; if (n.fn === "unaryPlus") return a;
+      var b = frac(n.args[1]), o;
+      if (n.fn === "add") o = [a[0] * b[1] + b[0] * a[1], a[1] * b[1]]; else if (n.fn === "subtract") o = [a[0] * b[1] - b[0] * a[1], a[1] * b[1]];
+      else if (n.fn === "multiply") o = [a[0] * b[0], a[1] * b[1]];
+      else if (n.fn === "divide") { if (!b[0]) throw err("Division by 0"); o = [a[0] * b[1], a[1] * b[0]]; }
+      else if (n.fn === "pow") {
+        if (b[1] !== 1n) throw err("Exponents in a congruence have to be whole numbers");
+        if (abs(b[0]) * BigInt(abs(a[0]).toString(2).length + abs(a[1]).toString(2).length) > 200000n) throw err("This power is too large as an exponent or modulus");
+        o = b[0] >= 0n ? [a[0] ** b[0], a[1] ** b[0]] : [a[1] ** -b[0], a[0] ** -b[0]]; if (!o[1]) throw err("Division by 0"); }
+      else throw err("Congruences work with +, \u2212, \u00D7, \u00F7, powers and factorials");
+      if (o[1] < 0n) o = [-o[0], -o[1]]; var g = gcd(o[0], o[1]); return g > 1n ? [o[0] / g, o[1] / g] : o;
+    };
+    var whole = function (n, what) { var f = frac(n); if (f[1] !== 1n) throw err(what + " has to be a whole number"); return f[0]; };
+    // value mod m with BigInt; null where a division has no inverse. env: unknown → BigInt
+    var evB = function (n, env, m) {
+      n = strip(n);
+      if (n.type === "SymbolNode") return md(env[n.name], m);
+      if (n.type === "ConstantNode" || n.type === "FunctionNode" || n.fn === "factorial") return md(whole(n, "Every number"), m);
+      if (n.type !== "OperatorNode") throw err("Congruences work with +, \u2212, \u00D7, \u00F7, powers and factorials");
+      var U = Object.keys(env), a, b;
+      if (n.fn === "pow") {
+        var e = isK(n.args[1], U) ? whole(n.args[1], "An exponent") : evZ(n.args[1], env); a = evB(n.args[0], env, m); if (a === null) return null;
+        if (e < 0n) { a = inv(a, m); if (a === null) return null; e = -e; } return pw(a, e, m);
+      }
+      a = evB(n.args[0], env, m); if (a === null) return null;
+      if (n.fn === "unaryMinus") return md(-a, m); if (n.fn === "unaryPlus") return a;
+      b = evB(n.args[1], env, m); if (b === null) return null;
+      if (n.fn === "add") return (a + b) % m; if (n.fn === "subtract") return md(a - b, m); if (n.fn === "multiply") return a * b % m;
+      if (n.fn === "divide") { b = inv(b, m); return b === null ? null : a * b % m; }
+      throw err("Congruences work with +, \u2212, \u00D7, \u00F7, powers and factorials");
+    };
+    var evZ = function (n, env) {   // the integer value of an exponent
+      n = strip(n);
+      if (n.type === "SymbolNode") return env[n.name];
+      if (n.type === "OperatorNode" && !isK(n, Object.keys(env))) { var a = evZ(n.args[0], env); if (n.fn === "unaryMinus") return -a; if (n.fn === "unaryPlus") return a; var b = evZ(n.args[1], env);
+        if (n.fn === "add") return a + b; if (n.fn === "subtract") return a - b; if (n.fn === "multiply") return a * b; if (n.fn === "pow" && b >= 0n && b < 64n) return a ** b; throw err("This exponent isn't supported in a congruence"); }
+      return whole(n, "An exponent");
+    };
+    // the same with ordinary numbers, for running through all residues of q \u2264 200000 (products stay below 2^53)
+    var comp = function (n, U, q) {
+      n = strip(n); var Q = BigInt(q);
+      if (n.type === "SymbolNode") { var ix = U.indexOf(n.name); return function (v) { return v[ix] % q; }; }
+      if (isK(n, U)) { var c = evB(n, {}, Q); if (c === null) return function () { return NaN; }; c = Number(c); return function () { return c; }; }
+      if (n.fn === "unaryPlus") return comp(n.args[0], U, q);
+      var iv = function (x) { var r = q, nr = x, t = 0, nt = 1; while (nr) { var k = Math.floor(r / nr), y = t - k * nt; t = nt; nt = y; y = r - k * nr; r = nr; nr = y; } return r === 1 ? (t % q + q) % q : NaN; };
+      var a = comp(n.args[0], U, q);
+      if (n.fn === "unaryMinus") return function (v) { var x = a(v); return x ? q - x : x; };
+      if (n.fn === "pow") {
+        var e = whole(n.args[1], "An exponent"), bits = abs(e).toString(2);
+        return function (v) { var x = a(v), r = 1 % q; if (e < 0n) x = iv(x); if (x !== x) return x; for (var i = 0; i < bits.length; i++) { r = r * r % q; if (bits[i] === "1") r = r * x % q; } return r; };
+      }
+      var b = comp(n.args[1], U, q);
+      if (n.fn === "add") return function (v) { return (a(v) + b(v)) % q; };
+      if (n.fn === "subtract") return function (v) { return (a(v) - b(v) + q) % q; };
+      if (n.fn === "multiply") return function (v) { return a(v) * b(v) % q; };
+      if (n.fn === "divide") return function (v) { return a(v) * iv(b(v)) % q; };
+      throw err("Congruences work with +, \u2212, \u00D7, \u00F7, powers and factorials");
+    };
+    // a·x + b with coefficients mod m, or null when it isn't linear
+    var lin = function (n, x, m) {
+      n = strip(n);
+      if (isK(n, [x])) { var c = evB(n, {}, m); return c === null ? null : [0n, c]; }
+      if (n.type === "SymbolNode") return [1n, 0n];
+      if (n.type !== "OperatorNode") return null;
+      var a = lin(n.args[0], x, m); if (n.fn === "unaryMinus") return a && [md(-a[0], m), md(-a[1], m)]; if (n.fn === "unaryPlus") return a;
+      if (n.fn === "pow") return a && isK(n.args[1], [x]) && whole(n.args[1], "An exponent") === 1n ? a : null;
+      var b = lin(n.args[1], x, m); if (!a || !b) return null;
+      if (n.fn === "add") return [(a[0] + b[0]) % m, (a[1] + b[1]) % m]; if (n.fn === "subtract") return [md(a[0] - b[0], m), md(a[1] - b[1], m)];
+      if (n.fn === "multiply") return a[0] && b[0] ? null : [(a[0] * b[1] + a[1] * b[0]) % m, a[1] * b[1] % m];
+      if (n.fn === "divide" && !b[0]) { var i = inv(b[1], m); return i === null ? null : [a[0] * i % m, a[1] * i % m]; }
+      return null;
+    };
+    var factor = function (m) {   // [p, k] pairs by trial division; the rest is prime when it is below 10^12
+      var F = [], p = 2n;
+      while (p * p <= m && p < 1000000n) { var k = 0; while (m % p === 0n) { m /= p; k++; } if (k) F.push([p, k]); p += p === 2n ? 1n : 2n; }
+      if (m > 1n) { (function go(n) { if (n === 1n) return; if (n < 1000000000000n || isPrime(n)) { var o = F.filter(function (f) { return f[0] === n; })[0]; if (o) o[1]++; else F.push([n, 1]); return; } var d = rho(n); go(d); go(n / d); })(m); } return F;
+    };
+    var isPrime = function (n) {   // Miller–Rabin with the first 13 primes (proved for n < 3.3·10^24)
+      var d = n - 1n, s = 0; while (!(d & 1n)) { d >>= 1n; s++; }
+      return [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n].every(function (a) { if (n % a === 0n) return n === a; var y = pw(a, d, n); if (y === 1n || y === n - 1n) return true; for (var i = 1; i < s; i++) { y = y * y % n; if (y === n - 1n) return true; } return false; });
+    };
+    var rho = function (n) {   // a factor of a composite without prime factors below 10^6 (Pollard)
+      for (var c = 1n, steps = 0; c < 20n; c++) { var a = 2n, b = 2n, d = 1n; while (d === 1n) { if (++steps > 600000) throw err("This modulus couldn't be factored"); a = (a * a + c) % n; b = (b * b + c) % n; b = (b * b + c) % n; d = gcd(a - b, n); } if (d !== n) return d; }
+      throw err("This modulus couldn't be factored"); };
+    // the roots of a polynomial modulo a large prime: gcd with x^p − x, then random splitting (Cantor–Zassenhaus)
+    var roots = function (D, x, p) {
+      var trim = function (a) { while (a.length && !a[a.length - 1]) a.pop(); return a; };
+      var mulP = function (a, b) { if (!a.length || !b.length) return []; if (a.length + b.length > 202) throw err("For a prime this large the degree can be at most 200"); var r = Array(a.length + b.length - 1).fill(0n); a.forEach(function (u, i) { b.forEach(function (z, j) { r[i + j] = (r[i + j] + u * z) % p; }); }); return trim(r); };
+      var addP = function (a, b, k) { var r = []; for (var i = 0; i < Math.max(a.length, b.length); i++) r.push(md((a[i] || 0n) + k * (b[i] || 0n), p)); return trim(r); };
+      var poly = function (n) {
+        n = strip(n); if (isK(n, [x])) { var c = evB(n, {}, p); if (c === null) throw err("A division here has no inverse"); return trim([c]); }
+        if (n.type === "SymbolNode") return [0n, 1n];
+        var a = poly(n.args[0]); if (n.fn === "unaryMinus") return addP([], a, -1n); if (n.fn === "unaryPlus") return a;
+        if (n.fn === "pow") { var e = whole(n.args[1], "An exponent"); if (e < 0n || e > 200n) throw err("For a prime this large the degree can be at most 200"); var r = [1n]; for (var i = 0n; i < e; i++) r = mulP(r, a); return r; }
+        var b = poly(n.args[1]); if (n.fn === "add") return addP(a, b, 1n); if (n.fn === "subtract") return addP(a, b, -1n); if (n.fn === "multiply") return mulP(a, b);
+        if (n.fn === "divide" && b.length === 1) return mulP(a, [inv(b[0], p)]); throw err("With the unknown in a denominator the modulus is too large here");
+      };
+      var dm = function (a, b) { a = a.slice(); var q = [], il = inv(b[b.length - 1], p); while (a.length >= b.length) { var c = a[a.length - 1] * il % p, s = a.length - b.length; q[s] = c; for (var i = 0; i < b.length; i++) a[s + i] = md(a[s + i] - c * b[i], p); trim(a); } for (var k = 0; k < q.length; k++) q[k] = q[k] || 0n; return [q, a]; };
+      var gcdP = function (a, b) { while (b.length) { var t = dm(a, b)[1]; a = b; b = t; } var il = inv(a[a.length - 1], p); return a.map(function (c) { return c * il % p; }); };
+      var mm = function (a, b, f) { var r = Array(Math.max(0, a.length + b.length - 1)).fill(0n); a.forEach(function (u, i) { b.forEach(function (z, j) { r[i + j] += u * z; }); }); return dm(trim(r.map(function (c) { return c % p; })), f)[1]; };
+      var pwP = function (b, e, f) { var r = [1n]; b = dm(b, f)[1]; while (e > 0n) { if (e & 1n) r = mm(r, b, f); b = mm(b, b, f); e >>= 1n; } return r; };
+      var F = poly(D); if (!F.length) throw err("Every whole number solves this"); if (F.length === 1) return [];
+      var G = F.length > 2 ? gcdP(F, addP(pwP([0n, 1n], p, F), [0n, 1n], -1n)) : F, out = [], k = 1n;
+      (function go(g) {
+        if (g.length < 2) return; if (g.length === 2) { out.push(md(-g[0] * inv(g[1], p), p)); return; }
+        for (var tr = 0; tr < 200; tr++) { var h = gcdP(g, addP(pwP([k++, 1n], (p - 1n) / 2n, g), [1n], -1n)); if (h.length > 1 && h.length < g.length) { go(h); go(dm(g, h)[0]); return; } }
+        throw err("This congruence couldn't be split into its roots");
+      })(G);
+      return out;
+    };
+    // solution sets: every x \u2261 s (mod P), s in S
+    var merge = function (A, B) {
+      if (A.S.length * B.S.length > 200000) throw err("There are too many solutions to list");
+      var g = gcd(A.P, B.P), P = A.P / g * B.P, i = inv(A.P / g, B.P / g), S = [];
+      A.S.forEach(function (a) { B.S.forEach(function (b) { if ((b - a) % g === 0n) S.push(md(a + A.P * md((b - a) / g * i, B.P / g), P)); }); });
+      return { P: P, S: S.sort(function (u, v) { return u < v ? -1 : u > v ? 1 : 0; }) };
+    };
+    var shrink = function (R) {   // the smallest period
+      if (!R.S.length) return R;
+      var P = R.P, S = R.S;
+      factor(P).forEach(function (f) {
+        for (;;) { if (P % f[0] || S.length % Number(f[0])) return; var Q = P / f[0], T = new Set(); S.forEach(function (s) { T.add(s % Q); }); if (T.size * Number(f[0]) !== S.length) return; P = Q; S = Array.from(T); }
+      });
+      return { P: P, S: S.sort(function (u, v) { return u < v ? -1 : u > v ? 1 : 0; }) };
+    };
+    var expo = function (n, x) {   // where the unknown stands: 1 in the base, 2 in an exponent, 3 both
+      n = strip(n); if (n.type === "SymbolNode") return n.name === x ? 1 : 0;
+      if (n.type !== "OperatorNode") return 0;
+      if (n.fn === "pow") return expo(n.args[0], x) | (expo(n.args[1], x) ? 2 : 0);
+      return n.args.reduce(function (s, a) { return s | expo(a, x); }, 0);
+    };
+    var T = function (a) { return String(a); };
+    var pm = function (m) { return "\\ \\left(\\operatorname{mod}\\ " + T(m) + "\\right)"; };
+    var solve1 = function (D, x, m, w) {
+      var where = expo(D, x);
+      if (where & 2) {
+        if (where === 3) throw err("With " + x + " both in a base and in an exponent, this congruence isn't supported");
+        if (m > BigInt(MAXQ)) throw err("With " + x + " in an exponent the modulus can be at most 200000");
+        var lam = 1n; factor(m).forEach(function (f) { var p = f[0], l = (p - 1n) * p ** BigInt(f[1] - 1); if (p === 2n && f[1] > 2) l /= 2n; lam = lam / gcd(lam, l) * l; });
+        var K = T(m.toString(2)).length, vals = [], ok = function (k) { var ev = {}; ev[x] = BigInt(k); return evB(D, ev, m) === 0n; };
+        // from x = K on every power of a fixed base repeats with period \u03BB(m); when all bases are units it does from 0
+        var L = Number(lam), big = [], small = [], i;
+        if (L > 60000) throw err("The powers repeat only after " + L + " steps \u2014 too many to go through");
+        for (i = K; i < K + L; i++) if (ok(i)) big.push(BigInt(i % L));
+        var R = shrink({ P: lam, S: big.sort(function (u, v) { return u < v ? -1 : u > v ? 1 : 0; }) }), has = function (k) { return R.S.some(function (s) { return (BigInt(k) - s) % R.P === 0n; }); }, from = 0;
+        for (i = K - 1; i >= 0; i--) { var o = ok(i); if (o !== has(i)) { if (o) small.unshift(BigInt(i)); else if (!from) from = i + 1; } else if (o && i < from) small.unshift(BigInt(i)); }
+        if (w) w.push({ m: "\\lambda\\left(" + T(m) + "\\right)=" + L, t: "powers modulo $" + T(m) + "$ repeat with a period dividing $\\lambda(" + T(m) + ") = " + L + "$, so one period decides all exponents" });
+        while (from && R.S.length && !has(from)) from++;
+        R.small = small; R.from = from; R.exp = true; return R;
+      }
+      var l = lin(D, x, m);
+      if (l) {
+        var a = l[0], c = md(-l[1], m), g = gcd(a, m);
+        if (w) w.push({ m: (a === 1n ? "" : T(a)) + x + "\\equiv " + T(c) + pm(m), t: "collect $" + x + "$ on the left and reduce modulo $" + T(m) + "$" });
+        if (c % g) { if (w) w.push({ m: "\\gcd\\left(" + a + "," + m + "\\right)=" + g, t: "$\\gcd(" + a + "," + m + ") = " + g + "$ doesn't divide $" + c + "$, so there is no solution" }); return { P: m, S: [] }; }
+        var m1 = m / g, a1 = a / g, c1 = c / g, i1 = inv(a1, m1);
+        if (w && g > 1n && m1 > 1n) w.push({ m: (a1 === 1n ? "" : T(a1)) + x + "\\equiv " + T(c1) + pm(m1), t: "divide everything by $\\gcd(" + a + "," + m + ") = " + g + "$" });
+        if (w && a1 !== 1n && m1 > 1n) { w.push({ m: T(a1) + "\\cdot " + T(i1) + "=" + T(a1 * i1) + "\\equiv 1" + pm(m1), t: "the inverse of $" + a1 + "$ (extended Euclid)" });
+          w.push({ m: x + "\\equiv " + T(i1) + "\\cdot " + T(c1) + "=" + T(i1 * c1) + "\\equiv " + T(md(i1 * c1, m1)) + pm(m1), t: "multiply both sides by it" }); }
+        return { P: m1, S: [md(i1 * c1, m1)] };
+      }
+      var F = factor(m), R1 = { P: 1n, S: [0n] };
+      F.forEach(function (f) {
+        var p = f[0], q = p ** BigInt(f[1]), S = [], how;
+        if (q <= BigInt(MAXQ)) {
+          var qn = Number(q), h = comp(D, [x], qn); for (var i = 0, v = [0]; i < qn; i++) { v[0] = i; if (h(v) === 0) S.push(BigInt(i)); }
+          how = "all $" + qn + "$ residues modulo $" + (f[1] > 1 ? p + "^{" + f[1] + "} = " + q : q) + "$ tried";
+        } else {   // roots mod p first, then lifted one power of p at a time: r + t·p^j, 0 ≤ t < p
+          if (p <= BigInt(MAXQ)) { var pn = Number(p), h1 = comp(D, [x], pn); for (var i1 = 0, v1 = [0]; i1 < pn; i1++) { v1[0] = i1; if (h1(v1) === 0) S.push(BigInt(i1)); } }
+          else S = roots(D, x, p);
+          for (var j = 1, pj = p; j < f[1]; j++, pj *= p) {
+            if (BigInt(S.length) * p > 2000000n) throw err("This modulus is too large for a congruence that isn't linear");
+            var N = []; S.forEach(function (r0) { for (var t = 0n; t < p; t++) { var c = r0 + t * pj, ev = {}; ev[x] = c; if (evB(D, ev, pj * p) === 0n) N.push(c); } }); S = N;
+          }
+          how = p <= BigInt(MAXQ) ? "roots modulo $" + p + "$, lifted to $" + p + "^{" + f[1] + "}$" : "roots of the polynomial modulo the prime $" + p + "$ (its common factor with $" + x + "^{p}-" + x + "$, split)";
+        }
+        var r = shrink({ P: q, S: S.sort(function (u, z) { return u < z ? -1 : u > z ? 1 : 0; }) });
+        if (w) w.push({ m: r.S.length ? r.P === 1n ? "\\text{every }" + x : x + "\\equiv " + r.S.slice(0, 12).join(",\\ ") + (r.S.length > 12 ? ",\\ \\ldots" : "") + pm(r.P) : "\\text{no solution}", t: how });
+        R1 = merge(R1, r);
+      });
+      if (w && F.length > 1 && R1.S.length) w.push({ m: x + "\\equiv " + R1.S.slice(0, 12).join(",\\ ") + (R1.S.length > 12 ? ",\\ \\ldots" : "") + pm(R1.P), t: "put together with the Chinese remainder theorem" });
+      return shrink(R1);
+    };
+    var solve = function (latex, mode) {
+      var C = split(latex); if (!C) return null;
+      var sc = makeScope(mode), used = {}, U = [], E = C.map(function (c) {
+        var get = function (l) { var r; try { r = Conv.exprOf(l); } catch (e) { throw err((e && e.message) || "Check this congruence"); } if (r.bank.length) throw err("Congruences work with +, \u2212, \u00D7, \u00F7, powers and factorials"); 
+          var L = [], t = math.parse(r.s.replace(/(^|[^\w.])(\d{16,})(?![\w.])/g, function (m0, a, d) { L.push(d); return a + "Zlg" + (L.length - 1); }));   // digits past 2^53 are kept exactly
+          return L.length ? t.transform(function (q) { return q.type === "SymbolNode" && /^Zlg\d+$/.test(q.name) ? new math.ConstantNode(BigInt(L[+q.name.slice(3)])) : q; }) : t; };
+        var sub = function (n) {
+          n = n.transform(function (q) {   // x(x + 1) is a product, unless x is a function defined on another row
+            if (q.type !== "FunctionNode" || q.fn.name !== "ap" || q.args.length !== 2 || q.args[0].type !== "SymbolNode") return q;
+            var nf = q.args[0].name; if (/^(x|y)$/.test(nf) || sc[nf] === undefined || typeof sc[nf] === "number") return new math.OperatorNode("*", "multiply", q.args); throw err("Functions like " + nf + "(\u2026) aren't supported in a congruence"); });
+          return n.transform(function (q, path) {
+          if (q.type !== "SymbolNode" || path === "fn") return q; used[q.name] = 1;
+          var v = sc[q.name]; if (q.name === "x" || q.name === "y" && typeof v !== "number") v = undefined;
+          if (typeof v === "number") { if (!Number.isSafeInteger(v)) throw err(q.name + " = " + v + " isn't a whole number"); return v < 0 ? new math.OperatorNode("-", "unaryMinus", [new math.ConstantNode(-v)]) : new math.ConstantNode(v); }
+          if (q.name === "pi" || q.name === "i" || v !== undefined) throw err("Congruences are about whole numbers"); if (U.indexOf(q.name) < 0) U.push(q.name); return q; }); };
+        var L = sub(get(c.L)), R = sub(get(c.R)), nU = U.length, M = whole(sub(get(c.M)), "The modulus");
+        if (U.length > nU) throw err("The modulus has to be a number (or a slider)");
+        if (M < 0n) M = -M; if (!M) throw err("The modulus can't be 0");
+        return { L: L, R: R, D: new math.OperatorNode("-", "subtract", [L, R]), m: M };
+      });
+      var uses = Object.keys(used), w = [], lx = function (s) { return DE.lat(s); };
+      if (!U.length) {
+        var tex = E.map(function (e) { var a = evB(e.L, {}, e.m), b = evB(e.R, {}, e.m); if (a === null || b === null) return "\\text{undefined: no inverse}" + pm(e.m);
+          return a === b ? "\\text{true: both sides are }" + T(a) + pm(e.m) : "\\text{false: }" + T(a) + "\\not\\equiv " + T(b) + pm(e.m); }).join(",\\quad ").replace(/(\d+)\\not\\equiv (\d+)/g, "$1\\text{ on the left, }$2\\text{ on the right}");
+        return { lat: tex, uses: uses };
+      }
+      if (U.length > 2) throw err("At most two unknowns in a congruence");
+      if (U.length === 2) {
+        if (E.length > 1) throw err("Several congruences at once work with one unknown");
+        var m = E[0].m; if (m > 300n) throw err("With two unknowns the modulus can be at most 300");
+        U.sort(); if (U.some(function (u) { return expo(E[0].D, u) & 2; })) throw err("With two unknowns, neither can be in an exponent");
+        var qn = Number(m), h = comp(E[0].D, U, qn), S2 = [], n2 = 0;
+        for (var i = 0; i < qn; i++) for (var j = 0; j < qn; j++) if (h([i, j]) === 0) { n2++; if (S2.length < 12) S2.push("\\left(" + i + "," + j + "\\right)"); }
+        return { lat: n2 ? "\\left(" + U.map(lx).join(",") + "\\right)\\equiv " + S2.join(",\\ ") + (n2 > 12 ? ",\\ \\ldots" : "") + pm(m) : "\\text{no solution}", note: n2 + " of the " + qn * qn + " pairs of residues modulo " + qn + (n2 === 1 ? " is a solution" : " are solutions") + " \u00B7 all pairs tried", uses: uses };
+      }
+      var x = U[0], X = lx(x), Rz = null;
+      E.forEach(function (e) {
+        var r = solve1(e.D, x, e.m, w); if (r.exp && E.length > 1) throw err("Several congruences at once work when " + x + " isn't in an exponent");
+        if (!Rz) Rz = r; else { Rz = merge(Rz, r); w.push({ m: Rz.S.length ? X + "\\equiv " + Rz.S.slice(0, 12).join(",\\ ") + pm(Rz.P) : "\\text{no solution}", t: "combine with the previous one (Chinese remainder theorem)" }); }
+      });
+      if (!Rz.exp) Rz = shrink(Rz);
+      // independent check: solutions put back into the congruences, in exact integers
+      var tst = Rz.S.slice(0, 200).map(function (s) { return Rz.exp ? s + Rz.P * BigInt(Math.ceil(40 / Number(Rz.P))) : s; }).concat(Rz.small || []);
+      tst.forEach(function (s) { E.forEach(function (e) { var ev = {}; ev[x] = s; if (evB(e.D, ev, e.m) !== 0n) throw err("A solution failed its check, so none is shown"); }); });
+      var n = Rz.S.length, sm = (Rz.small || []).length ? X + "=" + Rz.small.join(",\\ ") : "";
+      var main = !n ? "" : Rz.P === 1n ? "\\text{every " + (Rz.exp ? "whole number " : "integer ") + "}" + X : X + "\\equiv " + Rz.S.slice(0, 12).join(",\\ ") + (n > 12 ? ",\\ \\ldots" : "") + pm(Rz.P);
+      if (n && Rz.exp && Rz.from) main += ",\\ " + X + "\\ge " + Rz.from;
+      return { lat: [sm, main].filter(Boolean).join("\\text{ or }") || "\\text{no solution}", uses: uses, work: w,
+        note: !n && !sm ? null : (n > 12 ? n + " residues \u00B7 " : "") + (Rz.exp ? "for exponents " + texPlain(X) + " \u2265 0 \u00B7 " : "") + "checked: put back into the congruence" + (E.length > 1 ? "s" : "") };
+    };
+    return { solve: solve, split: split };
+  })();
+
+  /* ---- results of rows with a mod: floor(A/m) is written back as (A \u2212 (A mod m))/m, so the answer is in terms of A mod m ---- */
+  function modTidy(row) {
+    var t = row.odeLatex;
+    if (!t || row._modT === t || t.indexOf("\\operatorname{floor}") < 0 && t.indexOf("\\lfloor") < 0) return;
+    var src = [row.s || ""].concat(row.bank || []).join("\u0001"); if (src.indexOf("mod(") < 0) return;
+    row._modT = t;
+    try {
+      var strip = function (n) { while (n.type === "ParenthesisNode") n = n.content; return n; }, S = function (n) { return n.toString({ parenthesis: "keep", implicit: "show" }); };
+      var pairs = []; [row.s || ""].concat(row.bank || []).forEach(function (s) { if (s.indexOf("mod(") < 0) return; math.parse(s).traverse(function (q) {
+        if (q.type === "FunctionNode" && q.fn.name === "mod" && q.args.length === 2 && !/\b(mod|nint|nsum|ap|floor)\(/.test(S(q.args[0]) + S(q.args[1]))) { var a = S(strip(q.args[0])), m = S(strip(q.args[1])); if (!pairs.some(function (p) { return p.a === a && p.m === m; })) pairs.push({ a: a, m: m }); } }); });
+      if (!pairs.length || pairs.length > 4) return;
+      var mt = /^((?:[^=]*=)?)(.*?)((?:\+C)?)$/.exec(t), cv = Conv.exprOf(mt[2]); if (cv.bank.length) return;
+      var E0 = math.parse(cv.s), syms = {}; math.parse("[" + [cv.s].concat(pairs.map(function (p) { return p.a + "," + p.m; })).join(",") + "]").traverse(function (q, path) { if (q.type === "SymbolNode" && path !== "fn" && !/^(pi|e)$/.test(q.name)) syms[q.name] = 1; });
+      var pts = [0.37, 1.91, 4.43, 7.29, 11.6, 0.83, 2.77, 15.13].map(function (b, i) { var o = {}; Object.keys(syms).forEach(function (s, k) { o[s] = i % 2 && k === 0 ? -b : b * (1 + 0.31 * k) + 0.17 * k; }); return o; });
+      var ev = function (n, o) { return Number(n.evaluate ? n.evaluate(o) : math.compile(n).evaluate(o)); };
+      var hit = function (u) { var U = math.compile(S(u)); for (var i = 0; i < pairs.length; i++) { var p = pairs[i], A = math.compile(p.a), M = math.compile(p.m); if (pts.every(function (o) { var v = ev(A, o) / ev(M, o); return Math.abs(ev(U, o) - v) < 1e-9 * (1 + Math.abs(v)); })) return i; } return -1; };
+      var used = {}, miss = false, atoms = [];
+      var E1 = E0.transform(function (q) { if (q.type === "FunctionNode" && q.fn.name === "floor") { var k = hit(q.args[0]); if (k < 0) { miss = true; return q; } used[k] = 1; return math.parse("((" + pairs[k].a + ")-Zmd" + k + ")/(" + pairs[k].m + ")"); } return q; });
+      if (miss) return;
+      // polynomial normal form; anything that isn't a polynomial is kept as an atom, and dividing by a letter multiplies by its inverse
+      var atom = function (s, inverse) { for (var i = 0; i < atoms.length; i++) if (atoms[i].s === s) return (inverse ? "Zin" : "Zat") + i; atoms.push({ s: s }); return (inverse ? "Zin" : "Zat") + (atoms.length - 1); };
+      var recip = function (n) { n = strip(n);
+        if (n.type === "OperatorNode" && n.fn === "multiply") return "(" + recip(n.args[0]) + ")*(" + recip(n.args[1]) + ")";
+        if (n.type === "OperatorNode" && n.fn === "divide") return "(" + recip(n.args[0]) + ")*(" + wr(n.args[1]) + ")";
+        if (n.type === "OperatorNode" && n.fn === "pow" && /^[1-9]$/.test(S(strip(n.args[1])))) return "(" + recip(n.args[0]) + ")^" + S(strip(n.args[1]));
+        if (n.type === "ConstantNode") return "(1/" + S(n) + ")"; return atom(wrS(n), true); };
+      var wrS = function (n) { return S(n); };
+      var wr = function (n) { n = strip(n);
+        if (n.type === "ConstantNode") return S(n); if (n.type === "SymbolNode") return /^Zmd/.test(n.name) ? n.name : atom(n.name, false);
+        if (n.type === "OperatorNode") { if (n.fn === "unaryMinus") return "(-(" + wr(n.args[0]) + "))"; if (/^(add|subtract|multiply)$/.test(n.fn)) return "((" + wr(n.args[0]) + ")" + n.op + "(" + wr(n.args[1]) + "))";
+          if (n.fn === "divide") return "((" + wr(n.args[0]) + ")*(" + recip(n.args[1]) + "))"; if (n.fn === "pow" && /^[1-9]$/.test(S(strip(n.args[1])))) return "((" + wr(n.args[0]) + ")^" + S(strip(n.args[1])) + ")"; }
+        if (/Zmd/.test(S(n))) throw 0; return atom(S(n), false); };
+      var acc = new Map(); PXP.terms(PXP.poly(wr(E1))).forEach(function (tm) {
+        var o = {}; tm.f.forEach(function (f) { var k = f[0].replace("Zin", "Zat"); o[k] = (o[k] || 0) + (/^Zin/.test(f[0]) ? -f[1] : f[1]); });
+        var key = Object.keys(o).filter(function (k) { return o[k]; }).sort(function (u, v) { return (/^Zmd/.test(v) ? 1 : 0) - (/^Zmd/.test(u) ? 1 : 0) || (u < v ? -1 : 1); }).map(function (k) { return k + ":" + o[k]; }).join(" ");
+        var c = acc.get(key) || [0n, 1n]; acc.set(key, [c[0] * tm.c[1] + tm.c[0] * c[1], c[1] * tm.c[1]]); });
+      var big = function (a, b) { a = a < 0n ? -a : a; while (b) { var x = a % b; a = b; b = x; } return a; };
+      var T = []; acc.forEach(function (c, key) { if (!c[0]) return; var g = big(c[0], c[1]); T.push({ n: c[0] / g, d: c[1] / g, f: key ? key.split(" ").map(function (z) { var y = z.split(":"); return [y[0], +y[1]]; }) : [] }); });
+      if (!T.length || T.length > 12) return;
+      T.sort(function (a, b) { var h = function (z) { return z.f.reduce(function (s, f) { return s + (/^Zmd/.test(f[0]) ? 100 * f[1] : 0); }, 0); }; return h(b) - h(a); });
+      if (T[0].n < 0n) { var po = T.findIndex(function (z) { return z.n > 0n; }); if (po > 0) T.unshift(T.splice(po, 1)[0]); }
+      var name = function (f, tex) { var k = +f.slice(3); return /^Zmd/.test(f) ? tex ? "\\left(" + DE.lat(pairs[k].a).replace(/^(.*[^\\]) ([+-]) (.*)$/, "\\left($1 $2 $3\\right)") + "\\ \\operatorname{mod}\\ " + (/^[\w\\]+$/.test(DE.lat(pairs[k].m)) ? DE.lat(pairs[k].m).replace(/^([a-z\\])/i, "$1") : "\\left(" + DE.lat(pairs[k].m) + "\\right)") + "\\right)" : "mod((" + pairs[k].a + "),(" + pairs[k].m + "))" : tex ? DE.lat(atoms[k].s) : "(" + atoms[k].s + ")"; };
+      var c0 = mt[3] ? T.filter(function (z) { return !z.f.length; })[0] : null, cst = c0 ? Number(c0.n) / Number(c0.d) : 0;   // a number next to + C belongs to C
+      if (c0 && T.length > 1) T.splice(T.indexOf(c0), 1); else cst = 0;
+      var out = "", num = "0";
+      T.forEach(function (z, i) {
+        var neg = z.n < 0n, a = neg ? -z.n : z.n, up = [], dn = [];
+        num += (neg ? "-" : "+") + a + "/" + z.d + z.f.map(function (f) { return "*(" + name(f[0]) + ")^(" + f[1] + ")"; }).join("");
+        z.f.forEach(function (f) { var e = Math.abs(f[1]), l = name(f[0], true); if (!/^Zmd/.test(f[0]) && (e > 1 && !/^(\\?[a-zA-Z]+)$/.test(l) || / [+-] |^-/.test(l))) l = "\\left(" + l + "\\right)"; (f[1] > 0 ? up : dn).push(l + (e > 1 ? "^{" + e + "}" : "")); });
+        up.sort(function (u, v) { return (/mod\}/.test(u) ? 1 : 0) - (/mod\}/.test(v) ? 1 : 0); });
+        var body = up.join(" "), D = (z.d !== 1n ? String(z.d) : "") + dn.join(" ");
+        if (T.length === 1 && a === 1n && !D && /^\\left\((.*mod\}.*)\\right\)$/.test(body) && z.f.length === 1 && z.f[0][1] === 1 && !neg) body = body.replace(/^\\left\((.*)\\right\)$/, "$1");
+        var N = (a !== 1n || !body ? String(a) : "") + body;
+        out += (neg ? (i ? " - " : "-") : i ? " + " : "") + (D ? "\\frac{" + N + "}{" + D + "}" : N);
+      });
+      var F0 = math.compile(cv.s), F1 = math.compile(num);
+      if (!pts.every(function (o) { var a = ev(F0, o), b = ev(F1, o) + cst; return isFinite(a) ? Math.abs(a - b) <= 1e-8 * (1 + Math.abs(a)) : !isFinite(b) || b !== b; })) return;
+      row.odeLatex = mt[1] + out + mt[3]; row._modT = row.odeLatex;
+    } catch (e) { }
+  }
+
+  /* ---- graphs saved before v28.5 read a mod b differently in two forms: \u22127 mod 3 was \u2212(7 mod 3), 20 mod 2n was (20 mod 2)n.
+     They are opened with those brackets written out, so an old graph keeps its values ---- */
+  function modMigrate(l) {
+    if (typeof l !== "string" || l.indexOf("\\operatorname{mod}") < 0 && !/\\b?mod(?![a-zA-Z])/.test(l)) return l;
+    var RE = /\\operatorname\{mod\}(?!\s*\\left\()|\\b?mod(?![a-zA-Z])/g, m, spots = [];
+    while ((m = RE.exec(l))) spots.push([m.index, m[0].length]);
+    var group = function (s, i) {   // the end of the factor that starts at i
+      var j = i, bal = function (k) { var d = 0; for (; k < s.length; k++) { if (s[k] === "\\" && /[{}]/.test(s[k + 1])) { k++; continue; } if ("({[".indexOf(s[k]) >= 0) d++; else if (")}]".indexOf(s[k]) >= 0) { if (!--d) return k + 1; } } return s.length; };
+      while (s[j] === " ") j++; if (s[j] === "-") j++;
+      var a = /^(\d+(?:\.\d+)?|\.\d+)/.exec(s.slice(j));
+      if (a) j += a[0].length;
+      else if (s.startsWith("\\left(", j)) { j = bal(j + 5); }
+      else if (/^\\(frac|sqrt|binom)/.test(s.slice(j))) { var two = !/^\\sqrt/.test(s.slice(j)); j += /^\\[a-z]+/.exec(s.slice(j))[0].length; if (s[j] === "[") j = bal(j); j = bal(j); if (two) j = bal(j); }
+      else if (s[j] === "\\") { a = /^\\[a-zA-Z]+/.exec(s.slice(j)); if (!a) return -1; if (/^\\(operatorname|left|right|sin|cos|tan|ln|log|sum|int|prod)$/.test(a[0])) return -1; j += a[0].length; }
+      else if (/[a-zA-Z]/.test(s[j] || "")) j++; else return -1;
+      while (s[j] === "_" || s[j] === "^") { if (s[j + 1] === "{") j = bal(j + 1); else j += 2; }
+      return s[j] === "!" ? j + 1 : j;
+    };
+    for (var q = spots.length - 1; q >= 0; q--) {
+      var at = spots[q][0], len = spots[q][1], e = group(l, at + len); if (e < 0) continue;
+      var d = 0, i = at - 1;   // back to the start of the product in front
+      for (; i >= 0; i--) { var c = l[i]; if (")}]".indexOf(c) >= 0) d++; else if ("({[".indexOf(c) >= 0) { if (!d) break; d--; } else if (!d && /[+\-=<>,:]/.test(c)) break; }
+      if (/\\operatorname\{mod\}|\\b?mod(?![a-zA-Z])/.test(l.slice(i + 1, at))) continue;
+      var st = i + 1; while (l[st] === " ") st++;
+      var lead = l[i] === "-" && (/(^|[=(<>,:{\[]|\\[lg]e)\s*$/.test(l.slice(0, i)));
+      var rest = l.slice(e).replace(/^(\\ |\s)+/, ""), more = /^([a-zA-Z0-9]|\\left\((?!\s*\\operatorname\{mod\})|\\(?!right|cdot|times|operatorname\{(mod|and|or|for)\}|b?mod|le|ge|ne|to|in|div|pm|mp|quad|,|\}|text|\{|left\\)[a-zA-Z])/.test(rest) && !/^d[a-z](?![a-zA-Z])/.test(rest);
+      if (lead || more) l = l.slice(0, st) + "\\left(" + l.slice(st, e) + "\\right)" + l.slice(e);
+    }
+    return l;
+  }
   function solveRowExact(row) {
     var m = /^\s*\\operatorname\{solve\}\\left\((.*)\\right\)\s*$/.exec(row.latex || "");
     if (!m) return { err: "Write it as solve(equation) or solve(equation, x)" };
@@ -46341,6 +46725,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     pushUndo();
   }
   function syncRowUI(row, mode) {
+    if (row.odeLatex) modTidy(row);
     var w = row.el;
     if (!w) return;   // a shadow row (a system's component, solved off-screen)
     w.classList.toggle("off", !row.on && row.kind !== "slider");
@@ -46922,7 +47307,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     } catch (e) { return null; }
   }
   function serializeState() {
-    var st = { settings: Object.assign({}, S.settings), modes: {}, tab: S.active };   // tab: a shared link opens on the tab it was made from
+    var st = { settings: Object.assign({}, S.settings), modes: {}, tab: S.active, mv: 2 };   // tab: a shared link opens on the tab it was made from
     ["cart", "cplx", "threed"].forEach(function (m) {
       var mm = { rows: S[m].rows.map(serRow) };
       if (m === "cart") mm.view = Object.assign({}, S.cart.view);
@@ -46988,6 +47373,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         S[m].rows.length = 0;
         S[m].colorIdx = 0;
         mm.rows.forEach(function (o) {
+          if (!st.mv && o.latex && (o.t || "expr") === "expr") { var lM = modMigrate(o.latex); if (lM !== o.latex) o = Object.assign({}, o, { latex: lM }); }
           var r = addRow(m, o.latex, o.on, false, o.t, o.rg ? { reg: { logMode: o.rg.log, plotResid: o.rg.resid } } : null);
           r.inF = o.inF === undefined ? true : !!o.inF;
           r.color = o.color || r.colorRaw;
@@ -48730,6 +49116,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       { t: "round", d: "nearest \u2014 round(x) or round(x, digits)", y: "round(" },
       { t: "sign", d: "\u22121, 0, or 1", y: "sign(" },
       { t: "a mod b", d: "remainder \u2014 7 mod 3 = 1; 2n + 3 (mod 5) reduces the whole sum; mod(a, b) works too", y: "mod" },
+      { t: "solve (mod m)", d: "congruences \u2014 3x = 4 (mod 7), x\u00B2 = 1 (mod 24), 2^x = 3 (mod 5); several at once, separated by commas: x = 2 (mod 3), x = 3 (mod 5)", w: "3x=4\\left(\\operatorname{mod}7\\right)" },
       { t: "min", d: "smallest of several", y: "min(" },
       { t: "max", d: "largest of several", y: "max(" },
       { t: "gcd", d: "greatest common divisor", y: "gcd(" },
@@ -50802,7 +51189,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (mode === "cart") {   // solve(...) rows re-solve when a slider they use moves
       var scS = null;
       rows.forEach(function (r) {
-        if (!(r.kind === "odeinfo" || r.kind === "err") || !/^\s*\\operatorname\{solve\}/.test(r.latex || "") || !r.vars) return;
+        if (!(r.kind === "odeinfo" || r.kind === "err") || !(r._cong || /^\s*\\operatorname\{solve\}/.test(r.latex || "")) || !r.vars) return;
         scS = scS || makeScope("cart");
         var sig = deepVars(r, mode).map(function (v) { return typeof scS[v] === "number" ? scS[v] : ""; }).join(",");
         if (r._solveSig !== undefined && r._solveSig !== sig) { r._solveSig = sig; parseRow(r, mode, true); }
@@ -58648,6 +59035,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       return [["7" + M + "3", 1], ["7" + M + "\\left(1+2\\right)", 1], ["-7" + M + "3", 2], ["20" + M + "2n", 20], ["2n+3" + M + "5", 37], ["2n+3\\left(" + M + "5\\right)", 2],
         ["\\left(2n+3\\right)" + M + "5", 2], ["2" + M + "\\left(7,3\\right)", 2], [M + "\\left(7,3\\right)", 1], ["5!" + M + "7", 1], ["n-7" + M + "3", 16], ["0" + M + "5", 0], ["n" + M + "1", 0],
         ["n" + M + "5+n" + M + "3", 4], ["7\\bmod 3", 1], ["\\int_{0}^{1}n\\left(" + M + "5\\right)dx", null]].every(function (c) { return c[1] === null ? !!Conv.convertLatex(c[0], MODE.cart).s : v(c[0]) === c[1]; });
+    });
+    chk("congruences", function () {
+      var P = function (m) { return "\\left(\\operatorname{mod}" + m + "\\right)"; }, v = function (l) { return CONG.solve(l, "cart").lat.replace(/\\ |\\left|\\right|\\operatorname\{mod\}|\\quad/g, "").replace(/\\equiv /g, "="); };
+      return v("3x=4" + P(7)) === "x=6(7)" && v("4x=6" + P(10)) === "x=4(5)" && v("2x=1" + P(4)) === "\\text{no solution}" && v("x^2=1" + P(24)) === "x=1,5(6)" && v("2^x=3" + P(5)) === "x=3(4)" &&
+        v("x=2" + P(3) + ",x=3" + P(5) + ",x=2" + P(7)) === "x=23(105)" && CONG.split("y=x^2" + P(5)) === null && CONG.split("f\\left(x\\right)=x" + P(2)) === null && /true/.test(v("17=5" + P(12)));
+    });
+    chk("older graphs keep their mod", function () {
+      var M = "\\operatorname{mod}", g = modMigrate;
+      return g("-7" + M + "3") === "-\\left(7" + M + "3\\right)" && g("20" + M + "2n") === "\\left(20" + M + "2\\right)n" && ["7" + M + "3", "5-7" + M + "3", "n" + M + "5+n" + M + "3", "y=x" + M + "2", "\\int_{0}^{7}x" + M + "3dx", "2" + M + "\\left(7,3\\right)"].every(function (l) { return g(l) === l; });
     });
     chk("expanding high powers", function () {
       return PXP.str(PXP.poly("(x+1)^5")) === "x^5 + 5*x^4 + 10*x^3 + 10*x^2 + 5*x + 1" && PXP.str(PXP.poly("(x+y)^3-(x-y)^3")) === "6*x^2*y + 2*y^3" && PXP.poly("(x+1)^64").size === 65;
