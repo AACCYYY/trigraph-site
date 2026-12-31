@@ -1170,7 +1170,7 @@ body.dark .valBox b { background: var(--paper); color: var(--ink); border-color:
     <div class="headRight">
       <span id="degBadge" class="degBadge" style="display:none">DEG</span>
       <a id="homeLink" href="https://adayasar.pages.dev/" title="More by Ada Yaşar" aria-label="More by Ada Yaşar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></svg><span>More by Ada</span></a>
-      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.13</span>
+      <span id="verTag" title="TriGraph version" style="font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:6px">ver 28.14</span>
     </div>
   </header>
 
@@ -50297,6 +50297,31 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     });
   }
 
+  // the value box: past 10¹⁵ or below 10⁻⁴, 12 significant digits as m×10ᵏ (as Desmos shows them)
+  function fmtValH(x, sig) {
+    if (!isFinite(x)) return "undefined"; if (x === 0) return "0";
+    var a = Math.abs(x), sciOn = !(S.settings && S.settings.sciNotation === false), prec = S.settings && isFinite(S.settings.precision) ? S.settings.precision : null;
+    if (!sciOn || !(a >= 1e15 || a < 1e-4)) return fmtNum(x, sig || 10);
+    var e = x.toExponential(prec !== null ? Math.min(prec, 11) : (sig || 12) - 1), m = /^(-?)([\d.]+)e([+-]\d+)$/.exec(e); if (!m) return fmtNum(x, sig || 10);
+    var ms = m[2].indexOf(".") >= 0 ? m[2].replace(/\.?0+$/, "") : m[2];
+    return (m[1] ? "\u2212" : "") + ms + "\u00d710<sup>" + (+m[3] < 0 ? "\u2212" + (-m[3]) : +m[3]) + "</sup>";
+  }
+  function fmtCplxH(c) {
+    if (!c || !isFinite(c.re) || !isFinite(c.im)) return "undefined";
+    if (Math.abs(c.im) <= 1e-12 * (1 + Math.abs(c.re))) return fmtValH(c.re, 12);
+    var ip = Math.abs(Math.abs(c.im) - 1) < 1e-15 ? "i" : fmtValH(Math.abs(c.im), 8) + "i", sign = c.im < 0 ? "\u2212" : "+";
+    if (Math.abs(c.re) <= 1e-12 * Math.abs(c.im)) return (c.im < 0 ? "\u2212" : "") + ip;
+    return fmtValH(c.re, 8) + " " + sign + " " + ip;
+  }
+  // a decimal string 1.9700711140170469939e+434 as m×10ᵏ with 12 significant digits
+  function strSciH(str) {
+    var m = /^(-?)(\d+)(?:\.(\d*))?(?:e([+-]?\d+))?$/.exec(String(str).trim()); if (!m) return null;
+    var ds = (m[2] + (m[3] || "")).replace(/^0+/, ""), lead = m[2].replace(/^0+/, "").length, k = (m[4] ? +m[4] : 0) + (lead ? lead - 1 : -((m[3] || "").match(/^0*/)[0].length + 1));
+    if (!ds) return "0";
+    var mm = Math.round(Number(ds.slice(0, 13).padEnd(13, "0")) / 10); if (mm >= 1e12) { mm = Math.round(mm / 10); k++; }
+    var ms = String(mm).replace(/0+$/, ""); ms = ms.length > 1 ? ms[0] + "." + ms.slice(1) : ms;
+    return (m[1] ? "\u2212" : "") + ms + "\u00d710<sup>" + (k < 0 ? "\u2212" + (-k) : k) + "</sup>";
+  }
   function fmtCplx(c) {
     if (!c || !isFinite(c.re) || !isFinite(c.im)) return "undefined";
     if (Math.abs(c.im) <= 1e-12 * (1 + Math.abs(c.re))) return fmtNum(c.re, 10);
@@ -51074,7 +51099,8 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     if (st === "proved") out = { v: { re: 0, im: 0 }, how: "exactly 0: proved by exact algebra (TriGraph's proof kernel), not a rounded value" };
     else if (st !== "refuted" && !tiny(cv.im)) {
       hp = hpCheck(r, scope);
-      if (hp && (hp.num === 0 || Math.abs(hp.num) < 1e-40)) out = { v: { re: 0, im: cv.im }, how: "0 to 40+ digits: the 64-digit recomputation gives " + (hp.num === 0 ? "0" : hp.str) + "; the " + fmtNum(cv.re, 3) + " was floating-point rounding (not proved exactly 0)" };
+      if (hp && (hp.num === 0 || Math.abs(hp.num) < 1e-40) && hpStableTiny(r, scope)) { hp = hp; }   // 1.5·10⁻³⁰⁰ is a number, not a residue
+      else if (hp && (hp.num === 0 || Math.abs(hp.num) < 1e-40)) out = { v: { re: 0, im: cv.im }, how: "0 to 40+ digits: the 64-digit recomputation gives " + (hp.num === 0 ? "0" : hp.str) + "; the " + fmtNum(cv.re, 3) + " was floating-point rounding (not proved exactly 0)" };
       else if (!hp) {   // sums, integrals, limits: the high-precision engine at 40 digits (in the background)
         hr = hpRequest(r, scope, 40);
         if (!hr) { ZF.pending = true; return null; }   // still computing: decided on a later redraw
@@ -51133,6 +51159,14 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
       else ok = false;
     });
     return ok ? { node: node, vars: vars, key: keyParts.join("|") } : null;
+  }
+  // a tiny value that the same at 64 and 128 digits (and not 0) is genuine; a rounding residue shrinks with the precision
+  function hpStableTiny(r, scope) {
+    if (!HP.D) return false; var keep = HP.D, got = [];
+    try {
+      [64, 128].forEach(function (pr) { HP.D = keep.clone({ precision: pr }); var P = hpPrepare(r, scope); if (!P) throw 0; var res = hpEval(P.node, P.vars); if (!res.isFinite() || res.isZero()) throw 0; got.push(res); });
+      return got[0].minus(got[1]).abs().lte(got[1].abs().times("1e-40"));
+    } catch (e) { return false; } finally { HP.D = keep; }
   }
   function hpCheck(r, scope) {
     var P = hpPrepare(r, scope);
@@ -51946,7 +51980,11 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
     var body = document.getElementById("bigNumBody"), meta = document.getElementById("bigNumMeta"), all = document.getElementById("bigNumAll"), cp = document.getElementById("bigNumCopy");
     var txt = "", nd = function (x) { return (x < 0n ? -x : x).toString().length; };
     all.style.display = "none";
-    if (info.huge) {   // past ~18 000 digits the decimal string is written on request only
+    if (info.approx) {
+      var mA = /^(-?[\d.]+)e([+-]?\d+)$/.exec(info.s);
+      meta.textContent = "too large or small for 16-digit numbers \u00b7 recomputed with 64-digit arithmetic \u00b7 first 20 digits (an estimate, not proved)";
+      body.innerHTML = mA ? "\u2248 " + mA[1] + "\u00d710<sup>" + (+mA[2]) + "</sup>" : "\u2248 " + info.s; txt = info.s;
+    } else if (info.huge) {   // past ~18 000 digits the decimal string is written on request only
       var dg = /\((\d+) digits\)/.exec(info.est), nDig = dg ? +dg[1] : 0;
       meta.textContent = "exact whole number · " + (nDig ? nDig.toLocaleString("en-US") + " digits" : "") + " · leading digits from its top 64 bits";
       body.innerHTML = info.est.replace(/\s*\(\d+ digits\)/, "").replace(/^≈ /, "≈ ").replace(/\^(\d+)/, "<sup>$1</sup>"); txt = info.est;
@@ -52017,10 +52055,15 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
           else if (longN && !bf.huge) mainH = "<b>" + (biA ? biA.replace(/^ ≈ /, "≈ ") : "") + "</b>";
           else mainH = /^≈ /.test(bi) ? "≈ <b>" + bi.slice(2).replace(/\s*\(\d+ digits\)/, "").replace(/\^(\d+)/, "<sup>$1</sup>") + "</b>" : "= <b>" + bi + "</b>" + biA;
           if (longN && !bf.huge && bf.d !== 1n && !biA) mainH = "= <b>" + bi + "</b>";
+          if (longN && !bf.huge && bf.d !== 1n && biA) {   // = when the decimal shown is all of it (denominator 2ᵃ5ᵇ, ≤ 10 significant digits)
+            var dd = bf.d, k2 = 0n, k5 = 0n; while (dd % 2n === 0n) { dd /= 2n; k2++; } while (dd % 5n === 0n) { dd /= 5n; k5++; }
+            if (dd === 1n) { var kk = k2 > k5 ? k2 : k5, sig = (bf.n < 0n ? -bf.n : bf.n) * 10n ** kk / bf.d, sigS = sig.toString().replace(/0+$/, ""); if (sigS.length <= 10) mainH = mainH.replace("\u2248 ", "= ").replace("≈ ", "= "); }
+          }
           var nDg = longN ? (bf.huge ? (/\((\d+) digits\)/.exec(bi) || [0, ""])[1] : (bf.d === 1n ? String(bf.s.replace("-", "").length) : "")) : "";
           r._bigFull = longN ? bf : null; r.valEl.classList.toggle("bigVal", !!longN);
           r.valEl.title = longN ? "tap for the exact " + (bf.d === 1n || bf.huge ? "number" : "fraction") : "";
           if (!r.valEl._bigOn) { r.valEl._bigOn = true; r.valEl.addEventListener("click", function (e) { if (!r._bigFull) return; if (window.getSelection && String(window.getSelection()).length) return; e.stopPropagation(); bigNumOpen(r._bigFull); }); }
+          mainH = mainH.replace(/<sup>-/g, "<sup>\u2212");
           r.valEl.innerHTML = mainH + " <span class=\"errEst\" style=\"font-size:10px;opacity:.75\" title=\"computed exactly with whole numbers of any size\">exact" + (nDg ? " \u00b7 " + Number(nDg).toLocaleString("en-US") + " digits" : "") + "</span>"; return; }
       }
       EV.lastIntErr = null;
@@ -52201,7 +52244,7 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         });
         txt = "[" + parts.join(", ") + (flat.length > 10 ? ", \u2026" : "") + "]";
       } else {
-        txt = fmtCplx(toC(v));
+        txt = fmtCplxH(toC(v));
         var zf0 = null;
         // a value definition (a = …) is checked for an exact or identified form like a value row
         var RX = isP ? r : (isL && r.vsrc ? (r._rx && r._rx.s === r.vsrc && r._rx.bank === r.bank ? r._rx : (r._rx = { s: r.vsrc, bank: r.bank, vars: r.vars, sub: "value", kind: "plot" })) : null);
@@ -52306,8 +52349,14 @@ if (ex2 && ex2.numeric) r.numericDeg = ex2.deg;
         }
         if (isX && RX.sub === "value") {
           var cv = toC(v), hp = (!cv || Math.abs(cv.im) === 0) ? hpCheck(RX, scope) : null;
-          if (hp && (!cv || Math.abs(cv.re - hp.num) > 1e-10 * Math.abs(hp.num) + 1e-300)) {
-            r.valEl.innerHTML = "= <b>" + fmtNum(hp.num, 8) + "</b> <span class=\"hpFlag\" title=\"16-digit arithmetic gave " +
+          // below 10⁻⁵⁵ the 64-digit value reads as 0 unless 128 digits agree (then it is a genuine 1.5·10⁻³⁰⁰ or e⁻⁸⁰⁰)
+          var hpT = hp && hp.num === 0 && !/^-?0*\.?0*(e[+-]?\d+)?$/.test(hp.str) && hpStableTiny(RX, scope), hpN = hp ? (hpT ? Number(hp.str) : hp.num) : 0;
+          if (hpT && cv && cv.re !== 0 && Math.abs(cv.re - hpN) <= 1e-10 * Math.abs(cv.re)) hp = null;   // the 16-digit value was right
+          if (hp && (!cv || !isFinite(cv.re) || (hpT ? cv.re === 0 || Math.abs(cv.re - hpN) > 1e-10 * Math.abs(cv.re) : Math.abs(cv.re - hp.num) > 1e-10 * Math.abs(hp.num) + 1e-300))) {
+            var hpBig = hpT || !isFinite(hp.num) || Math.abs(hp.num) >= 1e15 || (hp.num !== 0 && Math.abs(hp.num) < 1e-4), hpH = hpBig ? strSciH(hp.str) : null;
+            if (hpH) { r._bigFull = { approx: true, s: hp.str }; r.valEl.classList.add("bigVal"); r.valEl.title = "tap for the 20 digits";
+              if (!r.valEl._bigOn) { r.valEl._bigOn = true; r.valEl.addEventListener("click", function (e) { if (!r._bigFull) return; if (window.getSelection && String(window.getSelection()).length) return; e.stopPropagation(); bigNumOpen(r._bigFull); }); } }
+            r.valEl.innerHTML = (hpH ? "\u2248 <b>" + hpH : "\u2248 <b>" + fmtValH(hp.num, 12)) + "</b> <span class=\"hpFlag\" title=\"16-digit arithmetic gave " +
               (cv ? fmtNum(cv.re, 8) : "undefined") + " (rounding/cancellation). Recomputed with 64 significant digits: " + hp.str +
               "\" style=\"font-size:10px;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:0 3px\">64-digit</span>";
             return;
